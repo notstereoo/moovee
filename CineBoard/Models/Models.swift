@@ -66,7 +66,7 @@ extension Movie {
 enum AppSchema {
     static let models: [any PersistentModel.Type] = [
         UserAccount.self, MovieCollection.self, CollectionItem.self, Review.self, FavoriteMovie.self,
-        Follow.self, CollectionLike.self, SavedCollection.self,
+        Follow.self, SavedCollection.self,
     ]
 
     static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
@@ -140,7 +140,7 @@ final class UserAccount {
     /// владельцу — все, остальным — только публичные (если профиль открыт).
     func collections(visibleTo viewer: UserAccount?) -> [MovieCollection] {
         guard isContentVisible(to: viewer) else { return [] }
-        return collections.filter { $0.isVisible(to: viewer) }.sorted { $0.createdAt > $1.createdAt }
+        return collections.filter { !$0.isWatchLater && $0.isVisible(to: viewer) }.sorted { $0.createdAt > $1.createdAt }
     }
 }
 
@@ -164,6 +164,8 @@ final class MovieCollection {
     var themeID: String = ""
     /// Позиция среди закреплённых в профиле (0…2); −1 — не закреплена.
     var pinPosition: Int = -1
+    /// Системная подборка «Watch later»: у каждого пользователя одна, личная, её нельзя удалить или изменить.
+    var isWatchLater: Bool = false
     var owner: UserAccount?
 
     @Relationship(deleteRule: .cascade, inverse: \CollectionItem.collection)
@@ -288,22 +290,6 @@ final class Follow {
         self.id = UUID()
         self.followerID = followerID
         self.followeeID = followeeID
-        self.createdAt = .now
-    }
-}
-
-/// Лайк чужой подборки.
-@Model
-final class CollectionLike {
-    @Attribute(.unique) var id: UUID
-    var userID: UUID
-    var collectionID: UUID
-    var createdAt: Date
-
-    init(userID: UUID, collectionID: UUID) {
-        self.id = UUID()
-        self.userID = userID
-        self.collectionID = collectionID
         self.createdAt = .now
     }
 }

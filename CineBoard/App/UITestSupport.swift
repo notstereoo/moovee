@@ -115,9 +115,6 @@
                 try deps.social.follow(me, as: max)  // Max и я — друзья
                 try deps.social.follow(me, as: anna)
                 try deps.social.follow(me, as: users.first(where: { $0.isDemo })!)
-                try deps.social.setLiked(true, neon, as: anna)
-                try deps.social.setLiked(true, neon, as: max)
-                try deps.social.setLiked(true, cozy, as: max)
                 for c in max.collections.prefix(1) + anna.collections.filter({ $0.isPublic }).prefix(1) {
                     try deps.social.setSaved(true, c, as: me)
                 }

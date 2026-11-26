@@ -2,11 +2,12 @@ import Foundation
 import SwiftData
 
 enum CollectionError: LocalizedError, Equatable {
-    case notOwner, emptyTitle, saveFailed, pinLimitReached
+    case notOwner, emptyTitle, saveFailed, pinLimitReached, systemCollection
 
     var errorDescription: String? {
         switch self {
         case .notOwner: String(localized: "You can only edit your own collections.")
+        case .systemCollection: String(localized: "This built-in collection can't be changed or deleted.")
         case .emptyTitle: String(localized: "Enter a collection title.")
         case .saveFailed: String(localized: "Could not save changes. Please try again.")
         case .pinLimitReached:
@@ -26,11 +27,23 @@ final class LocalCollectionRepository: CollectionRepository {
     // MARK: Чтение
 
     func collections(ownedBy user: UserAccount) -> [MovieCollection] {
-        allCollections().filter { $0.owner?.id == user.id }
+        allCollections().filter { $0.owner?.id == user.id && !$0.isWatchLater }
     }
 
     func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool {
-        collections(ownedBy: user).contains { $0.items.contains { $0.movieID == movieID } }
+        user.collections.contains { c in c.items.contains { $0.movieID == movieID } }
+    }
+
+    func watchLater(of user: UserAccount) -> MovieCollection {
+        if let existing = user.collections.first(where: \.isWatchLater) { return existing }
+        let c = MovieCollection(title: String(localized: "Watch later"), details: "", isPublic: false)
+        c.isWatchLater = true
+        // Раньше всех обычных подборок, чтобы не мешать сортировке по дате.
+        c.createdAt = .distantPast
+        context.insert(c)
+        c.owner = user
+        try? context.save()
+        return c
     }
 
     func publicCollections(excluding user: UserAccount?) -> [MovieCollection] {
@@ -60,6 +73,7 @@ final class LocalCollectionRepository: CollectionRepository {
 
     func update(_ c: MovieCollection, title: String, details: String, isPublic: Bool, as user: UserAccount) throws {
         try authorize(c, user)
+        guard !c.isWatchLater else { throw CollectionError.systemCollection }
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw CollectionError.emptyTitle }
         c.title = t
@@ -70,6 +84,7 @@ final class LocalCollectionRepository: CollectionRepository {
 
     func delete(_ c: MovieCollection, as user: UserAccount) throws {
         try authorize(c, user)
+        guard !c.isWatchLater else { throw CollectionError.systemCollection }
         SocialCleanup.removeData(ofCollection: c.id, in: context)
         let wasPinned = c.pinPosition >= 0
         context.delete(c)
@@ -119,6 +134,7 @@ final class LocalCollectionRepository: CollectionRepository {
 
     func pin(_ c: MovieCollection, as user: UserAccount) throws {
         try authorize(c, user)
+        guard !c.isWatchLater else { throw CollectionError.systemCollection }
         guard c.pinPosition < 0 else { return }
         let pinned = pinnedCollections(of: user)
         guard pinned.count < CollectionRules.profileLimit else { throw CollectionError.pinLimitReached }

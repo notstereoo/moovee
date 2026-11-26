@@ -72,7 +72,7 @@ private struct CollectionDetailContent: View {
         }
         .listStyle(.plain)
         .environment(\.editMode, $editMode)
-        .navigationTitle(collection.title)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $model.query, prompt: "Search in collection")
         .toolbar {
@@ -96,7 +96,7 @@ private struct CollectionDetailContent: View {
             } else if model.isOwner {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("Edit", systemImage: "pencil") { showEdit = true }
+                        if !collection.isWatchLater { Button("Edit", systemImage: "pencil") { showEdit = true } }
                         if collection.items.count > 1 {
                             Button("Reorder movies", systemImage: "arrow.up.and.down.text.horizontal") {
                                 model.query = ""
@@ -104,7 +104,9 @@ private struct CollectionDetailContent: View {
                                 withAnimation { editMode = .active }
                             }
                         }
-                        Button("Delete collection", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                        if !collection.isWatchLater {
+                            Button("Delete collection", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -123,31 +125,59 @@ private struct CollectionDetailContent: View {
             Text("Movies in the catalog are unaffected, but the collection will be gone for good.")
         }
         .errorAlert($model.errorMessage)
+        .task { await model.backfillMissingDetails() }
     }
 
+    /// Название крупно под кнопкой «назад», ниже мелко число фильмов, статус и сохранения,
+    /// затем автор и жанры подборки в прозрачных рамках (самые частые слева).
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Text(collection.title)
+                .font(.largeTitle.bold())
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+
             HStack(spacing: 6) {
-                Label(
-                    collection.isPublic ? "Public" : "Private",
-                    systemImage: collection.isPublic ? "globe" : "lock.fill")
-                Text("·")
                 Text(filmsText(collection.items.count))
+                Text("·")
+                HStack(spacing: 4) {
+                    Image(systemName: collection.isPublic ? "globe" : "lock.fill")
+                    Text(collection.isPublic ? "Public" : "Private")
+                }
+                if !collection.isWatchLater {
+                    Text("·")
+                    Text(savesText(model.saveCount))
+                }
             }
             .font(.caption).foregroundStyle(.secondary)
 
-            if !collection.details.isEmpty { Text(collection.details) }
+            if !collection.details.isEmpty { Text(collection.details).padding(.top, 2) }
 
-            if let owner = collection.owner {
-                NavigationLink(value: owner) {
-                    HStack(spacing: 8) {
-                        AvatarView(user: owner, size: 28)
-                        Text(owner.shownName).font(.subheadline.weight(.medium))
-                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+            if let owner = collection.owner, !collection.isWatchLater {
+                HStack(spacing: 8) {
+                    AvatarView(user: owner, size: 30)
+                    Text(owner.shownName).font(.callout.weight(.semibold))
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.top, 4)
+                // Ссылка под строкой — без лишнего шеврона, который List рисует у NavigationLink.
+                .background { NavigationLink(value: owner) { EmptyView() }.opacity(0) }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Open author profile \(owner.shownName)")
+                .accessibilityAddTraits(.isLink)
+            }
+
+            let genres = model.genreRanking
+            if !genres.isEmpty {
+                FlowLayout(spacing: 8) {
+                    ForEach(genres, id: \.self) { genre in
+                        Text(genre)
+                            .font(.footnote.weight(.medium))
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .overlay(Capsule().stroke(Color.primary.opacity(0.28), lineWidth: 1))
                     }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Open author profile \(owner.shownName)")
+                .padding(.top, 4)
             }
 
             socialRow
@@ -156,35 +186,19 @@ private struct CollectionDetailContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Лайк и сохранение — только для чужих подборок; владелец видит число лайков.
+    /// Сохранить подборку себе — только для чужих.
     @ViewBuilder
     private var socialRow: some View {
         if model.canInteract {
-            HStack(spacing: 10) {
-                Button {
-                    model.toggleLike()
-                } label: {
-                    Label("\(model.likeCount)", systemImage: model.isLiked ? "heart.fill" : "heart")
-                }
-                .tint(model.isLiked ? .pink : .accentColor)
-                .accessibilityLabel(model.isLiked ? "Unlike" : "Like")
-                .accessibilityValue("\(model.likeCount)")
-
-                Button {
-                    model.toggleSave()
-                } label: {
-                    Label(model.isSaved ? "Saved" : "Save", systemImage: model.isSaved ? "bookmark.fill" : "bookmark")
-                }
-                .accessibilityLabel(model.isSaved ? "Remove from saved collections" : "Save collection")
+            Button {
+                model.toggleSave()
+            } label: {
+                Label(model.isSaved ? "Saved" : "Save", systemImage: model.isSaved ? "bookmark.fill" : "bookmark")
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
-            .padding(.top, 4)
-        } else {
-            Label("\(model.likeCount)", systemImage: "heart.fill")
-                .font(.subheadline).foregroundStyle(.secondary)
-                .accessibilityLabel("Likes")
-                .accessibilityValue("\(model.likeCount)")
+            .padding(.top, 6)
+            .accessibilityLabel(model.isSaved ? "Remove from saved collections" : "Save collection")
         }
     }
 

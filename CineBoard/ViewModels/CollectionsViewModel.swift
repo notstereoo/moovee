@@ -4,12 +4,13 @@ import Foundation
 @MainActor @Observable
 final class CollectionsViewModel {
     enum Scope: String, CaseIterable, Identifiable {
-        case mine, discover
+        case mine, saved, discover
         var id: String { rawValue }
 
         var title: LocalizedStringResource {
             switch self {
             case .mine: "Mine"
+            case .saved: "Saved"
             case .discover: "Discover"
             }
         }
@@ -17,10 +18,12 @@ final class CollectionsViewModel {
 
     var scope: Scope = .mine
     private let repository: any CollectionRepository
+    private let social: any SocialRepository
     private let session: AppSession
 
-    init(repository: any CollectionRepository, session: AppSession) {
+    init(repository: any CollectionRepository, social: any SocialRepository, session: AppSession) {
         self.repository = repository
+        self.social = social
         self.session = session
     }
 
@@ -35,5 +38,44 @@ final class CollectionsViewModel {
         return repository.publicCollections(excluding: session.currentUser)
     }
 
-    var visible: [MovieCollection] { scope == .mine ? mine : others }
+    /// Чужие подборки, сохранённые себе.
+    var saved: [MovieCollection] {
+        _ = social.revision
+        _ = repository.revision
+        guard let me = session.currentUser else { return [] }
+        return social.savedCollections(of: me)
+    }
+
+    var watchLater: MovieCollection? {
+        _ = repository.revision
+        guard let me = session.currentUser else { return nil }
+        return repository.watchLater(of: me)
+    }
+
+    var visible: [MovieCollection] {
+        switch scope {
+        case .mine: mine
+        case .saved: saved
+        case .discover: others
+        }
+    }
+
+    func saveCount(of c: MovieCollection) -> Int {
+        _ = social.revision
+        return social.saveCount(of: c)
+    }
+
+    func isSaved(_ c: MovieCollection) -> Bool {
+        _ = social.revision
+        guard let me = session.currentUser else { return false }
+        return social.isSaved(c, by: me)
+    }
+
+    func toggleSave(_ c: MovieCollection) {
+        guard let me = session.currentUser else { return }
+        do { try social.setSaved(!social.isSaved(c, by: me), c, as: me) } catch { errorMessage = userMessage(for: error) }
+    }
+
+    var errorMessage: String?
+    var currentUserID: UUID? { session.currentUser?.id }
 }

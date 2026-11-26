@@ -2,12 +2,11 @@ import Foundation
 import SwiftData
 
 enum SocialError: LocalizedError, Equatable {
-    case cannotFollowSelf, cannotLikeOwn, cannotSaveOwn, collectionUnavailable, saveFailed
+    case cannotFollowSelf, cannotSaveOwn, collectionUnavailable, saveFailed
 
     var errorDescription: String? {
         switch self {
         case .cannotFollowSelf: String(localized: "You can't follow yourself.")
-        case .cannotLikeOwn: String(localized: "You can only like other people's collections.")
         case .cannotSaveOwn: String(localized: "This is your own collection — it is already on your profile.")
         case .collectionUnavailable: String(localized: "This collection is not available.")
         case .saveFailed: String(localized: "Could not save changes. Please try again.")
@@ -69,45 +68,6 @@ final class LocalSocialRepository: SocialRepository {
         try commit()
     }
 
-    // MARK: Лайки
-
-    func likeCount(of collection: MovieCollection) -> Int {
-        let id = collection.id
-        return
-            (try? context.fetchCount(FetchDescriptor<CollectionLike>(predicate: #Predicate { $0.collectionID == id })))
-            ?? 0
-    }
-
-    func totalLikes(ofOwner user: UserAccount) -> Int {
-        let ids = user.collections.map(\.id)
-        guard !ids.isEmpty else { return 0 }
-        return
-            (try? context.fetchCount(
-                FetchDescriptor<CollectionLike>(predicate: #Predicate { ids.contains($0.collectionID) }))) ?? 0
-    }
-
-    func isLiked(_ collection: MovieCollection, by user: UserAccount) -> Bool {
-        let u = user.id, c = collection.id
-        let descriptor = FetchDescriptor<CollectionLike>(predicate: #Predicate { $0.userID == u && $0.collectionID == c })
-        return ((try? context.fetchCount(descriptor)) ?? 0) > 0
-    }
-
-    func setLiked(_ liked: Bool, _ collection: MovieCollection, as user: UserAccount) throws {
-        let u = user.id, c = collection.id
-        if liked {
-            guard collection.owner?.id != user.id else { throw SocialError.cannotLikeOwn }
-            guard collection.isVisible(to: user) else { throw SocialError.collectionUnavailable }
-            guard !isLiked(collection, by: user) else { return }
-            context.insert(CollectionLike(userID: u, collectionID: c))
-        } else {
-            let rows = fetch(
-                FetchDescriptor<CollectionLike>(predicate: #Predicate { $0.userID == u && $0.collectionID == c }))
-            guard !rows.isEmpty else { return }
-            rows.forEach(context.delete)
-        }
-        try commit()
-    }
-
     // MARK: Сохранённые подборки
 
     func saveCount(of collection: MovieCollection) -> Int {
@@ -115,6 +75,14 @@ final class LocalSocialRepository: SocialRepository {
         return
             (try? context.fetchCount(FetchDescriptor<SavedCollection>(predicate: #Predicate { $0.collectionID == id })))
             ?? 0
+    }
+
+    func totalSaves(ofOwner user: UserAccount) -> Int {
+        let ids = user.collections.map(\.id)
+        guard !ids.isEmpty else { return 0 }
+        return
+            (try? context.fetchCount(
+                FetchDescriptor<SavedCollection>(predicate: #Predicate { ids.contains($0.collectionID) }))) ?? 0
     }
 
     func isSaved(_ collection: MovieCollection, by user: UserAccount) -> Bool {

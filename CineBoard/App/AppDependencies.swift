@@ -51,11 +51,11 @@ final class AppDependencies {
     }
 
     func makeCollectionsViewModel() -> CollectionsViewModel {
-        CollectionsViewModel(repository: collections, session: session)
+        CollectionsViewModel(repository: collections, social: social, session: session)
     }
 
     func makeCollectionDetailViewModel(_ collection: MovieCollection) -> CollectionDetailViewModel {
-        CollectionDetailViewModel(collection: collection, repository: collections, social: social, reviews: reviews, session: session)
+        CollectionDetailViewModel(collection: collection, repository: collections, social: social, reviews: reviews, catalog: catalog, session: session)
     }
 
     func makeSaveViewModel(movie: Movie) -> SaveToCollectionViewModel {

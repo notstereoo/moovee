@@ -378,3 +378,51 @@ final class MovieRowTests: XCTestCase {
         XCTAssertFalse(repo.isMovieSaved(5, by: me))
     }
 }
+
+@MainActor
+final class WatchLaterTests: XCTestCase {
+    func testWatchLaterIsPrivateHiddenAndProtected() throws {
+        let container = try AppSchema.makeContainer(inMemory: true)
+        let ctx = container.mainContext
+        let secrets = InMemorySecretStore()
+        let session = AppSession(auth: LocalAuthProvider(context: ctx, secrets: secrets), secrets: secrets)
+        try session.register(username: "latery", password: "password1")
+        let me = try XCTUnwrap(session.currentUser)
+        let repo = LocalCollectionRepository(context: ctx)
+
+        let later = repo.watchLater(of: me)
+        XCTAssertTrue(later.isWatchLater)
+        XCTAssertFalse(later.isPublic)
+        XCTAssertTrue(repo.watchLater(of: me) === later, "одна на пользователя")
+        XCTAssertTrue(repo.collections(ownedBy: me).isEmpty, "не входит в обычные подборки")
+        XCTAssertTrue(me.collections(visibleTo: me).isEmpty)
+        XCTAssertThrowsError(try repo.delete(later, as: me)) { XCTAssertEqual($0 as? CollectionError, .systemCollection) }
+        XCTAssertThrowsError(try repo.update(later, title: "x", details: "", isPublic: true, as: me))
+        XCTAssertThrowsError(try repo.pin(later, as: me))
+
+        let movie = Movie(
+            id: 9, title: "Later", overview: nil, posterPath: "/l.jpg", backdropPath: nil, releaseDate: "2020-01-01",
+            voteAverage: nil, runtime: nil, genres: nil)
+        try repo.add(movie, to: later, as: me)
+        XCTAssertTrue(repo.isMovieSaved(9, by: me), "Watch later тоже считается «сохранено»")
+    }
+
+    func testGenreRankingSortsByFrequency() throws {
+        let container = try AppSchema.makeContainer(inMemory: true)
+        let deps = AppDependencies.local(context: container.mainContext, catalog: UITestCatalog(), secrets: InMemorySecretStore())
+        try deps.session.register(username: "genrey", password: "password1")
+        let me = try XCTUnwrap(deps.session.currentUser)
+        let c = try deps.collections.create(title: "G", details: "", isPublic: true, as: me)
+        func movie(_ id: Int, _ g: [String]) -> Movie {
+            Movie(
+                id: id, title: "M\(id)", overview: nil, posterPath: nil, backdropPath: nil, releaseDate: nil,
+                voteAverage: nil, runtime: nil, genres: g.map { .init(id: 0, name: $0) })
+        }
+        try deps.collections.add(movie(1, ["Drama", "Crime"]), to: c, as: me)
+        try deps.collections.add(movie(2, ["Drama"]), to: c, as: me)
+        try deps.collections.add(movie(3, ["Comedy", "Drama"]), to: c, as: me)
+        try deps.collections.add(movie(4, ["Crime"]), to: c, as: me)
+        let model = deps.makeCollectionDetailViewModel(c)
+        XCTAssertEqual(model.genreRanking, ["Drama", "Crime", "Comedy"])
+    }
+}

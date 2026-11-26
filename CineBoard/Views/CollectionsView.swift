@@ -20,19 +20,23 @@ private struct CollectionsContent: View {
                     .pickerStyle(.segmented)
                     .padding(.horizontal)
 
+                    if model.scope == .mine, let later = model.watchLater {
+                        WatchLaterBlock(collection: later).padding(.horizontal, 16)
+                    }
+
                     let list = model.visible
                     if list.isEmpty {
                         emptyState.padding(.top, 40)
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 16) {
+                        LazyVStack(spacing: 18) {
                             ForEach(list) { c in
-                                NavigationLink(value: c) {
-                                    CollectionCard(collection: c, showOwner: model.scope == .discover)
-                                }
-                                .buttonStyle(.plain)
+                                let others = c.owner?.id != model.currentUserID
+                                CollectionShowcaseCard(
+                                    collection: c, saves: model.saveCount(of: c), showsSave: others,
+                                    isSaved: model.isSaved(c), onToggleSave: { model.toggleSave(c) })
                             }
                         }
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 16)
                     }
                 }
             }
@@ -44,6 +48,7 @@ private struct CollectionsContent: View {
                 }
             }
             .sheet(isPresented: $showEditor) { CollectionEditorView() }
+            .errorAlert($model.errorMessage)
             .appDestinations()
         }
     }
@@ -58,29 +63,14 @@ private struct CollectionsContent: View {
             } actions: {
                 Button("Create collection") { showEditor = true }.buttonStyle(.borderedProminent)
             }
+        } else if model.scope == .saved {
+            ContentUnavailableView(
+                "No saved collections", systemImage: "bookmark",
+                description: Text("Tap the bookmark on other people's collections to keep them here."))
         } else {
             ContentUnavailableView(
                 "Nothing to show yet", systemImage: "globe",
                 description: Text("Other users' public collections will appear here."))
         }
-    }
-}
-
-struct CollectionCard: View {
-    let collection: MovieCollection
-    var showOwner = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PosterImage(path: collection.coverPath, title: collection.title, size: .w342, ratio: 1.2)
-            Text(collection.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-            HStack(spacing: 4) {
-                if !collection.isPublic { Image(systemName: "lock.fill") }
-                Text(filmsText(collection.items.count))
-                if showOwner, let owner = collection.owner { Text("· \(owner.shownName)").lineLimit(1) }
-            }
-            .font(.caption).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
     }
 }

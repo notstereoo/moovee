@@ -1,10 +1,13 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "" : {},
     " " : {},
     "  %lld characters left" : {},
     "%@ · %@" : {},
-    "%@ · %@ · %@" : {},
+    "%@ · %@ · %@" : {
+      "extractionState" : "stale"
+    },
     "%@'s collections" : {},
     "%@'s favorites" : {},
     "%@'s reviews" : {},
@@ -18,9 +21,6 @@
     "About me" : {},
     "Accounts are stored only on this device." : {},
     "Add a bio in Edit profile" : {},
-    "Add movies from the feed and search with the bookmark button." : {
-      "extractionState" : "stale"
-    },
     "Add movies from the feed and search with the plus button." : {},
     "Add movies with the heart on a movie page" : {},
     "Add to favorites" : {},
@@ -56,7 +56,9 @@
     "Create collection" : {},
     "Create your first collection and save movies to it from the feed and search." : {},
     "Create your first collection on the Collections tab." : {},
-    "Create your first collection — the movie will go straight into it." : {},
+    "Create your first collection — the movie will go straight into it." : {
+      "extractionState" : "stale"
+    },
     "Custom colors" : {},
     "Delete" : {},
     "Delete account" : {},
@@ -85,12 +87,13 @@
     "Following" : {},
     "Friends" : {},
     "Give a rating from 1 to 10." : {},
-    "Home" : {
+    "In favorites" : {},
+    "Like" : {
       "extractionState" : "stale"
     },
-    "In favorites" : {},
-    "Like" : {},
-    "Likes" : {},
+    "Likes" : {
+      "extractionState" : "stale"
+    },
     "Loading" : {},
     "Loading details…" : {},
     "Log in" : {},
@@ -101,9 +104,6 @@
     "Move and zoom — the circle is what will be visible." : {},
     "Move and zoom — the frame is what will be visible on your profile." : {},
     "Movie data provided by TMDB. This app uses the TMDB API but is not endorsed or certified by TMDB." : {},
-    "Movie order" : {
-      "extractionState" : "stale"
-    },
     "Movie title" : {},
     "Movies in the catalog are unaffected, but the collection will be gone for good." : {},
     "My collections" : {},
@@ -125,9 +125,7 @@
     "No reviews yet" : {},
     "No reviews yet." : {},
     "No reviews yet. Be the first!" : {},
-    "No saved collections" : {
-      "extractionState" : "stale"
-    },
+    "No saved collections" : {},
     "Not added" : {},
     "Not following anyone yet" : {},
     "Nothing here yet" : {},
@@ -135,6 +133,7 @@
     "Nothing to show yet" : {},
     "OK" : {},
     "Open author profile %@" : {},
+    "Order and pin" : {},
     "Other collections" : {},
     "Other users will see it on your profile." : {},
     "Other users won't see your collections, favorite movies and review list. Reviews on movie pages remain visible to everyone." : {},
@@ -142,7 +141,9 @@
     "Password" : {},
     "Password (8+ characters)" : {},
     "Password must be at least 8 characters." : {},
-    "Pin" : {},
+    "Pin" : {
+      "extractionState" : "stale"
+    },
     "Pin to profile" : {},
     "Poster: %@" : {},
     "Private" : {},
@@ -163,9 +164,6 @@
     "Remove banner" : {},
     "Remove from saved collections" : {},
     "Remove profile photo" : {},
-    "Reorder" : {
-      "extractionState" : "stale"
-    },
     "Reorder movies" : {},
     "Retry" : {},
     "Review" : {},
@@ -179,6 +177,7 @@
     "Saved collections" : {},
     "Saved · change" : {},
     "Saved. Change collections for \"%@\"" : {},
+    "Saves" : {},
     "Search" : {},
     "Search in collection" : {},
     "Search movies" : {},
@@ -190,9 +189,7 @@
     "Sort" : {},
     "TMDB %@" : {},
     "TMDB key is not set. Add it to Config/Secrets.xcconfig (see README)." : {},
-    "Tap the bookmark on other people's collections to keep them here." : {
-      "extractionState" : "stale"
-    },
+    "Tap the bookmark on other people's collections to keep them here." : {},
     "Tap the heart on a movie page to add it here." : {},
     "The TMDB key was rejected. Check the value in Config/Secrets.xcconfig." : {},
     "The author made this collection private." : {},
@@ -201,6 +198,7 @@
     "The list is empty" : {},
     "The review is too long: at most %lld characters." : {},
     "The same gradient looks brighter in light mode and calmer in dark mode. Others see your color too." : {},
+    "This built-in collection can't be changed or deleted." : {},
     "This collection has no movies yet." : {},
     "This collection is not available." : {},
     "This is your own collection — it is already on your profile." : {},
@@ -213,19 +211,24 @@
     "Too many attempts. Try again in %lld min." : {},
     "Too many attempts. Try again in %lld s." : {},
     "Top color" : {},
-    "Unlike" : {},
+    "Unlike" : {
+      "extractionState" : "stale"
+    },
     "Unpin" : {},
     "Up to %lld. Drag to change the order." : {},
     "Username" : {},
     "Username: 3–20 characters, Latin letters, digits and \"_\"." : {},
     "Visible only to you." : {},
+    "Watch later" : {},
     "What do you think about the movie? (optional)" : {},
     "What is this collection about" : {},
     "Wrong username or password." : {},
     "You can have at most %lld favorite movies. Remove one to add a new one." : {},
     "You can only edit your own collections." : {},
     "You can only edit your own reviews." : {},
-    "You can only like other people's collections." : {},
+    "You can only like other people's collections." : {
+      "extractionState" : "stale"
+    },
     "You can pin up to %lld collections. Unpin one first." : {},
     "You can't follow yourself." : {},
     "Your gradient" : {},
@@ -239,7 +242,9 @@
     "not selected" : {},
     "themoviedb.org" : {},
     "·" : {},
-    "· %@" : {}
+    "· %@" : {
+      "extractionState" : "stale"
+    }
   },
   "version" : "1.0"
 }

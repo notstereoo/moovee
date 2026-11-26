@@ -166,8 +166,8 @@ private struct ProfileContent: View {
         }
         .buttonStyle(.plain)
         HStack(spacing: 4) {
-            Image(systemName: "heart.fill").font(.caption).foregroundStyle(.pink)
-            stat(model.totalLikes, "Likes")
+            Image(systemName: "bookmark.fill").font(.caption).foregroundStyle(.secondary)
+            stat(model.totalSaves, "Saves")
         }
     }
 
@@ -200,6 +200,7 @@ private struct ProfileContent: View {
     @ViewBuilder
     private var homeContent: some View {
         favoritesButton
+        if let later = model.watchLater { WatchLaterBlock(collection: later) }
         collectionsSection
         reviewsSection
         if model.isMe { savedSection }
@@ -403,7 +404,7 @@ struct ShowcaseList: View {
         LazyVStack(spacing: 18) {
             ForEach(collections) { c in
                 CollectionShowcaseCard(
-                    collection: c, likes: model.likeCount(of: c), saves: model.saveCount(of: c),
+                    collection: c, saves: model.saveCount(of: c),
                     showsSave: model.canSave(c), isSaved: model.isSaved(c), onToggleSave: { model.toggleSave(c) })
             }
         }

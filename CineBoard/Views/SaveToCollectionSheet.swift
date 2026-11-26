@@ -16,35 +16,16 @@ private struct SaveToCollectionContent: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                let mine = model.mine
-                if mine.isEmpty {
-                    ContentUnavailableView {
-                        Label("No collections yet", systemImage: "rectangle.stack.badge.plus")
-                    } description: {
-                        Text("Create your first collection — the movie will go straight into it.")
-                    } actions: {
-                        Button("Create collection") { showNew = true }.buttonStyle(.borderedProminent)
+            List {
+                if let later = model.watchLater {
+                    Section {
+                        row(later, systemImage: "clock.fill")
                     }
-                } else {
-                    List(mine) { c in
-                        Button {
-                            model.toggle(c)
-                        } label: {
-                            HStack(spacing: 12) {
-                                PosterImage(path: c.coverPath, title: c.title, size: .w185, ratio: 1.0).frame(width: 48)
-                                VStack(alignment: .leading) {
-                                    Text(c.title).foregroundStyle(.primary)
-                                    Text("\(filmsText(c.items.count)) · \(c.isPublic ? "public" : "private")")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: model.contains(c) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(model.contains(c) ? Color.accentColor : .secondary)
-                            }
-                        }
-                        .accessibilityValue(model.contains(c) ? "Added" : "Not added")
-                    }
+                }
+                Section("Collections") {
+                    let mine = model.mine
+                    ForEach(mine) { row($0, systemImage: nil) }
+                    Button("Create collection", systemImage: "plus") { showNew = true }
                 }
             }
             .navigationTitle("Save to collection")
@@ -62,4 +43,35 @@ private struct SaveToCollectionContent: View {
         }
         .presentationDetents([.medium, .large])
     }
+
+    private func row(_ c: MovieCollection, systemImage: String?) -> some View {
+        Button {
+            model.toggle(c)
+        } label: {
+            HStack(spacing: 12) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.title3).foregroundStyle(Color.accentColor)
+                        .frame(width: 48, height: 48)
+                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                } else {
+                    PosterImage(path: c.coverPath, title: c.title, size: .w185, ratio: 1.0).frame(width: 48)
+                }
+                VStack(alignment: .leading) {
+                    Text(c.title).foregroundStyle(.primary)
+                    Text(
+                        c.isWatchLater
+                            ? filmsText(c.items.count)
+                            : "\(filmsText(c.items.count)) · \(c.isPublic ? "public" : "private")"
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: model.contains(c) ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(model.contains(c) ? Color.accentColor : .secondary)
+            }
+        }
+        .accessibilityValue(model.contains(c) ? "Added" : "Not added")
+    }
 }
+

@@ -149,7 +149,7 @@ enum DemoSeeder {
         try? context.save()
     }
 
-    /// Демо-связи: Anna и Max подписаны друг на друга (друзья) и лайкают подборки друг друга.
+    /// Демо-связи: Anna и Max подписаны друг на друга (друзья) и сохраняют подборки друг друга.
     private static func seedConnectionsIfNeeded(users: [UserAccount], context: ModelContext) {
         guard let anna = users.first(where: { $0.username == "anna_films" }),
             let max = users.first(where: { $0.username == "max_cinema" })
@@ -159,10 +159,10 @@ enum DemoSeeder {
         context.insert(Follow(followerID: anna.id, followeeID: max.id))
         context.insert(Follow(followerID: max.id, followeeID: anna.id))
         for collection in max.collections where collection.isPublic {
-            context.insert(CollectionLike(userID: anna.id, collectionID: collection.id))
+            context.insert(SavedCollection(userID: anna.id, collectionID: collection.id))
         }
         for collection in anna.collections where collection.isPublic {
-            context.insert(CollectionLike(userID: max.id, collectionID: collection.id))
+            context.insert(SavedCollection(userID: max.id, collectionID: collection.id))
         }
         try? context.save()
     }

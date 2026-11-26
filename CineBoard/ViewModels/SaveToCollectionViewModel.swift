@@ -20,6 +20,13 @@ final class SaveToCollectionViewModel {
         return repository.collections(ownedBy: me)
     }
 
+    /// «Watch later» всегда наверху и отдельно от обычных подборок.
+    var watchLater: MovieCollection? {
+        _ = repository.revision
+        guard let me = session.currentUser else { return nil }
+        return repository.watchLater(of: me)
+    }
+
     func contains(_ c: MovieCollection) -> Bool { c.items.contains { $0.movieID == movie.id } }
 
     func toggle(_ c: MovieCollection) {

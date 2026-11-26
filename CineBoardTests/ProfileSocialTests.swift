@@ -188,44 +188,18 @@ final class ProfileSocialTests: XCTestCase {
         XCTAssertTrue(deps.makeFollowListViewModel(user: a, kind: .following).users.isEmpty)
     }
 
-    // MARK: Лайки
-
-    func testLikesToggleAndTotals() throws {
-        let owner = try signUp("ivy")
-        let c1 = try deps.collections.create(title: "One", details: "", isPublic: true, as: owner)
-        let c2 = try deps.collections.create(title: "Two", details: "", isPublic: true, as: owner)
-        let fan1 = try signUp("jon")
-        let fan2 = try signUp("kay")
-
-        try deps.social.setLiked(true, c1, as: fan2)
-        try deps.social.setLiked(true, c1, as: fan2)  // идемпотентно
-        try deps.social.setLiked(true, c2, as: fan2)
-        try deps.social.setLiked(true, c1, as: fan1)
-        XCTAssertEqual(deps.social.likeCount(of: c1), 2)
-        XCTAssertEqual(deps.social.totalLikes(ofOwner: owner), 3)
-        XCTAssertTrue(deps.social.isLiked(c1, by: fan1))
-
-        try deps.social.setLiked(false, c1, as: fan1)
-        XCTAssertFalse(deps.social.isLiked(c1, by: fan1))
-        XCTAssertEqual(deps.social.totalLikes(ofOwner: owner), 2)
-        XCTAssertNoThrow(try deps.social.setLiked(false, c1, as: fan1))
-    }
-
-    func testCannotLikeOwnOrHiddenCollections() throws {
+    func testCannotSaveOwnOrHiddenCollections() throws {
         let owner = try signUp("lee")
         let own = try deps.collections.create(title: "Mine", details: "", isPublic: true, as: owner)
         let secret = try deps.collections.create(title: "Secret", details: "", isPublic: false, as: owner)
-        XCTAssertThrowsError(try deps.social.setLiked(true, own, as: owner)) {
-            XCTAssertEqual($0 as? SocialError, .cannotLikeOwn)
+        XCTAssertThrowsError(try deps.social.setSaved(true, own, as: owner)) {
+            XCTAssertEqual($0 as? SocialError, .cannotSaveOwn)
         }
         let other = try signUp("mia")
-        XCTAssertThrowsError(try deps.social.setLiked(true, secret, as: other)) {
-            XCTAssertEqual($0 as? SocialError, .collectionUnavailable)
-        }
         XCTAssertThrowsError(try deps.social.setSaved(true, secret, as: other)) {
             XCTAssertEqual($0 as? SocialError, .collectionUnavailable)
         }
-        XCTAssertEqual(deps.social.totalLikes(ofOwner: owner), 0)
+        XCTAssertEqual(deps.social.totalSaves(ofOwner: owner), 0)
     }
 
     // MARK: Сохранённые подборки
@@ -261,7 +235,6 @@ final class ProfileSocialTests: XCTestCase {
         let c = try deps.collections.create(title: "Shared", details: "", isPublic: true, as: owner)
         let me = try signUp("quin")
         try deps.social.setSaved(true, c, as: me)
-        try deps.social.setLiked(true, c, as: me)
 
         try deps.collections.update(c, title: "Shared", details: "", isPublic: false, as: owner)
         XCTAssertTrue(deps.social.savedCollections(of: me).isEmpty, "приватную подборку чужого не показываем")
@@ -271,10 +244,9 @@ final class ProfileSocialTests: XCTestCase {
         try deps.collections.delete(c, as: owner)
         XCTAssertTrue(deps.social.savedCollections(of: me).isEmpty)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<SavedCollection>()), 0, "связи удалённой подборки убраны")
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<CollectionLike>()), 0)
     }
 
-    func testCollectionDetailViewModelLikeAndSave() throws {
+    func testCollectionDetailViewModelSave() throws {
         let owner = try signUp("ray")
         let c = try deps.collections.create(title: "Mix", details: "", isPublic: true, as: owner)
         let ownerModel = deps.makeCollectionDetailViewModel(c)
@@ -283,28 +255,24 @@ final class ProfileSocialTests: XCTestCase {
         _ = try signUp("sue")
         let model = deps.makeCollectionDetailViewModel(c)
         XCTAssertTrue(model.canInteract)
-        XCTAssertEqual(model.likeCount, 0)
-        model.toggleLike()
+        XCTAssertEqual(model.saveCount, 0)
         model.toggleSave()
-        XCTAssertTrue(model.isLiked)
         XCTAssertTrue(model.isSaved)
-        XCTAssertEqual(model.likeCount, 1)
-        XCTAssertEqual(ownerModel.likeCount, 1, "владелец видит число лайков")
-        model.toggleLike()
+        XCTAssertEqual(model.saveCount, 1)
+        XCTAssertEqual(ownerModel.saveCount, 1, "владелец видит число сохранений")
         model.toggleSave()
-        XCTAssertFalse(model.isLiked)
         XCTAssertFalse(model.isSaved)
         XCTAssertNil(model.errorMessage)
     }
 
-    func testProfileViewModelTotalLikesAndPrivateProfile() throws {
+    func testProfileViewModelTotalSavesAndPrivateProfile() throws {
         let owner = try signUp("tim")
         let c = try deps.collections.create(title: "Hits", details: "", isPublic: true, as: owner)
         let fan = try signUp("uma")
-        try deps.social.setLiked(true, c, as: fan)
+        try deps.social.setSaved(true, c, as: fan)
 
         let model = deps.makeProfileViewModel(user: owner)
-        XCTAssertEqual(model.totalLikes, 1)
+        XCTAssertEqual(model.totalSaves, 1)
         XCTAssertFalse(model.isContentHidden)
 
         try login("tim")
@@ -328,19 +296,16 @@ final class ProfileSocialTests: XCTestCase {
         let fc = try deps.collections.create(title: "Theirs", details: "", isPublic: true, as: friend)
         try deps.social.follow(doomed, as: friend)
         try deps.social.follow(friend, as: doomed)
-        try deps.social.setLiked(true, c, as: friend)
         try deps.social.setSaved(true, c, as: friend)
-        try deps.social.setLiked(true, fc, as: doomed)
         try deps.social.setSaved(true, fc, as: doomed)
 
         try login("vic")
         try deps.session.deleteAccount(password: "password1")
 
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Follow>()), 0)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<CollectionLike>()), 0)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<SavedCollection>()), 0)
         XCTAssertEqual(deps.social.followersCount(of: friend), 0)
-        XCTAssertEqual(deps.social.totalLikes(ofOwner: friend), 0)
+        XCTAssertEqual(deps.social.totalSaves(ofOwner: friend), 0)
     }
 
     // MARK: Английский интерфейс
@@ -369,7 +334,7 @@ final class ProfileSocialTests: XCTestCase {
         XCTAssertEqual(anna.shownName, "Anna Fields")
         XCTAssertTrue(deps.social.areFriends(anna, max))
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Follow>()), 2)
-        XCTAssertGreaterThan(deps.social.totalLikes(ofOwner: max), 0)
+        XCTAssertGreaterThan(deps.social.totalSaves(ofOwner: max), 0)
     }
 
     // MARK: Кадрирование
@@ -460,11 +425,5 @@ final class ProfileSocialTests: XCTestCase {
         XCTAssertTrue(editor.save())
         XCTAssertEqual(me.avatarData, avatar)
         XCTAssertEqual(me.bannerData, banner)
-    }
-
-    func testLikesText() {
-        XCTAssertEqual(likesText(0), "0 likes")
-        XCTAssertEqual(likesText(1), "1 like")
-        XCTAssertEqual(likesText(7), "7 likes")
     }
 }

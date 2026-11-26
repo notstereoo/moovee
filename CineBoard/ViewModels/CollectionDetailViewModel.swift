@@ -11,30 +11,26 @@ final class CollectionDetailViewModel {
     private let repository: any CollectionRepository
     private let social: any SocialRepository
     private let reviews: any ReviewRepository
+    private let catalog: any MovieCatalog
     private let session: AppSession
 
     init(
         collection: MovieCollection, repository: any CollectionRepository, social: any SocialRepository,
-        reviews: any ReviewRepository, session: AppSession
+        reviews: any ReviewRepository, catalog: any MovieCatalog, session: AppSession
     ) {
         self.collection = collection
         self.repository = repository
         self.social = social
         self.reviews = reviews
+        self.catalog = catalog
         self.session = session
     }
 
-    // MARK: Лайки и сохранение
+    // MARK: Сохранение подборки
 
-    var likeCount: Int {
+    var saveCount: Int {
         _ = social.revision
-        return social.likeCount(of: collection)
-    }
-
-    var isLiked: Bool {
-        _ = social.revision
-        guard let me = session.currentUser else { return false }
-        return social.isLiked(collection, by: me)
+        return social.saveCount(of: collection)
     }
 
     var isSaved: Bool {
@@ -43,21 +39,44 @@ final class CollectionDetailViewModel {
         return social.isSaved(collection, by: me)
     }
 
-    /// Лайкать и сохранять можно только чужие подборки.
-    var canInteract: Bool { session.currentUser != nil && !isOwner }
-
-    func toggleLike() {
-        guard let me = session.currentUser else { return }
-        do { try social.setLiked(!social.isLiked(collection, by: me), collection, as: me) } catch {
-            errorMessage = userMessage(for: error)
-        }
-    }
+    /// Сохранять можно только чужие подборки.
+    var canInteract: Bool { session.currentUser != nil && !isOwner && !collection.isWatchLater }
 
     func toggleSave() {
         guard let me = session.currentUser else { return }
         do { try social.setSaved(!social.isSaved(collection, by: me), collection, as: me) } catch {
             errorMessage = userMessage(for: error)
         }
+    }
+
+    // MARK: Жанры и недостающие данные
+
+    /// Жанры подборки: слева самые частые, справа реже.
+    var genreRanking: [String] {
+        var counts: [String: Int] = [:]
+        for item in collection.items {
+            for g in item.genres.split(separator: "|") { counts[String(g), default: 0] += 1 }
+        }
+        return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
+    }
+
+    /// Фильмы, добавленные из ленты, хранят только название и постер. Дозагружаем жанры и длительность.
+    func backfillMissingDetails() async {
+        guard catalog.isConfigured, collection.modelContext != nil else { return }
+        var seen = Set<Int>()
+        let missing = collection.items.filter { $0.genres.isEmpty && $0.runtime == nil && seen.insert($0.movieID).inserted }
+        var changed = false
+        for item in missing.prefix(40) {
+            if Task.isCancelled { break }
+            guard let movie = try? await catalog.details(id: item.movieID) else { continue }
+            let names = (movie.genres ?? []).map(\.name).joined(separator: "|")
+            for it in collection.items where it.movieID == item.movieID {
+                it.genres = names
+                it.runtime = movie.runtime
+                changed = true
+            }
+        }
+        if changed { try? collection.modelContext?.save() }
     }
 
     /// Защита от обращения к удалённой модели и от доступа к чужой приватной подборке.

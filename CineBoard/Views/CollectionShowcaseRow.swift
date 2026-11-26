@@ -1,11 +1,10 @@
 import SwiftUI
 
 /// Подборка «витриной»: цветная карточка с переливающимся градиентом, стопкой обложек слева
-/// (до пяти, каждая следующая меньше и выглядывает из-под предыдущей), названием, числом фильмов, лайков
+/// (до пяти, каждая следующая меньше и выглядывает из-под предыдущей), названием, числом фильмов
 /// и сохранений и описанием. Цвета подстраиваются под светлую и тёмную тему устройства.
 struct CollectionShowcaseCard: View {
     let collection: MovieCollection
-    let likes: Int
     var saves = 0
     var showsSave = false
     var isSaved = false
@@ -47,7 +46,7 @@ struct CollectionShowcaseCard: View {
                 .padding(.trailing, showsSave ? 38 : 0)
             HStack(spacing: 6) {
                 if !collection.isPublic { Image(systemName: "lock.fill") }
-                Text("\(filmsText(collection.items.count)) · \(likesText(likes)) · \(savesText(saves))")
+                Text("\(filmsText(collection.items.count)) · \(savesText(saves))")
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(.primary.opacity(0.7))
@@ -76,9 +75,11 @@ struct CollectionShowcaseCard: View {
 func savesText(_ n: Int) -> String { n == 1 ? "1 save" : "\(n) saves" }
 
 /// Стопка обложек: главная целиком, остальные (до четырёх) меньше и выглядывают из-под неё вправо.
-private struct CoverStack: View {
+struct CoverStack: View {
     let collection: MovieCollection
-    private let mainWidth: CGFloat = 96
+    var mainWidth: CGFloat = 96
+    /// Свечение вокруг обложек (для блока «Watch later» без цветной подложки).
+    var glow = false
     private let peek: CGFloat = 20
     private let shrink: CGFloat = 0.09
     static let maxCovers = 5
@@ -109,7 +110,7 @@ private struct CoverStack: View {
                 let height = mainHeight * scale
                 PosterImage(path: path, title: collection.title, size: .w185, ratio: 1.5)
                     .frame(width: width, height: height)
-                    .shadow(color: .black.opacity(0.3), radius: 6, x: 2, y: 3)
+                    .shadow(color: glow ? Color.primary.opacity(0.35) : .black.opacity(0.3), radius: glow ? 14 : 6, x: glow ? 0 : 2, y: glow ? 0 : 3)
                     .offset(x: left(index, width: width), y: (mainHeight - height) / 2)
             }
         }

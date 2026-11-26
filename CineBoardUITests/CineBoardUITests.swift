@@ -84,7 +84,7 @@ final class CineBoardUITests: XCTestCase {
 
         tab("Collections")
         XCTAssertTrue(app.staticTexts["My collection"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["1 film"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '1 film'")).firstMatch.exists)
     }
 
     func testRateMovieShowsCommunityRatingAndProfileReview() {

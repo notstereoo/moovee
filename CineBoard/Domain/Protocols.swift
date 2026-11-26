@@ -24,6 +24,8 @@ protocol CollectionRepository: AnyObject {
     func collections(ownedBy user: UserAccount) -> [MovieCollection]
     /// Лежит ли фильм хотя бы в одной подборке пользователя.
     func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool
+    /// Личная подборка «Watch later»; создаётся при первом обращении.
+    func watchLater(of user: UserAccount) -> MovieCollection
     /// Публичные подборки всех, кроме `user`.
     func publicCollections(excluding user: UserAccount?) -> [MovieCollection]
 
@@ -105,7 +107,7 @@ struct ProfileEdit {
     var banner: ImageChange = .keep
 }
 
-/// Подписки, лайки и сохранения подборок.
+/// Подписки и сохранения подборок.
 @MainActor
 protocol SocialRepository: AnyObject {
     var revision: Int { get }
@@ -121,16 +123,11 @@ protocol SocialRepository: AnyObject {
     func follow(_ followee: UserAccount, as user: UserAccount) throws
     func unfollow(_ followee: UserAccount, as user: UserAccount) throws
 
-    // Лайки подборок
-    func likeCount(of collection: MovieCollection) -> Int
-    /// Сумма лайков всех подборок пользователя.
-    func totalLikes(ofOwner user: UserAccount) -> Int
-    func isLiked(_ collection: MovieCollection, by user: UserAccount) -> Bool
-    func setLiked(_ liked: Bool, _ collection: MovieCollection, as user: UserAccount) throws
-
     // Сохранённые подборки
     /// Сколько пользователей сохранили подборку себе.
     func saveCount(of collection: MovieCollection) -> Int
+    /// Сколько раз сохранили все подборки пользователя.
+    func totalSaves(ofOwner user: UserAccount) -> Int
     func isSaved(_ collection: MovieCollection, by user: UserAccount) -> Bool
     func setSaved(_ saved: Bool, _ collection: MovieCollection, as user: UserAccount) throws
     /// Сохранённые подборки, которые пользователю по-прежнему разрешено видеть; новые сверху.

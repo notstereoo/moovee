@@ -33,7 +33,10 @@ private struct CollectionsListContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if model.isMe && !list.isEmpty {
-                ToolbarItem(placement: .primaryAction) { Button("Pin") { showPinEditor = true } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Order and pin", systemImage: "arrow.up.arrow.down") { showPinEditor = true }
+                        .labelStyle(.iconOnly)
+                }
             }
         }
         .sheet(isPresented: $showPinEditor) { FeaturedCollectionsEditor(model: model) }

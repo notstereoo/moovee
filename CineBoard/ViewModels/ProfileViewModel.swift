@@ -41,6 +41,13 @@ final class ProfileViewModel {
         return user.featuredCollections(visibleTo: session.currentUser)
     }
 
+    /// «Watch later» — личная подборка, её видит только владелец профиля.
+    var watchLater: MovieCollection? {
+        _ = collectionRepository.revision
+        guard isMe, let me = session.currentUser else { return nil }
+        return collectionRepository.watchLater(of: me)
+    }
+
     var hasMoreCollections: Bool { collections.count > featuredCollections.count }
 
     var favorites: [FavoriteMovie] {
@@ -76,16 +83,11 @@ final class ProfileViewModel {
         return social.followingCount(of: user)
     }
 
-    /// Лайки всех подборок пользователя.
-    var totalLikes: Int {
+    /// Сколько раз сохранили подборки пользователя.
+    var totalSaves: Int {
         _ = social.revision
         _ = collectionRepository.revision
-        return social.totalLikes(ofOwner: user)
-    }
-
-    func likeCount(of collection: MovieCollection) -> Int {
-        _ = social.revision
-        return social.likeCount(of: collection)
+        return social.totalSaves(ofOwner: user)
     }
 
     func saveCount(of collection: MovieCollection) -> Int {
