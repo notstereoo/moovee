@@ -12,7 +12,7 @@ private struct CollectionDetailContent: View {
     @Bindable var model: CollectionDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var showEdit = false
-    @State private var showReorder = false
+    @State private var editMode: EditMode = .inactive
     @State private var confirmDelete = false
     @State private var movieToSave: Movie?
 
@@ -32,32 +32,51 @@ private struct CollectionDetailContent: View {
     }
 
     private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                if collection.items.isEmpty {
-                    ContentUnavailableView(
-                        "Nothing here yet", systemImage: "film.stack",
-                        description: Text(
-                            model.isOwner
-                                ? "Add movies from the feed and search with the bookmark button."
-                                : "This collection has no movies yet."))
-                } else if model.movies.isEmpty {
-                    ContentUnavailableView.search(text: model.query)
-                } else {
-                    MovieMasonry(
-                        movies: model.movies,
-                        onSave: { movieToSave = $0 },
-                        actions: ownerActions)
+        List {
+            header
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
+                .listRowSeparator(.hidden)
+                .moveDisabled(true)
+            if collection.items.isEmpty {
+                ContentUnavailableView(
+                    "Nothing here yet", systemImage: "film.stack",
+                    description: Text(
+                        model.isOwner
+                            ? "Add movies from the feed and search with the plus button."
+                            : "This collection has no movies yet.")
+                )
+                .listRowSeparator(.hidden).moveDisabled(true)
+            } else if model.movies.isEmpty {
+                ContentUnavailableView.search(text: model.query).listRowSeparator(.hidden).moveDisabled(true)
+            } else {
+                ForEach(model.movies) { movie in
+                    MovieRow(
+                        movie: movie, rating: model.communityRating(of: movie.id), reordering: editMode.isEditing,
+                        onSave: { movieToSave = movie }
+                    )
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    .contextMenu {
+                        ForEach(ownerActions(for: movie)) { a in
+                            Button(role: a.isDestructive ? .destructive : nil) {
+                                a.handler()
+                            } label: {
+                                Label(a.title, systemImage: a.systemImage)
+                            }
+                        }
+                    }
                 }
-                TMDBAttribution()
+                .onMove(perform: model.isOwner ? { model.moveItems(from: $0, to: $1) } : nil)
             }
+            TMDBAttribution().listRowSeparator(.hidden).moveDisabled(true)
         }
+        .listStyle(.plain)
+        .environment(\.editMode, $editMode)
         .navigationTitle(collection.title)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $model.query, prompt: "Search in collection")
         .toolbar {
-            if !collection.items.isEmpty {
+            if !collection.items.isEmpty && !editMode.isEditing {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Picker("Sort", selection: $model.sort) {
@@ -70,13 +89,19 @@ private struct CollectionDetailContent: View {
                     .accessibilityValue(model.sort.title)
                 }
             }
-            if model.isOwner {
+            if editMode.isEditing {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { withAnimation { editMode = .inactive } }
+                }
+            } else if model.isOwner {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button("Edit", systemImage: "pencil") { showEdit = true }
                         if collection.items.count > 1 {
-                            Button("Reorder", systemImage: "arrow.up.and.down.text.horizontal") {
-                                showReorder = true
+                            Button("Reorder movies", systemImage: "arrow.up.and.down.text.horizontal") {
+                                model.query = ""
+                                model.sort = .manual
+                                withAnimation { editMode = .active }
                             }
                         }
                         Button("Delete collection", systemImage: "trash", role: .destructive) { confirmDelete = true }
@@ -87,7 +112,6 @@ private struct CollectionDetailContent: View {
                 }
             }
         }
-        .sheet(isPresented: $showReorder) { ReorderItemsView(model: model) }
         .sheet(isPresented: $showEdit) { CollectionEditorView(collection: collection) }
         .sheet(item: $movieToSave) { SaveToCollectionSheet(movie: $0) }
         .confirmationDialog(
@@ -128,7 +152,8 @@ private struct CollectionDetailContent: View {
 
             socialRow
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Лайк и сохранение — только для чужих подборок; владелец видит число лайков.
@@ -174,28 +199,50 @@ private struct CollectionDetailContent: View {
     }
 }
 
-private struct ReorderItemsView: View {
-    let model: CollectionDetailViewModel
-    @Environment(\.dismiss) private var dismiss
+/// Строка фильма: слева обложка со свечением (как на странице фильма), справа краткая информация.
+private struct MovieRow: View {
+    let movie: Movie
+    let rating: CommunityRating?
+    let reordering: Bool
+    let onSave: () -> Void
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(model.manualOrder) { item in
-                    HStack(spacing: 12) {
-                        PosterImage(path: item.posterPath, title: item.title, size: .w185, ratio: 1.0).frame(width: 44)
-                        VStack(alignment: .leading) {
-                            Text(item.title)
-                            if let y = item.year { Text(y).font(.caption).foregroundStyle(.secondary) }
-                        }
-                    }
+        HStack(alignment: .top, spacing: 16) {
+            GlowPoster(path: movie.posterPath, title: movie.title)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(movie.title).font(.headline).lineLimit(3)
+                if let line = yearAndRuntime { Text(line).font(.subheadline).foregroundStyle(.secondary) }
+                if let g = movie.genres, !g.isEmpty {
+                    Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
-                .onMove { model.moveItems(from: $0, to: $1) }
+                ratings
             }
-            .environment(\.editMode, .constant(.active))
-            .navigationTitle("Movie order")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !reordering { SaveMovieButton(movie: movie, onTap: onSave) }
         }
+        // Невидимая ссылка под строкой: открывает фильм без стрелки-шеврона, которую List рисует у NavigationLink.
+        .background {
+            if !reordering { NavigationLink(value: movie) { EmptyView() }.opacity(0) }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var yearAndRuntime: String? {
+        var parts: [String] = []
+        if let y = movie.year { parts.append(y) }
+        if let rt = movie.runtime, rt > 0 { parts.append("\(rt) min") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private var ratings: some View {
+        if let r = movie.voteAverage, r > 0 {
+            Label("TMDB \(String(format: "%.1f", r))", systemImage: "star.fill")
+                .font(.subheadline).foregroundStyle(.orange)
+        }
+        if let rating { CommunityRatingLabel(rating: rating) }
     }
 }

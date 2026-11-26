@@ -353,3 +353,28 @@ final class CollectionCardsTests: XCTestCase {
         XCTAssertEqual(savesText(2), "2 saves")
     }
 }
+
+@MainActor
+final class MovieRowTests: XCTestCase {
+    func testIsMovieSavedAndSnapshotDetails() throws {
+        let container = try AppSchema.makeContainer(inMemory: true)
+        let ctx = container.mainContext
+        let secrets = InMemorySecretStore()
+        let session = AppSession(auth: LocalAuthProvider(context: ctx, secrets: secrets), secrets: secrets)
+        try session.register(username: "rowuser", password: "password1")
+        let me = try XCTUnwrap(session.currentUser)
+        let repo = LocalCollectionRepository(context: ctx)
+        let movie = Movie(
+            id: 5, title: "Row", overview: nil, posterPath: nil, backdropPath: nil, releaseDate: "2021-01-01",
+            voteAverage: 7, runtime: 101, genres: [.init(id: 1, name: "Drama"), .init(id: 2, name: "Crime")])
+        XCTAssertFalse(repo.isMovieSaved(5, by: me))
+        let c = try repo.create(title: "C", details: "", isPublic: true, as: me)
+        try repo.add(movie, to: c, as: me)
+        XCTAssertTrue(repo.isMovieSaved(5, by: me))
+        let back = Movie(item: try XCTUnwrap(c.items.first))
+        XCTAssertEqual(back.runtime, 101)
+        XCTAssertEqual(back.genres?.map(\.name), ["Drama", "Crime"])
+        try repo.remove(movieID: 5, from: c, as: me)
+        XCTAssertFalse(repo.isMovieSaved(5, by: me))
+    }
+}

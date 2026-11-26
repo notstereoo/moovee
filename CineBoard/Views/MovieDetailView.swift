@@ -12,6 +12,14 @@ private struct MovieDetailContent: View {
     @Bindable var model: MovieDetailViewModel
     @State private var showSave = false
     @State private var showReviewEditor = false
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
+
+    private var isSavedSomewhere: Bool {
+        _ = dependencies.collections.revision
+        guard let me = session.currentUser else { return false }
+        return dependencies.collections.isMovieSaved(shown.id, by: me)
+    }
 
     private var shown: Movie { model.shown }
 
@@ -64,7 +72,11 @@ private struct MovieDetailContent: View {
             Button {
                 showSave = true
             } label: {
-                Label("Save to collection", systemImage: "bookmark").frame(maxWidth: .infinity)
+                Label(
+                    isSavedSomewhere ? "Saved · change" : "Save to collection",
+                    systemImage: isSavedSomewhere ? "checkmark.circle.fill" : "plus"
+                )
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
 

@@ -298,3 +298,51 @@ extension View {
         }
     }
 }
+
+/// Кнопка сохранения фильма: «+» пока фильм нигде не лежит, «галочка» — если он уже в одной из подборок.
+/// Нажатие открывает выбор подборок (на галочке — чтобы сменить, куда сохранён фильм).
+struct SaveMovieButton: View {
+    let movie: Movie
+    var onTap: () -> Void
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
+
+    private var isSaved: Bool {
+        _ = dependencies.collections.revision
+        guard let me = session.currentUser else { return false }
+        return dependencies.collections.isMovieSaved(movie.id, by: me)
+    }
+
+    var body: some View {
+        let saved = isSaved
+        Button(action: onTap) {
+            Image(systemName: saved ? "checkmark" : "plus")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(saved ? Color.accentColor : .primary)
+                .frame(width: 36, height: 36)
+                .glassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(saved ? "Saved. Change collections for \"\(movie.title)\"" : "Save \"\(movie.title)\" to a collection")
+    }
+}
+
+/// Обложка с мягким свечением своего цвета; размер как на странице фильма (140 × 210).
+struct GlowPoster: View {
+    let path: String?
+    let title: String
+    static let width: CGFloat = 140
+
+    var body: some View {
+        ZStack {
+            PosterImage(path: path, title: title, size: .w342)
+                .frame(width: Self.width)
+                .blur(radius: 22)
+                .opacity(0.55)
+                .scaleEffect(1.06)
+                .accessibilityHidden(true)
+            PosterImage(path: path, title: title, size: .w500).frame(width: Self.width)
+        }
+        .frame(width: Self.width)
+    }
+}

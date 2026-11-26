@@ -52,18 +52,7 @@ struct MovieMasonry: View {
                 .buttonStyle(.plain)
 
                 if let onSave {
-                    Button {
-                        onSave(movie)
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 36, height: 36)
-                            .glassCircle()
-                    }
-                    .buttonStyle(.plain)
-                    .padding(8)
-                    .accessibilityLabel("Save \"\(movie.title)\" to a collection")
+                    SaveMovieButton(movie: movie) { onSave(movie) }.padding(8)
                 }
             }
             NavigationLink(value: movie) {

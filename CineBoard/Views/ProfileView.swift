@@ -53,13 +53,11 @@ private struct ProfileContent: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
 
-                if model.isMe { tabBar.padding(.top, 18) } else { Divider().padding(.top, 18) }
+                Divider().padding(.top, 18)
 
                 VStack(alignment: .leading, spacing: 24) {
                     if model.isContentHidden {
                         closedNotice
-                    } else if model.isMe && model.tab == .saved {
-                        savedList
                     } else {
                         homeContent
                     }
@@ -197,32 +195,6 @@ private struct ProfileContent: View {
         }
     }
 
-    // MARK: Вкладки
-
-    private var tabBar: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                ForEach(ProfileViewModel.Tab.allCases) { tab in
-                    Button {
-                        withAnimation(.snappy(duration: 0.2)) { model.tab = tab }
-                    } label: {
-                        Text(tab.title)
-                            .font(.subheadline.weight(model.tab == tab ? .bold : .medium))
-                            .foregroundStyle(model.tab == tab ? Color.primary : .secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .overlay(alignment: .bottom) {
-                                if model.tab == tab { Capsule().fill(Color.primary).frame(width: 44, height: 3) }
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
-                }
-            }
-            Divider()
-        }
-    }
-
     // MARK: Главная
 
     @ViewBuilder
@@ -230,6 +202,7 @@ private struct ProfileContent: View {
         favoritesButton
         collectionsSection
         reviewsSection
+        if model.isMe { savedSection }
     }
 
     private var favoritesButton: some View {
@@ -303,16 +276,16 @@ private struct ProfileContent: View {
 
     // MARK: Сохранённые
 
+    /// Чужие подборки, сохранённые себе; блок показывается, только если они есть.
     @ViewBuilder
-    private var savedList: some View {
+    private var savedSection: some View {
         let list = model.savedCollections
-        if list.isEmpty {
-            ContentUnavailableView(
-                "No saved collections", systemImage: "bookmark",
-                description: Text("Tap the bookmark on other people's collections to keep them here."))
-        } else {
-            LazyVStack(spacing: 16) {
-                ForEach(list) { SavedCollectionRow(collection: $0) }
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Saved collections").font(.headline).accessibilityAddTraits(.isHeader)
+                LazyVStack(spacing: 16) {
+                    ForEach(list) { SavedCollectionRow(collection: $0) }
+                }
             }
         }
     }

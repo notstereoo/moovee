@@ -33,6 +33,8 @@ enum SnapshotRefresher {
                 item.year = movie.year
                 item.posterPath = movie.posterPath
                 item.rating = (movie.voteAverage ?? 0) > 0 ? movie.voteAverage : nil
+                item.runtime = movie.runtime
+                item.genres = (movie.genres ?? []).map(\.name).joined(separator: "|")
                 item.refreshedAt = now
             }
             for review in reviews where review.movieID == id {

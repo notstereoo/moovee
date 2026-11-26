@@ -2,20 +2,7 @@ import Foundation
 
 @MainActor @Observable
 final class ProfileViewModel {
-    enum Tab: String, CaseIterable, Identifiable {
-        case home, saved
-        var id: String { rawValue }
-
-        var title: LocalizedStringResource {
-            switch self {
-            case .home: "Home"
-            case .saved: "Saved"
-            }
-        }
-    }
-
     let user: UserAccount
-    var tab: Tab = .home
     var errorMessage: String?
     private let collectionRepository: any CollectionRepository
     private let reviewRepository: any ReviewRepository

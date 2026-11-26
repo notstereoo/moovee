@@ -29,6 +29,10 @@ final class LocalCollectionRepository: CollectionRepository {
         allCollections().filter { $0.owner?.id == user.id }
     }
 
+    func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool {
+        collections(ownedBy: user).contains { $0.items.contains { $0.movieID == movieID } }
+    }
+
     func publicCollections(excluding user: UserAccount?) -> [MovieCollection] {
         allCollections().filter {
             guard let owner = $0.owner else { return false }

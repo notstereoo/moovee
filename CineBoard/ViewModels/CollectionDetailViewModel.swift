@@ -10,15 +10,17 @@ final class CollectionDetailViewModel {
     var sort: CollectionSort = .added
     private let repository: any CollectionRepository
     private let social: any SocialRepository
+    private let reviews: any ReviewRepository
     private let session: AppSession
 
     init(
         collection: MovieCollection, repository: any CollectionRepository, social: any SocialRepository,
-        session: AppSession
+        reviews: any ReviewRepository, session: AppSession
     ) {
         self.collection = collection
         self.repository = repository
         self.social = social
+        self.reviews = reviews
         self.session = session
     }
 
@@ -76,6 +78,12 @@ final class CollectionDetailViewModel {
         return collection.items(sortedBy: sort)
             .filter { q.isEmpty || $0.title.localizedCaseInsensitiveContains(q) }
             .map(Movie.init(item:))
+    }
+
+    /// Средняя оценка пользователей приложения.
+    func communityRating(of movieID: Int) -> CommunityRating? {
+        _ = reviews.revision
+        return reviews.communityRating(forMovie: movieID)
     }
 
     var isSearching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

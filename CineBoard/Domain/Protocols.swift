@@ -22,6 +22,8 @@ protocol CollectionRepository: AnyObject {
     var revision: Int { get }
 
     func collections(ownedBy user: UserAccount) -> [MovieCollection]
+    /// Лежит ли фильм хотя бы в одной подборке пользователя.
+    func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool
     /// Публичные подборки всех, кроме `user`.
     func publicCollections(excluding user: UserAccount?) -> [MovieCollection]
 

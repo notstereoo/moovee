@@ -41,7 +41,8 @@ extension Movie {
         self.init(
             id: item.movieID, title: item.title, overview: nil, posterPath: item.posterPath,
             backdropPath: nil, releaseDate: item.year, voteAverage: item.rating,
-            runtime: nil, genres: nil)
+            runtime: item.runtime,
+            genres: item.genres.isEmpty ? nil : item.genres.split(separator: "|").map { Genre(id: 0, name: String($0)) })
     }
 }
 
@@ -204,6 +205,9 @@ final class CollectionItem {
     var position: Int = 0
     /// Когда снимок последний раз сверялся с каталогом.
     var refreshedAt: Date?
+    /// Длительность в минутах и жанры (названия через «|») — для строки фильма в подборке.
+    var runtime: Int?
+    var genres: String = ""
     var collection: MovieCollection?
 
     init(movie: Movie) {
@@ -214,6 +218,8 @@ final class CollectionItem {
         self.posterPath = movie.posterPath
         self.rating = (movie.voteAverage ?? 0) > 0 ? movie.voteAverage : nil
         self.addedAt = .now
+        self.runtime = movie.runtime
+        self.genres = (movie.genres ?? []).map(\.name).joined(separator: "|")
     }
 }
 
