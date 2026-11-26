@@ -5,6 +5,15 @@ protocol MovieCatalog: Sendable {
     func trending(page: Int) async throws -> MoviePage
     func search(query: String, page: Int) async throws -> MoviePage
     func details(id: Int) async throws -> Movie
+    func person(id: Int) async throws -> Person
+    func searchPeople(query: String, page: Int) async throws -> PersonPage
+}
+
+extension MovieCatalog {
+    func person(id: Int) async throws -> Person { throw TMDBError.badResponse }
+    func searchPeople(query: String, page: Int) async throws -> PersonPage {
+        PersonPage(page: 1, results: [], totalPages: 1)
+    }
 }
 
 enum TMDBError: LocalizedError, Equatable {
@@ -74,7 +83,23 @@ struct TMDBClient: MovieCatalog {
             ])
     }
 
-    func details(id: Int) async throws -> Movie { try await get("/movie/\(id)") }
+    func details(id: Int) async throws -> Movie {
+        try await get("/movie/\(id)", [URLQueryItem(name: "append_to_response", value: "credits")])
+    }
+
+    func person(id: Int) async throws -> Person {
+        try await get("/person/\(id)", [URLQueryItem(name: "append_to_response", value: "movie_credits")])
+    }
+
+    func searchPeople(query: String, page: Int) async throws -> PersonPage {
+        try await get(
+            "/search/person",
+            [
+                URLQueryItem(name: "query", value: query),
+                URLQueryItem(name: "page", value: String(page)),
+                URLQueryItem(name: "include_adult", value: "false"),
+            ])
+    }
 
     private func get<T: Decodable>(_ path: String, _ items: [URLQueryItem] = []) async throws -> T {
         guard isConfigured else { throw TMDBError.missingKey }

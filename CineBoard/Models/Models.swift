@@ -13,6 +13,8 @@ struct Movie: Identifiable, Codable, Hashable, Sendable {
     let voteAverage: Double?
     let runtime: Int?
     let genres: [Genre]?
+    /// Актёры и команда; приходят только вместе с подробным ответом каталога.
+    var credits: Credits? = nil
 
     struct Genre: Codable, Hashable, Sendable {
         let id: Int

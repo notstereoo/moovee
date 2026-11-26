@@ -5,9 +5,6 @@
     " " : {},
     "  %lld characters left" : {},
     "%@ · %@" : {},
-    "%@ · %@ · %@" : {
-      "extractionState" : "stale"
-    },
     "%@'s collections" : {},
     "%@'s favorites" : {},
     "%@'s reviews" : {},
@@ -18,8 +15,11 @@
     "%lld of 10" : {},
     "@%@" : {},
     "A few words about your taste" : {},
+    "About" : {},
     "About me" : {},
     "Accounts are stored only on this device." : {},
+    "Acting" : {},
+    "Actor or crew member" : {},
     "Add a bio in Edit profile" : {},
     "Add movies from the feed and search with the plus button." : {},
     "Add movies with the heart on a movie page" : {},
@@ -28,11 +28,13 @@
     "Author's order" : {},
     "Banner" : {},
     "Banner crop area" : {},
+    "Behind the camera" : {},
     "Bottom color" : {},
     "By rating" : {},
     "By title" : {},
     "By year" : {},
     "Cancel" : {},
+    "Cast" : {},
     "Change banner" : {},
     "Change profile photo" : {},
     "Characters left: %lld" : {},
@@ -56,9 +58,7 @@
     "Create collection" : {},
     "Create your first collection and save movies to it from the feed and search." : {},
     "Create your first collection on the Collections tab." : {},
-    "Create your first collection — the movie will go straight into it." : {
-      "extractionState" : "stale"
-    },
+    "Crew" : {},
     "Custom colors" : {},
     "Delete" : {},
     "Delete account" : {},
@@ -77,10 +77,13 @@
     "Edit profile" : {},
     "Editing" : {},
     "Enter a collection title." : {},
-    "Enter a movie title to find it in the TMDB catalog." : {},
+    "Enter a movie title to find it in the TMDB catalog." : {
+      "extractionState" : "stale"
+    },
     "Error" : {},
     "Favorite movies" : {},
     "Feed" : {},
+    "Find a movie, an actor or a director in the TMDB catalog." : {},
     "Find movies and build collections" : {},
     "Follow" : {},
     "Followers" : {},
@@ -88,12 +91,7 @@
     "Friends" : {},
     "Give a rating from 1 to 10." : {},
     "In favorites" : {},
-    "Like" : {
-      "extractionState" : "stale"
-    },
-    "Likes" : {
-      "extractionState" : "stale"
-    },
+    "Less" : {},
     "Loading" : {},
     "Loading details…" : {},
     "Log in" : {},
@@ -101,10 +99,12 @@
     "Log out of your account?" : {},
     "Mine" : {},
     "Mode" : {},
+    "More" : {},
     "Move and zoom — the circle is what will be visible." : {},
     "Move and zoom — the frame is what will be visible on your profile." : {},
     "Movie data provided by TMDB. This app uses the TMDB API but is not endorsed or certified by TMDB." : {},
     "Movie title" : {},
+    "Movies" : {},
     "Movies in the catalog are unaffected, but the collection will be gone for good." : {},
     "My collections" : {},
     "My colors" : {},
@@ -126,6 +126,7 @@
     "No reviews yet." : {},
     "No reviews yet. Be the first!" : {},
     "No saved collections" : {},
+    "Nobody found" : {},
     "Not added" : {},
     "Not following anyone yet" : {},
     "Nothing here yet" : {},
@@ -141,9 +142,7 @@
     "Password" : {},
     "Password (8+ characters)" : {},
     "Password must be at least 8 characters." : {},
-    "Pin" : {
-      "extractionState" : "stale"
-    },
+    "People" : {},
     "Pin to profile" : {},
     "Poster: %@" : {},
     "Private" : {},
@@ -180,8 +179,13 @@
     "Saves" : {},
     "Search" : {},
     "Search in collection" : {},
-    "Search movies" : {},
+    "Search movies" : {
+      "extractionState" : "stale"
+    },
+    "Search movies and people" : {},
     "Section" : {},
+    "Show all %lld" : {},
+    "Show less" : {},
     "Shown on your profile" : {},
     "Shown on your profile. Names don't have to be unique. Your @%@ username can't be changed." : {},
     "Shows all" : {},
@@ -211,9 +215,7 @@
     "Too many attempts. Try again in %lld min." : {},
     "Too many attempts. Try again in %lld s." : {},
     "Top color" : {},
-    "Unlike" : {
-      "extractionState" : "stale"
-    },
+    "Try changing your query or check the spelling." : {},
     "Unpin" : {},
     "Up to %lld. Drag to change the order." : {},
     "Username" : {},
@@ -226,9 +228,6 @@
     "You can have at most %lld favorite movies. Remove one to add a new one." : {},
     "You can only edit your own collections." : {},
     "You can only edit your own reviews." : {},
-    "You can only like other people's collections." : {
-      "extractionState" : "stale"
-    },
     "You can pin up to %lld collections. Unpin one first." : {},
     "You can't follow yourself." : {},
     "Your gradient" : {},
@@ -241,10 +240,7 @@
     "more" : {},
     "not selected" : {},
     "themoviedb.org" : {},
-    "·" : {},
-    "· %@" : {
-      "extractionState" : "stale"
-    }
+    "·" : {}
   },
   "version" : "1.0"
 }

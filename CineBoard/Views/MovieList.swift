@@ -164,36 +164,98 @@ struct FeedView: View {
 // MARK: - Поиск
 
 struct SearchView: View {
+    enum Scope: String, CaseIterable, Identifiable {
+        case movies, people
+        var id: String { rawValue }
+    }
+
     @Environment(AppDependencies.self) private var dependencies
     @State private var query = ""
+    @State private var scope: Scope = .movies
     @State private var model: MovieListModel?
+    @State private var people: [PersonSummary] = []
+    @State private var peopleState: PeopleState = .idle
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private enum PeopleState: Equatable { case idle, loading, loaded, failed(String) }
 
     var body: some View {
         NavigationStack {
             Group {
-                if let model, !trimmed.isEmpty {
+                if trimmed.isEmpty {
+                    ContentUnavailableView(
+                        "Search movies and people", systemImage: "magnifyingglass",
+                        description: Text("Find a movie, an actor or a director in the TMDB catalog."))
+                } else if scope == .movies, let model {
                     MovieListContent(
                         model: model, emptyTitle: "Nothing found",
                         emptyMessage: "Try changing your query or check the spelling.")
-                } else {
-                    ContentUnavailableView(
-                        "Search movies", systemImage: "magnifyingglass",
-                        description: Text("Enter a movie title to find it in the TMDB catalog."))
+                } else if scope == .people {
+                    peopleResults
                 }
             }
             .navigationTitle("Search")
             .softTopEdge()
-            .searchable(text: $query, prompt: "Movie title")
+            .searchable(text: $query, prompt: scope == .movies ? "Movie title" : "Actor or crew member")
+            .searchScopes($scope) {
+                Text("Movies").tag(Scope.movies)
+                Text("People").tag(Scope.people)
+            }
             .appDestinations()
-            .task(id: trimmed) {
+            .task(id: "\(trimmed)|\(scope.rawValue)") {
                 let q = trimmed
-                guard !q.isEmpty else { model = nil; return }
+                guard !q.isEmpty else { model = nil; people = []; peopleState = .idle; return }
                 try? await Task.sleep(for: .milliseconds(400))  // debounce
                 guard !Task.isCancelled else { return }
-                let m = dependencies.makeSearchModel(query: q)
-                model = m
-                await m.loadFirst()
+                switch scope {
+                case .movies:
+                    let m = dependencies.makeSearchModel(query: q)
+                    model = m
+                    await m.loadFirst()
+                case .people:
+                    peopleState = .loading
+                    do {
+                        let page = try await dependencies.catalog.searchPeople(query: q, page: 1)
+                        guard !Task.isCancelled else { return }
+                        people = page.results
+                        peopleState = .loaded
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        peopleState = .failed(userMessage(for: error))
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var peopleResults: some View {
+        switch peopleState {
+        case .idle, .loading:
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .failed(let message):
+            ErrorStateView(message: message) { query += "" }
+        case .loaded:
+            if people.isEmpty {
+                ContentUnavailableView(
+                    "Nobody found", systemImage: "person.slash",
+                    description: Text("Try changing your query or check the spelling."))
+            } else {
+                List(people) { person in
+                    NavigationLink(value: person.ref) {
+                        HStack(spacing: 12) {
+                            PersonAvatar(path: person.profilePath, name: person.name, size: 52)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(person.name).font(.body.weight(.medium))
+                                if let dept = person.knownForDepartment, !dept.isEmpty {
+                                    Text(dept).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
             }
         }
     }

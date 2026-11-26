@@ -426,3 +426,58 @@ final class WatchLaterTests: XCTestCase {
         XCTAssertEqual(model.genreRanking, ["Drama", "Crime", "Comedy"])
     }
 }
+
+final class PeopleTests: XCTestCase {
+    func testMovieDecodesCreditsAndKeyCrew() throws {
+        let json = #"""
+            {"id":1,"title":"T","credits":{
+              "cast":[{"id":2,"name":"B","character":"Hero","profile_path":"/b.jpg","order":1,"credit_id":"c2"},
+                      {"id":1,"name":"A","character":"Lead","profile_path":null,"order":0,"credit_id":"c1"}],
+              "crew":[{"id":9,"name":"Dir","job":"Director","department":"Directing","credit_id":"d"},
+                      {"id":8,"name":"Wri","job":"Screenplay","department":"Writing","credit_id":"w"},
+                      {"id":7,"name":"Cam","job":"Director of Photography","department":"Camera","credit_id":"p"}]}}
+            """#
+        let movie = try TMDBClient.decoder.decode(Movie.self, from: Data(json.utf8))
+        let credits = try XCTUnwrap(movie.credits)
+        XCTAssertEqual(credits.orderedCast.map(\.name), ["A", "B"], "главные первыми")
+        XCTAssertEqual(credits.cast.first?.profilePath, "/b.jpg")
+        XCTAssertEqual(credits.keyCrew(limit: 5).map(\.job), ["Director", "Screenplay", "Director of Photography"])
+        XCTAssertEqual(credits.keyCrew(limit: 2).count, 2)
+        XCTAssertEqual(credits.crewByDepartment().map(\.department), ["Directing", "Writing", "Camera"])
+    }
+
+    func testPersonDecodingAndFilmographyRanking() throws {
+        let json = #"""
+            {"id":5,"name":"Actor","biography":"Bio","birthday":"1970-01-01","place_of_birth":"Town",
+             "profile_path":"/a.jpg","known_for_department":"Acting",
+             "movie_credits":{"cast":[
+               {"id":1,"title":"Small","character":"X","poster_path":"/s.jpg","release_date":"2001-01-01","popularity":3,"credit_id":"a"},
+               {"id":2,"title":"Big","character":"Y","poster_path":"/b.jpg","release_date":"2010-01-01","popularity":90,"credit_id":"b"},
+               {"id":3,"title":"Ghost","character":"Z","poster_path":null,"release_date":"","popularity":99,"credit_id":"c"}],
+              "crew":[{"id":2,"title":"Big","job":"Producer","poster_path":"/b.jpg","release_date":"2010-01-01","popularity":90,"credit_id":"d"},
+                      {"id":2,"title":"Big","job":"Director","poster_path":"/b.jpg","release_date":"2010-01-01","popularity":90,"credit_id":"e"}]}}
+            """#
+        let person = try TMDBClient.decoder.decode(Person.self, from: Data(json.utf8))
+        XCTAssertEqual(person.placeOfBirth, "Town")
+        XCTAssertEqual(person.actingCredits.map(\.title), ["Big", "Small"], "популярные первыми, без пустых записей")
+        XCTAssertEqual(person.crewCredits.count, 1, "один фильм — одна запись")
+        XCTAssertEqual(person.actingCredits.first?.movie.id, 2)
+        XCTAssertEqual(person.lifeSpan, "1970-01-01")
+    }
+
+    func testPeoplePageDecoding() throws {
+        let json = #"{"page":1,"total_pages":2,"results":[{"id":1,"name":"N","profile_path":null,"known_for_department":"Acting"}]}"#
+        let page = try TMDBClient.decoder.decode(PersonPage.self, from: Data(json.utf8))
+        XCTAssertEqual(page.results.first?.knownForDepartment, "Acting")
+    }
+
+    func testCreditsSurviveCacheRoundTrip() throws {
+        let credits = Credits(cast: [CastMember(id: 1, name: "A", character: "C", profilePath: "/p", order: 0, creditId: "x")], crew: [])
+        let movie = Movie(
+            id: 1, title: "T", overview: nil, posterPath: nil, backdropPath: nil, releaseDate: nil, voteAverage: nil,
+            runtime: nil, genres: nil, credits: credits)
+        let data = try JSONEncoder().encode(movie)
+        let back = try TMDBClient.decoder.decode(Movie.self, from: data)
+        XCTAssertEqual(back.credits?.cast.first?.profilePath, "/p")
+    }
+}

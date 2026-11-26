@@ -58,6 +58,10 @@ final class AppDependencies {
         CollectionDetailViewModel(collection: collection, repository: collections, social: social, reviews: reviews, catalog: catalog, session: session)
     }
 
+    func makePersonViewModel(ref: PersonRef) -> PersonViewModel {
+        PersonViewModel(ref: ref, catalog: catalog)
+    }
+
     func makeSaveViewModel(movie: Movie) -> SaveToCollectionViewModel {
         SaveToCollectionViewModel(movie: movie, repository: collections, session: session)
     }

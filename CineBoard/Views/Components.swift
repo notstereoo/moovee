@@ -37,6 +37,8 @@ extension View {
     func appDestinations() -> some View {
         navigationDestination(for: Movie.self) { MovieDetailView(movie: $0) }
             .navigationDestination(for: MovieCollection.self) { CollectionDetailView(collection: $0) }
+            .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
+            .navigationDestination(for: CreditsRoute.self) { CreditsListView(route: $0) }
             .navigationDestination(for: UserAccount.self) { ProfileView(user: $0) }
             .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {

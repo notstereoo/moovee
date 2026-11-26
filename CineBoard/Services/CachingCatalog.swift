@@ -70,7 +70,16 @@ struct CachingCatalog: MovieCatalog {
     }
 
     func details(id: Int) async throws -> Movie {
-        try await cached("v2-en-details-\(id)", { try await base.details(id: id) }, markCached: { $0 })
+        try await cached("v3-en-details-\(id)", { try await base.details(id: id) }, markCached: { $0 })
+    }
+
+    func person(id: Int) async throws -> Person {
+        try await cached("v1-en-person-\(id)", { try await base.person(id: id) }, markCached: { $0 })
+    }
+
+    func searchPeople(query: String, page: Int) async throws -> PersonPage {
+        let key = "v1-en-people-\(query.lowercased())-\(page)"
+        return try await cached(key, { try await base.searchPeople(query: query, page: page) }, markCached: { $0 })
     }
 
     private static func markCached(_ page: MoviePage) -> MoviePage {

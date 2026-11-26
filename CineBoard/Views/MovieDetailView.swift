@@ -32,6 +32,7 @@ private struct MovieDetailContent: View {
                 if model.isLoading && model.detail == nil { ProgressView("Loading details…").frame(maxWidth: .infinity) }
                 loadErrorBlock
                 overview
+                castAndCrew
                 myReviewSection
                 reviewsSection
                 TMDBAttribution()
@@ -130,6 +131,19 @@ private struct MovieDetailContent: View {
             Text(overview)
         } else if model.detail != nil {
             Text("No description available.").foregroundStyle(.secondary)
+        }
+    }
+
+    /// Первые пять актёров и ключевая команда; полные списки открываются по заголовку.
+    @ViewBuilder
+    private var castAndCrew: some View {
+        if let credits = shown.credits {
+            PeopleStrip(
+                title: "Cast", route: .cast(movieTitle: shown.title, credits.cast),
+                people: credits.orderedCast.prefix(5).map(\.strip))
+            PeopleStrip(
+                title: "Crew", route: .crew(movieTitle: shown.title, credits.crew),
+                people: credits.keyCrew(limit: 5).map(\.strip))
         }
     }
 
