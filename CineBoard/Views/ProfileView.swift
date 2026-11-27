@@ -29,7 +29,7 @@ private struct ProfileContent: View {
     @State private var confirmLogout = false
 
     private var user: UserAccount { model.user }
-    private let bannerHeight: CGFloat = 200
+    private let bannerHeight: CGFloat = 250
     private let avatarSize: CGFloat = 88
 
     var body: some View {
@@ -99,28 +99,22 @@ private struct ProfileContent: View {
     // MARK: Шапка
 
     private var banner: some View {
-        ProfileBanner(imageData: user.bannerData, seed: user.username, height: bannerHeight, stretches: true)
+        ProfileBanner(imagePath: user.bannerChoice?.imagePath, seed: user.username, height: bannerHeight, stretches: true)
     }
 
-    /// Слева аватар (наполовину на баннере) и под ним @никнейм; справа имя, выровненное по нижней половине аватара.
+    /// Аватар чуть заходит на затухающий край постера; имя и @никнейм справа, по центру относительно аватара.
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                AvatarView(user: user, size: avatarSize)
-                    .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 4))
-                    .padding(.top, -avatarSize / 2)
-                Text("@\(user.username)")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary.opacity(0.85))
-                    .lineLimit(1)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-
-            VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .center, spacing: 14) {
+            AvatarView(user: user, size: avatarSize)
+                .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 4))
+            VStack(alignment: .leading, spacing: 3) {
                 Text(user.shownName)
                     .font(.title2.bold())
                     .lineLimit(2)
-                    .frame(minHeight: avatarSize / 2, alignment: .center)
+                Text("@\(user.username)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 if user.isDemo || model.isFriend {
                     HStack(spacing: 6) {
                         if user.isDemo {
@@ -128,10 +122,12 @@ private struct ProfileContent: View {
                         }
                         if model.isFriend { badge("Friends", systemImage: "person.2.fill") }
                     }
+                    .padding(.top, 3)
                 }
             }
             Spacer(minLength: 0)
         }
+        .padding(.top, -avatarSize * 0.2)
     }
 
     private func badge(_ title: LocalizedStringKey, systemImage: String) -> some View {

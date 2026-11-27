@@ -66,7 +66,7 @@ final class ProfileSocialTests: XCTestCase {
         let longBio = String(repeating: "b", count: 400)
         let avatar = Data([1, 2, 3])
         try deps.session.updateProfile(
-            ProfileEdit(displayName: longName, bio: longBio, isPrivate: true, avatar: .set(avatar), banner: .keep))
+            ProfileEdit(displayName: longName, bio: longBio, isPrivate: true, avatar: .set(avatar), poster: .keep))
         XCTAssertEqual(me.displayName.count, ProfileRules.maxNameLength)
         XCTAssertEqual(me.bio.count, ProfileRules.maxBioLength)
         XCTAssertTrue(me.isProfilePrivate)
@@ -98,7 +98,7 @@ final class ProfileSocialTests: XCTestCase {
         XCTAssertEqual(editor.username, "dina")
         XCTAssertFalse(editor.hasAvatar)
         XCTAssertTrue(editor.setAvatar(from: imageData(width: 300, height: 300)))
-        XCTAssertTrue(editor.setBanner(from: imageData(width: 900, height: 300)))
+        editor.setPoster(BannerChoice(movieID: 603, title: "The Matrix", backdropPath: "/b.jpg", posterPath: "/p.jpg"))
         XCTAssertFalse(editor.setAvatar(from: Data([9, 9])))
         XCTAssertNotNil(editor.errorMessage)
         editor.errorMessage = nil
@@ -108,7 +108,9 @@ final class ProfileSocialTests: XCTestCase {
         XCTAssertTrue(editor.save())
         XCTAssertEqual(me.shownName, "Dina D.")
         XCTAssertNotNil(me.avatarData)
-        XCTAssertNotNil(me.bannerData)
+        XCTAssertEqual(me.bannerChoice?.movieID, 603, "постер фильма сохранён в профиле")
+        XCTAssertEqual(me.bannerChoice?.imagePath, "/b.jpg", "сначала широкий кадр")
+        XCTAssertNil(me.bannerData, "свои баннеры больше не хранятся")
 
         let again = deps.makeProfileEditorViewModel()
         XCTAssertTrue(again.hasAvatar)
@@ -116,7 +118,10 @@ final class ProfileSocialTests: XCTestCase {
         XCTAssertFalse(again.hasAvatar)
         XCTAssertTrue(again.save())
         XCTAssertNil(me.avatarData)
-        XCTAssertNotNil(me.bannerData)
+        XCTAssertNotNil(me.bannerChoice, "постер остаётся, пока его не сняли")
+        again.removePoster()
+        XCTAssertTrue(again.save())
+        XCTAssertNil(me.bannerChoice)
 
         again.displayName = String(repeating: "x", count: ProfileRules.maxNameLength + 1)
         XCTAssertFalse(again.canSave)
@@ -418,12 +423,9 @@ final class ProfileSocialTests: XCTestCase {
         let me = try signUp("crop")
         let editor = deps.makeProfileEditorViewModel()
         let avatar = try XCTUnwrap(ImageProcessing.avatarJPEG(from: imageData(width: 400, height: 400)))
-        let banner = try XCTUnwrap(ImageProcessing.bannerJPEG(from: imageData(width: 800, height: 400)))
         editor.applyAvatar(jpeg: avatar)
-        editor.applyBanner(jpeg: banner)
-        XCTAssertTrue(editor.hasAvatar && editor.hasBanner)
+        XCTAssertTrue(editor.hasAvatar)
         XCTAssertTrue(editor.save())
         XCTAssertEqual(me.avatarData, avatar)
-        XCTAssertEqual(me.bannerData, banner)
     }
 }

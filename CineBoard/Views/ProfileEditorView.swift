@@ -12,22 +12,45 @@ private struct ProfileEditorContent: View {
     @Bindable var model: ProfileEditorViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var avatarItem: PhotosPickerItem?
-    @State private var bannerItem: PhotosPickerItem?
     @State private var cropRequest: CropRequest?
+    @State private var showPosterPicker = false
 
-    private let bannerHeight: CGFloat = 170
-    private let avatarSize: CGFloat = 84
+    private var shownName: String { model.displayName.isEmpty ? model.username : model.displayName }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    photoHeader
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-                if model.hasAvatar || model.hasBanner {
-                    Section { photoActions }
+                    ProfilePreviewCard(
+                        imagePath: model.posterChoice?.imagePath, name: shownName, username: model.username,
+                        avatarData: model.avatarPreview
+                    )
+                    .overlay(alignment: .bottomTrailing) {
+                        PhotosPicker(selection: $avatarItem, matching: .images) {
+                            Label("Photo", systemImage: "camera.fill")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(12)
+                        .accessibilityLabel("Change profile photo")
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+
+                    Button("Choose poster from a movie…", systemImage: "film") { showPosterPicker = true }
+                    if model.hasPoster {
+                        Button("Remove poster", role: .destructive) { model.removePoster() }
+                    }
+                    if model.hasAvatar {
+                        Button("Remove profile photo", role: .destructive) {
+                            avatarItem = nil
+                            model.removeAvatar()
+                        }
+                    }
+                } footer: {
+                    Text("The picture from the movie you choose appears at the top of your profile.")
                 }
 
                 Section {
@@ -69,17 +92,18 @@ private struct ProfileEditorContent: View {
                     Button("Save") { if model.save() { dismiss() } }.disabled(!model.canSave)
                 }
             }
-            .onChange(of: avatarItem) { _, item in pick(item, kind: .avatar) }
-            .onChange(of: bannerItem) { _, item in pick(item, kind: .banner) }
+            .onChange(of: avatarItem) { _, item in pickAvatar(item) }
+            .sheet(isPresented: $showPosterPicker) {
+                PosterPickerView(name: shownName, username: model.username, avatarData: model.avatarPreview) {
+                    model.setPoster($0)
+                }
+            }
             .fullScreenCover(item: $cropRequest) { request in
                 ImageCropView(
                     request: request,
                     onCancel: { cropRequest = nil },
                     onDone: { jpeg in
-                        switch request.kind {
-                        case .avatar: model.applyAvatar(jpeg: jpeg)
-                        case .banner: model.applyBanner(jpeg: jpeg)
-                        }
+                        model.applyAvatar(jpeg: jpeg)
                         cropRequest = nil
                     })
             }
@@ -88,76 +112,15 @@ private struct ProfileEditorContent: View {
     }
 
     /// Загружает выбранное фото и открывает экран выбора области.
-    private func pick(_ item: PhotosPickerItem?, kind: CropRequest.Kind) {
+    private func pickAvatar(_ item: PhotosPickerItem?) {
         guard let item else { return }
         Task {
-            defer {
-                avatarItem = nil
-                bannerItem = nil
-            }
+            defer { avatarItem = nil }
             guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
                 model.errorMessage = String(localized: "Could not read this image.")
                 return
             }
-            cropRequest = CropRequest(kind: kind, image: ImageProcessing.normalized(image))
-        }
-    }
-
-    // MARK: Баннер и аватар
-
-    private var photoHeader: some View {
-        ZStack(alignment: .bottomLeading) {
-            PhotosPicker(selection: $bannerItem, matching: .images) {
-                ZStack(alignment: .topTrailing) {
-                    bannerImage
-                    Label("Banner", systemImage: "camera.fill")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .padding(10)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Change banner")
-
-            PhotosPicker(selection: $avatarItem, matching: .images) {
-                ZStack(alignment: .bottomTrailing) {
-                    AvatarView(
-                        name: model.displayName.isEmpty ? model.username : model.displayName,
-                        imageData: model.avatarPreview, size: avatarSize
-                    )
-                    .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 4))
-                    Image(systemName: "camera.fill")
-                        .font(.caption)
-                        .padding(7)
-                        .background(.ultraThinMaterial, in: Circle())
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.leading, 16)
-            .offset(y: avatarSize / 2)
-            .accessibilityLabel("Change profile photo")
-        }
-        .padding(.bottom, avatarSize / 2 + 8)
-    }
-
-    private var bannerImage: some View {
-        ProfileBanner(imageData: model.bannerPreview, seed: model.username, height: bannerHeight)
-    }
-
-    @ViewBuilder
-    private var photoActions: some View {
-        if model.hasAvatar {
-            Button("Remove profile photo", role: .destructive) {
-                avatarItem = nil
-                model.removeAvatar()
-            }
-        }
-        if model.hasBanner {
-            Button("Remove banner", role: .destructive) {
-                bannerItem = nil
-                model.removeBanner()
-            }
+            cropRequest = CropRequest(kind: .avatar, image: ImageProcessing.normalized(image))
         }
     }
 }

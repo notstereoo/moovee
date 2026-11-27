@@ -51,8 +51,8 @@ struct CollectionShowcaseCard: View {
                 .lineLimit(2)
                 .multilineTextAlignment(mirrored ? .trailing : .leading)
                 // Место под кнопку сохранения в углу.
-                .padding(.leading, showsSave && mirrored ? 36 : 0)
-                .padding(.trailing, showsSave && !mirrored ? 36 : 0)
+                .padding(.leading, showsSave && mirrored ? 42 : 0)
+                .padding(.trailing, showsSave && !mirrored ? 42 : 0)
             HStack(spacing: 6) {
                 if !collection.isPublic { Image(systemName: "lock.fill") }
                 Text("\(filmsText(collection.items.count)) · \(savesText(saves))")
@@ -71,17 +71,8 @@ struct CollectionShowcaseCard: View {
     }
 
     private var saveButton: some View {
-        Button(action: onToggleSave) {
-            Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 34, height: 34)
-                .background(Color.primary.opacity(isSaved ? 0.2 : 0.1), in: Circle())
-                .overlay(Circle().stroke(Color.primary.opacity(0.15)))
-        }
-        .buttonStyle(.plain)
-        .padding(12)
-        .accessibilityLabel(isSaved ? "Remove from saved collections" : "Save collection")
+        SaveCollectionButton(isSaved: isSaved, size: 40, onToggle: onToggleSave)
+            .padding(12)
     }
 }
 

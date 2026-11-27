@@ -201,9 +201,10 @@ enum ProfileRoute: Hashable {
 /// Баннер профиля. Картинка лежит поверх прозрачной подложки, поэтому не раздувает раскладку.
 /// С `stretches` при оттягивании списка вниз баннер приближается (как в X), а не уезжает вниз.
 struct ProfileBanner: View {
-    let imageData: Data?
+    /// Широкий кадр выбранного фильма (или постер, если кадра нет). Пусто — цветной градиент.
+    let imagePath: String?
     let seed: String
-    var height: CGFloat = 200
+    var height: CGFloat = 250
     var stretches = false
     static let scrollSpace = "profileScroll"
 
@@ -213,7 +214,6 @@ struct ProfileBanner: View {
                 let pulled = max(0, geo.frame(in: .named(Self.scrollSpace)).minY)
                 artwork
                     .frame(width: geo.size.width, height: height + pulled)
-                    .clipped()
                     .offset(y: -pulled)
             }
             .frame(height: height)
@@ -226,23 +226,36 @@ struct ProfileBanner: View {
         }
     }
 
+    /// Картинка, плавно уходящая внизу в цвет фона (светлый или тёмный, как у темы устройства).
     private var artwork: some View {
         Color.clear
             .overlay {
-                if let imageData, let image = UIImage(data: imageData) {
-                    Image(uiImage: image).resizable().scaledToFill()
+                if let url = TMDBImage.url(imagePath, .w780) {
+                    RemoteImage(url: url) { fallback }
                 } else {
-                    LinearGradient(
-                        colors: [
-                            ProfileColors.color(for: seed, brightness: 0.55),
-                            ProfileColors.color(for: seed, brightness: 0.35, shift: 0.08),
-                        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    fallback
                 }
+            }
+            .overlay {
+                LinearGradient(
+                    stops: [
+                        .init(color: Color(.systemBackground).opacity(0), location: 0),
+                        .init(color: Color(.systemBackground).opacity(0), location: 0.5),
+                        .init(color: Color(.systemBackground).opacity(0.7), location: 0.82),
+                        .init(color: Color(.systemBackground), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
             }
             .clipped()
     }
-}
 
+    private var fallback: some View {
+        LinearGradient(
+            colors: [
+                ProfileColors.color(for: seed, brightness: 0.55),
+                ProfileColors.color(for: seed, brightness: 0.35, shift: 0.08),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+}
 
 /// Мягкий верх экрана: вместо резкой границы под заголовком контент плавно уходит в размытие.
 struct SoftTopEdge: ViewModifier {
@@ -406,35 +419,63 @@ private struct CircleBackdrop: ViewModifier {
     }
 }
 
-/// Короткое сообщение внизу экрана: появляется и само исчезает через пару секунд.
-struct ToastModifier: ViewModifier {
-    @Binding var message: String?
-    var duration: Double = 2
+/// Короткое сообщение внизу экрана: показывается поверх всего приложения и само исчезает через пару секунд.
+@MainActor @Observable
+final class ToastCenter {
+    static let shared = ToastCenter()
+    var message: String?
 
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .bottom) {
-                if let message {
-                    Text(message)
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 18).padding(.vertical, 11)
-                        .background(.regularMaterial, in: Capsule())
-                        .overlay(Capsule().stroke(Color.primary.opacity(0.12)))
-                        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-                        .padding(.bottom, 14)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .accessibilityAddTraits(.updatesFrequently)
-                        .task(id: message) {
-                            try? await Task.sleep(for: .seconds(duration))
-                            guard !Task.isCancelled else { return }
-                            withAnimation(.snappy) { self.message = nil }
-                        }
-                }
+    func show(_ text: String) { message = text }
+}
+
+struct ToastHost: View {
+    private let center = ToastCenter.shared
+
+    var body: some View {
+        Group {
+            if let message = center.message {
+                Text(message)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 18).padding(.vertical, 11)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.primary.opacity(0.12)))
+                    .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityAddTraits(.updatesFrequently)
+                    .task(id: message) {
+                        try? await Task.sleep(for: .seconds(2))
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.snappy) { center.message = nil }
+                    }
             }
-            .animation(.snappy, value: message)
+        }
+        .animation(.snappy, value: center.message)
+        .padding(.bottom, 100)
+        .allowsHitTesting(false)
     }
 }
 
-extension View {
-    func toast(_ message: Binding<String?>) -> some View { modifier(ToastModifier(message: message)) }
+/// Круглая стеклянная кнопка сохранения подборки: «+» → «галочка», тактильный отклик и подсказка внизу экрана.
+struct SaveCollectionButton: View {
+    let isSaved: Bool
+    var size: CGFloat = 46
+    var onToggle: () -> Void
+
+    var body: some View {
+        Button {
+            let willSave = !isSaved
+            onToggle()
+            ToastCenter.shared.show(willSave ? String(localized: "Collection saved") : String(localized: "Removed from saved"))
+        } label: {
+            Image(systemName: isSaved ? "checkmark" : "plus")
+                .font(.system(size: size * 0.42, weight: .bold))
+                .foregroundStyle(isSaved ? Color.accentColor : .primary)
+                .frame(width: size, height: size)
+                .glassCircle()
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(trigger: isSaved) { _, saved in saved ? .success : .impact(weight: .light) }
+        .accessibilityLabel(isSaved ? "Remove from saved collections" : "Save collection")
+    }
 }

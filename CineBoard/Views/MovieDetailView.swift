@@ -52,7 +52,7 @@ private struct MovieDetailContent: View {
         .coordinateSpace(name: BackdropHeader.scrollSpace)
         .preferredColorScheme(.dark)
         .ignoresSafeArea(edges: shown.backdropPath == nil ? [] : .top)
-        .softTopEdge()
+        .toolbarBackground(.hidden, for: .navigationBar)
         .navigationTitle(shown.backdropPath == nil ? shown.title : "")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showSave) { SaveToCollectionSheet(movie: shown) }
@@ -208,8 +208,8 @@ private struct BackdropHeader: View {
                             LinearGradient(
                                 stops: [
                                     .init(color: Color(.systemBackground).opacity(0.0), location: 0.0),
-                                    .init(color: Color(.systemBackground).opacity(0.0), location: 0.45),
-                                    .init(color: Color(.systemBackground).opacity(0.75), location: 0.8),
+                                    .init(color: Color(.systemBackground).opacity(0.0), location: 0.5),
+                                    .init(color: Color(.systemBackground).opacity(0.7), location: 0.82),
                                     .init(color: Color(.systemBackground), location: 1.0),
                                 ], startPoint: .top, endPoint: .bottom)
                         }

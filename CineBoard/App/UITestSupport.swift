@@ -58,14 +58,16 @@
             try deps.session.register(username: "timofey", password: "password123")
             let me = try XCTUnwrapLike(deps.session.currentUser)
 
-            let banner = gradientImage(size: CGSize(width: 1500, height: 500), colors: [.systemIndigo, .systemPink])
             let avatar = gradientImage(size: CGSize(width: 512, height: 512), colors: [.systemOrange, .systemRed])
             try deps.session.updateProfile(
                 ProfileEdit(
                     displayName: "Timofey", bio: "Movie nights, slow cinema and neon. Always up for a recommendation.",
                     isPrivate: false,
                     avatar: ImageProcessing.avatarJPEG(from: avatar).map(ImageChange.set) ?? .keep,
-                    banner: ImageProcessing.bannerJPEG(from: banner).map(ImageChange.set) ?? .keep))
+                    poster: .set(
+                        BannerChoice(
+                            movieID: 603, title: "The Matrix", backdropPath: "/fNG7i7RqMErkcqhohV2a6cV1Ehy.jpg",
+                            posterPath: "/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"))))
 
             func movie(_ id: Int, _ title: String, _ year: String) -> Movie {
                 Movie(

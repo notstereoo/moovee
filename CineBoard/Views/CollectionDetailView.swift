@@ -15,7 +15,6 @@ private struct CollectionDetailContent: View {
     @State private var editMode: EditMode = .inactive
     @State private var confirmDelete = false
     @State private var movieToSave: Movie?
-    @State private var toast: String?
 
     private var collection: MovieCollection { model.collection }
 
@@ -137,7 +136,6 @@ private struct CollectionDetailContent: View {
             Text("Movies in the catalog are unaffected, but the collection will be gone for good.")
         }
         .errorAlert($model.errorMessage)
-        .toast($toast)
         .task { await model.backfillMissingDetails() }
     }
 
@@ -202,22 +200,8 @@ private struct CollectionDetailContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Круглая стеклянная кнопка справа от названия: «+» → «галочка», отклик и подсказка внизу экрана.
     private var saveButton: some View {
-        Button {
-            model.toggleSave()
-            toast = model.isSaved ? String(localized: "Collection saved") : String(localized: "Removed from saved")
-        } label: {
-            Image(systemName: model.isSaved ? "checkmark" : "plus")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(model.isSaved ? Color.accentColor : .primary)
-                .frame(width: 46, height: 46)
-                .glassCircle()
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(trigger: model.isSaved) { _, saved in saved ? .success : .impact(weight: .light) }
-        .accessibilityLabel(model.isSaved ? "Remove from saved collections" : "Save collection")
+        SaveCollectionButton(isSaved: model.isSaved) { model.toggleSave() }
     }
 
     private func ownerActions(for movie: Movie) -> [CardAction] {

@@ -106,7 +106,24 @@ struct ProfileEdit {
     var bio: String
     var isPrivate: Bool
     var avatar: ImageChange = .keep
-    var banner: ImageChange = .keep
+    var poster: BannerChange = .keep
+}
+
+/// Кадр фильма или сериала вместо баннера профиля.
+struct BannerChoice: Hashable, Sendable {
+    let movieID: Int
+    let title: String
+    let backdropPath: String?
+    let posterPath: String?
+
+    /// Картинка для шапки профиля: широкий кадр, а если его нет — постер.
+    var imagePath: String? { backdropPath ?? posterPath }
+}
+
+enum BannerChange: Equatable {
+    case keep
+    case remove
+    case set(BannerChoice)
 }
 
 /// Подписки и сохранения подборок.

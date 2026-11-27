@@ -20,6 +20,7 @@ struct MainTabView: View {
             CollectionsView().tabItem { Label("Collections", systemImage: "rectangle.stack") }
             ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
+        .overlay(alignment: .bottom) { ToastHost() }
     }
 }
 

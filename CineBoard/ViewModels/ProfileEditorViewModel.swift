@@ -8,9 +8,9 @@ final class ProfileEditorViewModel {
     var errorMessage: String?
     /// Что показывать в предпросмотре (текущее значение или выбранное, ещё не сохранённое).
     private(set) var avatarPreview: Data?
-    private(set) var bannerPreview: Data?
+    private(set) var posterChoice: BannerChoice?
     private(set) var avatarChange: ImageChange = .keep
-    private(set) var bannerChange: ImageChange = .keep
+    private(set) var posterChange: BannerChange = .keep
     let username: String
     private let session: AppSession
 
@@ -22,14 +22,14 @@ final class ProfileEditorViewModel {
         bio = user?.bio ?? ""
         isPrivate = user?.isProfilePrivate ?? false
         avatarPreview = user?.avatarData
-        bannerPreview = user?.bannerData
+        posterChoice = user?.bannerChoice
     }
 
     var nameRemaining: Int { ProfileRules.maxNameLength - displayName.count }
     var bioRemaining: Int { ProfileRules.maxBioLength - bio.count }
     var canSave: Bool { nameRemaining >= 0 && bioRemaining >= 0 }
     var hasAvatar: Bool { avatarPreview != nil }
-    var hasBanner: Bool { bannerPreview != nil }
+    var hasPoster: Bool { posterChoice != nil }
 
     /// `false`, если файл не удалось прочитать как изображение.
     @discardableResult
@@ -43,26 +43,10 @@ final class ProfileEditorViewModel {
         return true
     }
 
-    @discardableResult
-    func setBanner(from raw: Data) -> Bool {
-        guard let data = ImageProcessing.bannerJPEG(from: raw) else {
-            errorMessage = String(localized: "Could not read this image.")
-            return false
-        }
-        bannerPreview = data
-        bannerChange = .set(data)
-        return true
-    }
-
     /// Уже кадрированный пользователем JPEG.
     func applyAvatar(jpeg: Data) {
         avatarPreview = jpeg
         avatarChange = .set(jpeg)
-    }
-
-    func applyBanner(jpeg: Data) {
-        bannerPreview = jpeg
-        bannerChange = .set(jpeg)
     }
 
     func removeAvatar() {
@@ -70,14 +54,19 @@ final class ProfileEditorViewModel {
         avatarChange = .remove
     }
 
-    func removeBanner() {
-        bannerPreview = nil
-        bannerChange = .remove
+    func setPoster(_ choice: BannerChoice) {
+        posterChoice = choice
+        posterChange = .set(choice)
+    }
+
+    func removePoster() {
+        posterChoice = nil
+        posterChange = .remove
     }
 
     func save() -> Bool {
         let edit = ProfileEdit(
-            displayName: displayName, bio: bio, isPrivate: isPrivate, avatar: avatarChange, banner: bannerChange)
+            displayName: displayName, bio: bio, isPrivate: isPrivate, avatar: avatarChange, poster: posterChange)
         do {
             try session.updateProfile(edit)
             return true

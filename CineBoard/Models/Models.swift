@@ -102,7 +102,13 @@ final class UserAccount {
     var savedThemes: String = ""
     /// Аватар и баннер хранятся уменьшенными JPEG-файлами рядом с базой.
     @Attribute(.externalStorage) var avatarData: Data?
+    /// Устарело: свои баннеры больше не загружаются. Поле осталось только для совместимости с прежними данными.
     @Attribute(.externalStorage) var bannerData: Data?
+    /// Фильм (или сериал), чей кадр стоит вместо баннера профиля; `bannerMovieID == 0` — не выбран.
+    var bannerMovieID: Int = 0
+    var bannerBackdrop: String = ""
+    var bannerPoster: String = ""
+    var bannerTitle: String = ""
 
     @Relationship(deleteRule: .cascade, inverse: \MovieCollection.owner)
     var collections: [MovieCollection] = []
@@ -121,6 +127,13 @@ final class UserAccount {
         self.salt = salt
         self.isDemo = isDemo
         self.createdAt = .now
+    }
+
+    var bannerChoice: BannerChoice? {
+        guard bannerMovieID != 0 else { return nil }
+        return BannerChoice(
+            movieID: bannerMovieID, title: bannerTitle, backdropPath: bannerBackdrop.isEmpty ? nil : bannerBackdrop,
+            posterPath: bannerPoster.isEmpty ? nil : bannerPoster)
     }
 
     var savedThemeCodes: [String] {

@@ -154,10 +154,19 @@ struct LocalAuthProvider: AuthProvider {
         case .remove: user.avatarData = nil
         case .set(let data): user.avatarData = data
         }
-        switch edit.banner {
+        user.bannerData = nil  // свои баннеры больше не поддерживаются
+        switch edit.poster {
         case .keep: break
-        case .remove: user.bannerData = nil
-        case .set(let data): user.bannerData = data
+        case .remove:
+            user.bannerMovieID = 0
+            user.bannerBackdrop = ""
+            user.bannerPoster = ""
+            user.bannerTitle = ""
+        case .set(let choice):
+            user.bannerMovieID = choice.movieID
+            user.bannerBackdrop = choice.backdropPath ?? ""
+            user.bannerPoster = choice.posterPath ?? ""
+            user.bannerTitle = choice.title
         }
         try save()
     }
