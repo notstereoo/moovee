@@ -47,6 +47,13 @@ final class AppDependencies {
         return MovieListModel { [catalog] page in try await catalog.trending(page: page) }
     }
 
+    func makeListModel(source: ListSource) -> MovieListModel {
+        switch source {
+        case .trending(let series): return makeFeedModel(series: series)
+        case .discover(let filter): return MovieListModel { [catalog] page in try await catalog.discover(filter, page: page) }
+        }
+    }
+
     func makeSearchModel(query: String, series: Bool = false) -> MovieListModel {
         if series { return MovieListModel { [catalog] page in try await catalog.searchSeries(query: query, page: page) } }
         return MovieListModel { [catalog] page in try await catalog.search(query: query, page: page) }

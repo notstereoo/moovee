@@ -80,8 +80,6 @@ struct CoverStack: View {
     var mainWidth: CGFloat = 96
     /// Свечение вокруг обложек (для блока «Watch later» без цветной подложки).
     var glow = false
-    private let peek: CGFloat = 20
-    private let shrink: CGFloat = 0.09
     static let maxCovers = 5
 
     /// Главная обложка и следующие уникальные постеры фильмов подборки.
@@ -97,7 +95,21 @@ struct CoverStack: View {
         return result
     }
 
-    private var totalWidth: CGFloat { mainWidth + peek * CGFloat(paths.count - 1) }
+    var body: some View {
+        PosterFan(paths: paths, title: collection.title, mainWidth: mainWidth, glow: glow)
+    }
+}
+
+/// Веер постеров: главный целиком, остальные (до четырёх) меньше и выглядывают из-под него вправо.
+struct PosterFan: View {
+    let paths: [String?]
+    let title: String
+    var mainWidth: CGFloat = 96
+    var glow = false
+    private let peek: CGFloat = 20
+    private let shrink: CGFloat = 0.09
+
+    private var totalWidth: CGFloat { mainWidth + peek * CGFloat(max(paths.count - 1, 0)) }
     private var mainHeight: CGFloat { mainWidth * 1.5 }
 
     var body: some View {
@@ -108,7 +120,7 @@ struct CoverStack: View {
                 let scale = 1 - shrink * CGFloat(index)
                 let width = mainWidth * scale
                 let height = mainHeight * scale
-                PosterImage(path: path, title: collection.title, size: .w185, ratio: 1.5)
+                PosterImage(path: path, title: title, size: .w185, ratio: 1.5)
                     .frame(width: width, height: height)
                     .shadow(color: glow ? Color.primary.opacity(0.35) : .black.opacity(0.3), radius: glow ? 14 : 6, x: glow ? 0 : 2, y: glow ? 0 : 3)
                     .offset(x: left(index, width: width), y: (mainHeight - height) / 2)

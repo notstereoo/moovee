@@ -49,6 +49,7 @@ private struct MovieDetailContent: View {
             .padding(.top, shown.backdropPath == nil ? 16 : 0)
             .padding(.bottom)
         }
+        .preferredColorScheme(.dark)
         .ignoresSafeArea(edges: shown.backdropPath == nil ? [] : .top)
         .toolbarBackground(shown.backdropPath == nil ? .automatic : .hidden, for: .navigationBar)
         .navigationTitle(shown.backdropPath == nil ? shown.title : "")

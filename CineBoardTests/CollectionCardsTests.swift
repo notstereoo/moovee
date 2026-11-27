@@ -510,3 +510,75 @@ final class SeriesTests: XCTestCase {
         XCTAssertFalse(Movie(id: 3, title: "F", overview: nil, posterPath: nil, backdropPath: nil, releaseDate: nil, voteAverage: nil, runtime: nil, genres: nil).isSeries)
     }
 }
+
+final class DiscoverTests: XCTestCase {
+    private func value(_ items: [URLQueryItem], _ name: String) -> String? { items.first { $0.name == name }?.value }
+
+    func testQueryItemsForMovieFilter() {
+        var f = DiscoverFilter()
+        f.genres = [27, 53]
+        f.yearFrom = 1990
+        f.yearTo = 1999
+        f.minRating = 7
+        f.sort = .rating
+        f.maxRuntime = 90
+        f.language = "ko"
+        let q = f.queryItems()
+        XCTAssertEqual(value(q, "with_genres"), "27,53")
+        XCTAssertEqual(value(q, "primary_release_date.gte"), "1990-01-01")
+        XCTAssertEqual(value(q, "primary_release_date.lte"), "1999-12-31")
+        XCTAssertEqual(value(q, "vote_average.gte"), "7.0")
+        XCTAssertEqual(value(q, "vote_count.gte"), "400", "рейтинговая сортировка отсекает фильмы с парой оценок")
+        XCTAssertEqual(value(q, "sort_by"), "vote_average.desc")
+        XCTAssertEqual(value(q, "with_runtime.lte"), "90")
+        XCTAssertEqual(value(q, "with_original_language"), "ko")
+        XCTAssertEqual(f.activeCount, 6)
+    }
+
+    func testSeriesUsesTVDateKeysAndNewReleasesAreNotFuture() {
+        var f = DiscoverFilter(series: true)
+        f.sort = .newest
+        let today = Date(timeIntervalSince1970: 1_800_000_000)
+        let q = f.queryItems(today: today)
+        XCTAssertEqual(value(q, "sort_by"), "first_air_date.desc")
+        XCTAssertNotNil(value(q, "first_air_date.lte"), "новинки без ещё не вышедшего")
+        XCTAssertNil(value(q, "primary_release_date.lte"))
+    }
+
+    func testRecentAndUpcomingWindows() {
+        let today = Date(timeIntervalSince1970: 1_800_000_000)
+        var recent = DiscoverFilter(); recent.releasedWithinDays = 30
+        var soon = DiscoverFilter(); soon.upcomingWithinDays = 60
+        let a = recent.queryItems(today: today), b = soon.queryItems(today: today)
+        XCTAssertLessThan(value(a, "primary_release_date.gte")!, value(a, "primary_release_date.lte")!)
+        XCTAssertGreaterThan(value(b, "primary_release_date.gte")!, value(a, "primary_release_date.lte")!, "будущее после сегодняшнего дня")
+    }
+
+    func testCacheKeyChangesWithFilterAndPage() {
+        var a = DiscoverFilter(); a.genres = [27]
+        var b = DiscoverFilter(); b.genres = [35]
+        XCTAssertNotEqual(a.cacheKey(page: 1), b.cacheKey(page: 1))
+        XCTAssertNotEqual(a.cacheKey(page: 1), a.cacheKey(page: 2))
+        XCTAssertEqual(a.cacheKey(page: 1), a.cacheKey(page: 1))
+    }
+
+    func testCuratedCollectionsAreSaneAndReferenceKnownThemes() {
+        let all = CuratedCollection.movies + CuratedCollection.series
+        XCTAssertGreaterThanOrEqual(all.count, 24)
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count, "идентификаторы уникальны")
+        for c in all {
+            XCTAssertTrue(CollectionTheme.all.contains { $0.id == c.themeID }, "тема \(c.themeID) существует")
+            XCTAssertEqual(c.filter.series, c.id.hasPrefix("tv-"))
+        }
+    }
+
+    func testFeedSectionsReferenceExistingCollections() {
+        for series in [false, true] {
+            let ids = Set(CuratedCollection.all(series: series).map(\.id))
+            for section in FeedSection.sections(series: series) {
+                if case .collections(let used) = section { XCTAssertTrue(used.allSatisfy(ids.contains)) }
+            }
+            XCTAssertTrue(FeedSection.sections(series: series).contains { if case .row = $0 { true } else { false } })
+        }
+    }
+}

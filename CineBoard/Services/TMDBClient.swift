@@ -9,6 +9,7 @@ protocol MovieCatalog: Sendable {
     func searchPeople(query: String, page: Int) async throws -> PersonPage
     func trendingSeries(page: Int) async throws -> MoviePage
     func searchSeries(query: String, page: Int) async throws -> MoviePage
+    func discover(_ filter: DiscoverFilter, page: Int) async throws -> MoviePage
 }
 
 extension MovieCatalog {
@@ -17,6 +18,9 @@ extension MovieCatalog {
         PersonPage(page: 1, results: [], totalPages: 1)
     }
     func trendingSeries(page: Int) async throws -> MoviePage { MoviePage(page: 1, results: [], totalPages: 1) }
+    func discover(_ filter: DiscoverFilter, page: Int) async throws -> MoviePage {
+        MoviePage(page: 1, results: [], totalPages: 1)
+    }
     func searchSeries(query: String, page: Int) async throws -> MoviePage {
         MoviePage(page: 1, results: [], totalPages: 1)
     }
@@ -130,6 +134,15 @@ struct TMDBClient: MovieCatalog {
     func trendingSeries(page: Int) async throws -> MoviePage {
         let result: TVPageDTO = try await get("/trending/tv/week", [URLQueryItem(name: "page", value: String(page))])
         return result.moviePage
+    }
+
+    func discover(_ filter: DiscoverFilter, page: Int) async throws -> MoviePage {
+        let items = filter.queryItems() + [URLQueryItem(name: "page", value: String(page))]
+        if filter.series {
+            let result: TVPageDTO = try await get("/discover/tv", items)
+            return result.moviePage
+        }
+        return try await get("/discover/movie", items)
     }
 
     func searchSeries(query: String, page: Int) async throws -> MoviePage {

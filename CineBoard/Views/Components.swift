@@ -37,6 +37,8 @@ extension View {
     func appDestinations() -> some View {
         navigationDestination(for: Movie.self) { MovieDetailView(movie: $0) }
             .navigationDestination(for: MovieCollection.self) { CollectionDetailView(collection: $0) }
+            .navigationDestination(for: ListRoute.self) { SourceListView(route: $0) }
+            .navigationDestination(for: CuratedRoute.self) { CuratedListView(series: $0.series) }
             .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
             .navigationDestination(for: CreditsRoute.self) { CreditsListView(route: $0) }
             .navigationDestination(for: UserAccount.self) { ProfileView(user: $0) }
@@ -253,7 +255,18 @@ struct SoftTopEdge: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbarBackground(.hidden, for: .navigationBar)
-            .overlay(alignment: .top) {
+            .modifier(MaterialTopFade())
+            .modifier(NativeSoftScrollEdge())
+    }
+}
+
+/// До iOS 26 верх размывается своей подложкой; на iOS 26+ это делает сам системный край прокрутки (без белой дымки).
+private struct MaterialTopFade: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+        } else {
+            content.overlay(alignment: .top) {
                 Rectangle()
                     .fill(.ultraThinMaterial)
                     .mask(
@@ -269,7 +282,7 @@ struct SoftTopEdge: ViewModifier {
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)
             }
-            .modifier(NativeSoftScrollEdge())
+        }
     }
 }
 
@@ -304,6 +317,7 @@ extension View {
 /// Нажатие открывает выбор подборок (на галочке — чтобы сменить, куда сохранён фильм).
 struct SaveMovieButton: View {
     let movie: Movie
+    var size: CGFloat = 36
     var onTap: () -> Void
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
@@ -318,9 +332,9 @@ struct SaveMovieButton: View {
         let saved = isSaved
         Button(action: onTap) {
             Image(systemName: saved ? "checkmark" : "plus")
-                .font(.subheadline.weight(.bold))
+                .font((size < 32 ? Font.caption : Font.subheadline).weight(.bold))
                 .foregroundStyle(saved ? Color.accentColor : .primary)
-                .frame(width: 36, height: 36)
+                .frame(width: size, height: size)
                 .glassCircle()
         }
         .buttonStyle(.plain)

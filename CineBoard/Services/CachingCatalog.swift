@@ -82,6 +82,10 @@ struct CachingCatalog: MovieCatalog {
         return try await cached(key, { try await base.searchSeries(query: query, page: page) }, markCached: Self.markCached)
     }
 
+    func discover(_ filter: DiscoverFilter, page: Int) async throws -> MoviePage {
+        try await cached(filter.cacheKey(page: page), { try await base.discover(filter, page: page) }, markCached: Self.markCached)
+    }
+
     func person(id: Int) async throws -> Person {
         try await cached("v1-en-person-\(id)", { try await base.person(id: id) }, markCached: { $0 })
     }

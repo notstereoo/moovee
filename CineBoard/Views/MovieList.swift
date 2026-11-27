@@ -142,41 +142,9 @@ struct MovieListContent: View {
     }
 }
 
-// MARK: - Лента
-
 enum MediaKind: String, CaseIterable, Identifiable {
     case movies, series
     var id: String { rawValue }
-}
-
-struct FeedView: View {
-    @State private var kind: MediaKind = .movies
-
-    var body: some View {
-        ViewModelHost(make: { $0.makeFeedModel(series: kind == .series) }) { model in
-            NavigationStack {
-                MovieListContent(
-                    model: model,
-                    emptyTitle: kind == .series ? "No series" : "The feed is empty",
-                    emptyMessage: "The catalog returned nothing. Pull down to refresh."
-                )
-                .navigationTitle("Feed")
-                .softTopEdge()
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    Picker("Type", selection: $kind) {
-                        Text("Movies").tag(MediaKind.movies)
-                        Text("Series").tag(MediaKind.series)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
-                }
-                .appDestinations()
-                .task { if model.phase == .loading { await model.loadFirst() } }
-            }
-        }
-        .id(kind)
-    }
 }
 
 // MARK: - Поиск
