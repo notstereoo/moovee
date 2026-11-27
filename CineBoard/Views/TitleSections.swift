@@ -1,0 +1,317 @@
+import SwiftUI
+
+// MARK: - Маршруты
+
+struct SeasonRoute: Hashable {
+    let showID: Int  // id сериала в приложении (отрицательный)
+    let showTitle: String
+    let season: SeasonSummary
+}
+
+// MARK: - Возраст, деньги, темы
+
+enum MoneyFormat {
+    /// «$63M», «$1.2B», «$450K» — без форматтеров, которых нет в iOS 17.
+    static func short(_ value: Int) -> String {
+        let v = Double(value)
+        func trim(_ x: Double) -> String { x >= 100 ? String(format: "%.0f", x) : String(format: "%.1f", x).replacingOccurrences(of: ".0", with: "") }
+        if v >= 1_000_000_000 { return "$" + trim(v / 1_000_000_000) + "B" }
+        if v >= 1_000_000 { return "$" + trim(v / 1_000_000) + "M" }
+        if v >= 1_000 { return "$" + trim(v / 1_000) + "K" }
+        return "$\(value)"
+    }
+}
+
+/// Ключевые слова (темы) фильма в прозрачных рамках.
+struct KeywordChips: View {
+    let keywords: [String]
+
+    var body: some View {
+        if !keywords.isEmpty {
+            FlowLayout(spacing: 6) {
+                ForEach(keywords.prefix(10), id: \.self) { word in
+                    Text(word)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.22), lineWidth: 1))
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Где смотреть
+
+struct ProvidersSection: View {
+    let providers: WatchProviders
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Where to watch").font(.headline).accessibilityAddTraits(.isHeader)
+            group("Stream", providers.stream)
+            group("Rent", providers.rent)
+            group("Buy", providers.buy)
+            HStack(spacing: 6) {
+                Text("Streaming data by JustWatch").font(.caption2).foregroundStyle(.tertiary)
+                if let link = providers.link, let url = URL(string: link) {
+                    Spacer()
+                    Link("All options", destination: url).font(.caption.weight(.semibold))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func group(_ title: LocalizedStringKey, _ list: [WatchProvider]) -> some View {
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(list) { provider in
+                            RemoteImage(url: TMDBImage.url(provider.logoPath, .w185)) {
+                                Color(.secondarySystemBackground)
+                            }
+                            .frame(width: 46, height: 46)
+                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.primary.opacity(0.12)))
+                            .accessibilityLabel(provider.name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Сезоны и эпизоды
+
+struct SeasonsSection: View {
+    let showID: Int
+    let showTitle: String
+    let seasons: [SeasonSummary]
+
+    var body: some View {
+        if !seasons.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Seasons").font(.headline).accessibilityAddTraits(.isHeader)
+                VStack(spacing: 10) {
+                    ForEach(seasons) { season in
+                        NavigationLink(value: SeasonRoute(showID: showID, showTitle: showTitle, season: season)) {
+                            HStack(spacing: 12) {
+                                PosterImage(path: season.posterPath, title: season.name, size: .w185).frame(width: 52)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(season.name).font(.subheadline.weight(.semibold))
+                                    Text(
+                                        [season.year, "\(season.episodeCount) episodes"].compactMap { $0 }.joined(separator: " · ")
+                                    )
+                                    .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 8)
+                                if let r = season.voteAverage, r > 0 {
+                                    Label(String(format: "%.1f", r), systemImage: "star.fill")
+                                        .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+                                }
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            }
+                            .padding(10)
+                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct SeasonDetailView: View {
+    let route: SeasonRoute
+    @Environment(AppDependencies.self) private var dependencies
+    @State private var detail: SeasonDetail?
+    @State private var failed: String?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                if let overview = route.season.overview, !overview.isEmpty {
+                    Text(overview).font(.subheadline).foregroundStyle(.secondary)
+                }
+                if let detail {
+                    ForEach(detail.episodes) { episode in episodeRow(episode) }
+                } else if let failed {
+                    ErrorStateView(message: failed) { Task { await load() } }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
+                }
+            }
+            .padding(16)
+        }
+        .navigationTitle("\(route.showTitle) · \(route.season.name)")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard detail == nil else { return }
+        failed = nil
+        do { detail = try await dependencies.catalog.season(tvID: route.showID, number: route.season.number) } catch is CancellationError {} catch {
+            failed = userMessage(for: error)
+        }
+    }
+
+    private func episodeRow(_ e: Episode) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Color(.secondarySystemBackground)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay {
+                    RemoteImage(url: TMDBImage.url(e.stillPath, .w342)) {
+                        Image(systemName: "play.rectangle").foregroundStyle(.tertiary)
+                    }
+                }
+                .frame(width: 136)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(e.episodeNumber). \(e.name)").font(.subheadline.weight(.semibold))
+                HStack(spacing: 8) {
+                    if let r = e.voteAverage, r > 0 {
+                        Label(String(format: "%.1f", r), systemImage: "star.fill")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    }
+                    Text([e.airDate, e.runtime.map { "\($0) min" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let o = e.overview, !o.isEmpty {
+                    Text(o).font(.caption).foregroundStyle(.secondary).lineLimit(4)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Галерея
+
+struct GallerySection: View {
+    let backdrops: [GalleryImage]
+    let posters: [GalleryImage]
+    @State private var viewer: GalleryViewerRequest?
+
+    var body: some View {
+        if !backdrops.isEmpty || !posters.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Gallery").font(.headline).accessibilityAddTraits(.isHeader)
+                shelf(backdrops.prefix(14).map { $0 }, height: 112, label: "Stills")
+                shelf(posters.prefix(14).map { $0 }, height: 168, label: "Posters")
+            }
+            .fullScreenCover(item: $viewer) { GalleryViewer(request: $0) }
+        }
+    }
+
+    @ViewBuilder
+    private func shelf(_ images: [GalleryImage], height: CGFloat, label: LocalizedStringKey) -> some View {
+        if !images.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                if !backdrops.isEmpty && !posters.isEmpty { Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 10) {
+                        ForEach(Array(images.enumerated()), id: \.element.id) { index, image in
+                            Button { viewer = GalleryViewerRequest(images: images, start: index) } label: {
+                                RemoteImage(url: TMDBImage.url(image.path, height > 120 ? .w342 : .w500)) {
+                                    Color(.secondarySystemBackground)
+                                }
+                                .frame(width: height * CGFloat(image.width) / CGFloat(max(image.height, 1)), height: height)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Open picture \(index + 1)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct GalleryViewerRequest: Identifiable {
+    let id = UUID()
+    let images: [GalleryImage]
+    let start: Int
+}
+
+/// Просмотр картинок на весь экран: листается вбок, закрывается крестиком.
+struct GalleryViewer: View {
+    let request: GalleryViewerRequest
+    @Environment(\.dismiss) private var dismiss
+    @State private var index: Int
+
+    init(request: GalleryViewerRequest) {
+        self.request = request
+        _index = State(initialValue: request.start)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.ignoresSafeArea()
+            TabView(selection: $index) {
+                ForEach(Array(request.images.enumerated()), id: \.element.id) { i, image in
+                    RemoteImage(url: TMDBImage.url(image.path, .w1280), fill: false) { ProgressView() }
+                        .padding(.vertical, 60)
+                        .tag(i)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea()
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).glassCircle()
+            }
+            .buttonStyle(.plain)
+            .padding(16)
+            .accessibilityLabel("Close")
+            Text("\(index + 1) / \(request.images.count)")
+                .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
+                .frame(maxWidth: .infinity, alignment: .center).padding(.top, 28)
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Ряд фильмов (франшиза, похожие, рекомендации)
+
+struct TitleStrip: View {
+    let title: String
+    let movies: [Movie]
+    var highlightID: Int?
+
+    var body: some View {
+        if !movies.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(movies.prefix(20)) { movie in
+                            NavigationLink(value: movie) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    PosterImage(path: movie.posterPath, title: movie.title, size: .w342)
+                                        .overlay {
+                                            if movie.id == highlightID {
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .stroke(Color.accentColor, lineWidth: 3)
+                                            }
+                                        }
+                                    Text(movie.title).font(.caption.weight(.semibold)).lineLimit(2)
+                                    if let y = movie.year { Text(y).font(.caption2).foregroundStyle(.secondary) }
+                                }
+                                .frame(width: 104, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .scrollClipDisabled()
+            }
+        }
+    }
+}

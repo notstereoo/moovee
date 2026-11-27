@@ -666,3 +666,94 @@ final class FeedStoreTests: XCTestCase {
         XCTAssertFalse(repo.isMovieSaved(77, by: me))
     }
 }
+
+final class ExtrasTests: XCTestCase {
+    private func decode(_ json: String, series: Bool = false, region: String = "US") throws -> TitleExtras {
+        try ExtrasDTO.decoder.decode(ExtrasDTO.self, from: Data(json.utf8)).extras(series: series, region: region)
+    }
+
+    func testMovieExtrasTrailerCertificationMoneyProvidersAndFranchise() throws {
+        let json = #"""
+            {"tagline":"Hello","status":"Released","budget":63000000,"revenue":467000000,
+             "videos":{"results":[
+               {"key":"old","name":"Old","site":"YouTube","type":"Trailer","official":false,"iso_639_1":"en","published_at":"2010-01-01"},
+               {"key":"best","name":"Official","site":"YouTube","type":"Trailer","official":true,"iso_639_1":"en","published_at":"2011-01-01"},
+               {"key":"vimeo","name":"V","site":"Vimeo","type":"Trailer","official":true,"iso_639_1":"en","published_at":"2020-01-01"},
+               {"key":"tease","name":"T","site":"YouTube","type":"Teaser","official":true,"iso_639_1":"en","published_at":"2012-01-01"}]},
+             "images":{"backdrops":[{"file_path":"/b1.jpg","width":1920,"height":1080}],"posters":[{"file_path":"/p1.jpg","width":500,"height":750}]},
+             "similar":{"results":[{"id":5,"title":"Sim","poster_path":"/s.jpg","release_date":"2001-01-01","vote_average":7},{"id":6,"title":"NoPoster","poster_path":null}]},
+             "recommendations":{"results":[{"id":7,"title":"Rec","poster_path":"/r.jpg"}]},
+             "keywords":{"keywords":[{"name":"dystopia"},{"name":"hacker"}]},
+             "release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"certification":"","type":1},{"certification":"R","type":3}]}]},
+             "watch/providers":{"results":{"US":{"link":"https://x","flatrate":[{"provider_id":8,"provider_name":"Netflix","logo_path":"/n.jpg"}],"rent":[{"provider_id":2,"provider_name":"Apple","logo_path":"/a.jpg"}]}}},
+             "belongs_to_collection":{"id":2344,"name":"The Matrix Collection"}}
+            """#
+        let e = try decode(json)
+        XCTAssertEqual(e.trailer?.key, "best", "официальный YouTube-трейлер, не Vimeo и не тизер")
+        XCTAssertEqual(e.certification, "R", "пустые значения пропускаются")
+        XCTAssertEqual(e.budget, 63_000_000)
+        XCTAssertTrue(e.hasMoney)
+        XCTAssertEqual(e.keywords, ["dystopia", "hacker"])
+        XCTAssertEqual(e.similar.map(\.id), [5], "без постера не показываем")
+        XCTAssertEqual(e.recommendations.first?.title, "Rec")
+        XCTAssertEqual(e.backdrops.first?.path, "/b1.jpg")
+        XCTAssertEqual(e.providers?.stream.first?.name, "Netflix")
+        XCTAssertEqual(e.providers?.rent.count, 1)
+        XCTAssertEqual(e.franchise?.id, 2344)
+        XCTAssertEqual(e.tagline, "Hello")
+    }
+
+    func testSeriesExtrasUseNegativeIDsSeasonsAndContentRating() throws {
+        let json = #"""
+            {"similar":{"results":[{"id":9,"name":"Other show","poster_path":"/o.jpg","first_air_date":"2015-05-05"}]},
+             "keywords":{"results":[{"name":"crime"}]},
+             "content_ratings":{"results":[{"iso_3166_1":"DE","rating":"16"},{"iso_3166_1":"US","rating":"TV-MA"}]},
+             "seasons":[{"season_number":0,"name":"Specials","episode_count":3},
+                        {"season_number":1,"name":"Season 1","episode_count":8,"air_date":"2020-01-01","vote_average":8.1}]}
+            """#
+        let e = try decode(json, series: true, region: "RU")
+        XCTAssertEqual(e.similar.first?.id, -9)
+        XCTAssertEqual(e.similar.first?.year, "2015")
+        XCTAssertEqual(e.keywords, ["crime"])
+        XCTAssertEqual(e.certification, "TV-MA", "нет своей страны — берём US")
+        XCTAssertEqual(e.seasons.map(\.number), [1], "«Specials» убраны")
+        XCTAssertEqual(e.seasons.first?.year, "2020")
+        XCTAssertNil(e.trailer)
+        XCTAssertNil(e.providers)
+    }
+
+    func testRegionSpecificProvidersAndTeaserFallback() throws {
+        let json = #"""
+            {"videos":{"results":[{"key":"t","name":"Tease","site":"YouTube","type":"Teaser","official":false,"iso_639_1":"en","published_at":"2021-01-01"}]},
+             "watch/providers":{"results":{"DE":{"flatrate":[{"provider_id":1,"provider_name":"DE only","logo_path":null}]},
+                                           "US":{"flatrate":[{"provider_id":2,"provider_name":"US only","logo_path":null}]}}}}
+            """#
+        let de = try decode(json, region: "DE")
+        XCTAssertEqual(de.providers?.stream.first?.name, "DE only")
+        XCTAssertEqual(de.trailer?.key, "t", "нет трейлера — берём тизер")
+        let fr = try decode(json, region: "FR")
+        XCTAssertEqual(fr.providers?.stream.first?.name, "US only", "нет страны — запасной вариант US")
+    }
+
+    func testSeasonDetailDecodingAndMoneyFormat() throws {
+        let json = #"""
+            {"id":1,"name":"Season 1","overview":"o","season_number":1,
+             "episodes":[{"id":10,"name":"Pilot","episode_number":1,"air_date":"2020-01-01","runtime":58,"still_path":"/s.jpg","vote_average":8.7,"vote_count":120}]}
+            """#
+        let season = try TMDBClient.decoder.decode(SeasonDetail.self, from: Data(json.utf8))
+        XCTAssertEqual(season.episodes.first?.voteAverage, 8.7)
+        XCTAssertEqual(season.episodes.first?.stillPath, "/s.jpg")
+        XCTAssertEqual(MoneyFormat.short(63_000_000), "$63M")
+        XCTAssertEqual(MoneyFormat.short(1_260_000_000), "$1.3B")
+        XCTAssertEqual(MoneyFormat.short(450_000), "$450K")
+    }
+
+    func testExtrasSurviveCacheRoundTrip() throws {
+        var e = TitleExtras()
+        e.keywords = ["a"]
+        e.certification = "PG"
+        e.videos = [TitleVideo(key: "k", name: "n", type: "Trailer", official: true, language: "en", publishedAt: nil)]
+        let back = try TMDBClient.decoder.decode(TitleExtras.self, from: JSONEncoder().encode(e))
+        XCTAssertEqual(back, e)
+    }
+}

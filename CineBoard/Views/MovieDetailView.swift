@@ -12,6 +12,8 @@ private struct MovieDetailContent: View {
     @Bindable var model: MovieDetailViewModel
     @State private var showSave = false
     @State private var showReviewEditor = false
+    @State private var muted = true
+    @State private var showTrailer = false
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
 
@@ -22,14 +24,21 @@ private struct MovieDetailContent: View {
     }
 
     private var shown: Movie { model.shown }
+    private var trailer: TitleVideo? { model.extras?.trailer }
+    private var hasHeader: Bool { shown.backdropPath != nil || trailer != nil }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                BackdropHeader(path: shown.backdropPath)
+                DetailHeader(
+                    backdropPath: shown.backdropPath, trailerKey: trailer?.key, muted: $muted,
+                    onOpenTrailer: openTrailer)
                 headerBlock
-                    .padding(.top, shown.backdropPath == nil ? 0 : -48)
+                    .padding(.top, hasHeader ? -48 : 0)
                     .padding(.horizontal)
+                if let words = model.extras?.keywords, !words.isEmpty {
+                    KeywordChips(keywords: words).padding(.horizontal)
+                }
                 actions
                     .padding(.horizontal)
 
@@ -39,27 +48,57 @@ private struct MovieDetailContent: View {
                     }
                     loadErrorBlock
                     overview
+                    if let providers = model.extras?.providers { ProvidersSection(providers: providers) }
                     castAndCrew
+                    if shown.isSeries {
+                        SeasonsSection(showID: shown.id, showTitle: shown.title, seasons: model.extras?.seasons ?? [])
+                    }
+                    if let extras = model.extras { GallerySection(backdrops: extras.backdrops, posters: extras.posters) }
+                    if let franchise = model.franchise, franchise.parts.count > 1 {
+                        TitleStrip(title: franchise.name, movies: franchise.parts, highlightID: shown.id)
+                    }
                     myReviewSection
                     reviewsSection
+                    if let extras = model.extras {
+                        TitleStrip(title: shown.isSeries ? String(localized: "Similar series") : String(localized: "Similar movies"), movies: extras.similar)
+                        TitleStrip(title: String(localized: "Recommended for you"), movies: extras.recommendations)
+                    }
                     TMDBAttribution()
                 }
                 .padding(.horizontal)
             }
-            .padding(.top, shown.backdropPath == nil ? 16 : 0)
+            .padding(.top, hasHeader ? 0 : 16)
             .padding(.bottom)
         }
-        .coordinateSpace(name: BackdropHeader.scrollSpace)
+        .coordinateSpace(name: DetailHeader.scrollSpace)
         .preferredColorScheme(.dark)
-        .ignoresSafeArea(edges: shown.backdropPath == nil ? [] : .top)
+        .ignoresSafeArea(edges: hasHeader ? .top : [])
         .toolbarBackground(.hidden, for: .navigationBar)
-        .navigationTitle(shown.backdropPath == nil ? shown.title : "")
+        .navigationTitle(hasHeader ? "" : shown.title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showSave) { SaveToCollectionSheet(movie: shown) }
         .sheet(isPresented: $showReviewEditor) { ReviewEditorView(movie: shown) }
         .errorAlert($model.actionError)
         .task { await model.load() }
+        .task { await model.loadExtras() }
+        .toolbar(showTrailer ? .hidden : .automatic, for: .navigationBar)
+        .toolbar(showTrailer ? .hidden : .automatic, for: .tabBar)
+        .overlay {
+            if showTrailer, let trailer {
+                TrailerOverlay(video: trailer, title: shown.title) { closeTrailer() }
+                    .transition(.move(edge: .top))
+                    .zIndex(2)
+            }
+        }
+        .animation(.spring(duration: 0.5, bounce: 0.12), value: showTrailer)
     }
+
+    private func openTrailer() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        showTrailer = true
+    }
+
+    private func closeTrailer() { showTrailer = false }
 
     // MARK: Блоки
 
@@ -80,10 +119,29 @@ private struct MovieDetailContent: View {
                 if let rt = shown.runtime, rt > 0 {
                     Text(shown.isSeries ? "\(rt) min per episode" : "\(rt) min").foregroundStyle(.secondary)
                 }
+                if let cert = model.extras?.certification {
+                    Text(cert)
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Color.primary.opacity(0.5), lineWidth: 1))
+                        .accessibilityLabel("Age rating \(cert)")
+                }
                 if let g = shown.genres, !g.isEmpty {
                     Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
                 }
+                moneyLine
             }
+        }
+    }
+
+    @ViewBuilder
+    private var moneyLine: some View {
+        if let e = model.extras, e.hasMoney {
+            VStack(alignment: .leading, spacing: 2) {
+                if let b = e.budget, b > 0 { Text("Budget \(MoneyFormat.short(b))") }
+                if let r = e.revenue, r > 0 { Text("Box office \(MoneyFormat.short(r))") }
+            }
+            .font(.footnote).foregroundStyle(.secondary)
         }
     }
 
@@ -147,6 +205,9 @@ private struct MovieDetailContent: View {
     private var overview: some View {
         if let overview = shown.overview, !overview.isEmpty {
             Text("Description").font(.headline)
+            if let tagline = model.extras?.tagline {
+                Text("“\(tagline)”").font(.subheadline.italic()).foregroundStyle(.secondary)
+            }
             Text(overview)
         } else if model.detail != nil {
             Text("No description available.").foregroundStyle(.secondary)
@@ -184,40 +245,6 @@ private struct MovieDetailContent: View {
             } else {
                 ForEach(others) { ReviewRow(review: $0) }
             }
-        }
-    }
-}
-
-/// Широкая картинка фильма в самом верху страницы: внизу затухает в чёрный фон, а при протягивании вниз
-/// увеличивается (как баннер в профиле), не съезжая вместе с содержимым.
-private struct BackdropHeader: View {
-    let path: String?
-    static let scrollSpace = "movieScroll"
-
-    var body: some View {
-        if let url = TMDBImage.url(path, .w780) {
-            Color.clear
-                .aspectRatio(16 / 10, contentMode: .fit)
-                .overlay {
-                    GeometryReader { geo in
-                        let pulled = max(0, geo.frame(in: .named(Self.scrollSpace)).minY)
-                        ZStack {
-                            RemoteImage(url: url) { Color(.secondarySystemBackground) }
-                                .frame(width: geo.size.width, height: geo.size.height + pulled)
-                                .clipped()
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color(.systemBackground).opacity(0.0), location: 0.0),
-                                    .init(color: Color(.systemBackground).opacity(0.0), location: 0.5),
-                                    .init(color: Color(.systemBackground).opacity(0.7), location: 0.82),
-                                    .init(color: Color(.systemBackground), location: 1.0),
-                                ], startPoint: .top, endPoint: .bottom)
-                        }
-                        .frame(width: geo.size.width, height: geo.size.height + pulled)
-                        .offset(y: -pulled)
-                    }
-                }
-                .accessibilityHidden(true)
         }
     }
 }

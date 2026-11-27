@@ -10,9 +10,16 @@ protocol MovieCatalog: Sendable {
     func trendingSeries(page: Int) async throws -> MoviePage
     func searchSeries(query: String, page: Int) async throws -> MoviePage
     func discover(_ filter: DiscoverFilter, page: Int) async throws -> MoviePage
+    /// Трейлеры, кадры, похожие, где смотреть, сезоны и т. д. для фильма (`id > 0`) или сериала (`id < 0`).
+    func extras(id: Int, region: String) async throws -> TitleExtras
+    func season(tvID: Int, number: Int) async throws -> SeasonDetail
+    func franchise(id: Int) async throws -> Franchise
 }
 
 extension MovieCatalog {
+    func extras(id: Int, region: String) async throws -> TitleExtras { throw TMDBError.badResponse }
+    func season(tvID: Int, number: Int) async throws -> SeasonDetail { throw TMDBError.badResponse }
+    func franchise(id: Int) async throws -> Franchise { throw TMDBError.badResponse }
     func person(id: Int) async throws -> Person { throw TMDBError.badResponse }
     func searchPeople(query: String, page: Int) async throws -> PersonPage {
         PersonPage(page: 1, results: [], totalPages: 1)
@@ -81,7 +88,7 @@ extension TMDBError {
 }
 
 enum TMDBImage {
-    enum Size: String { case w185, w342, w500, w780 }
+    enum Size: String { case w185, w342, w500, w780, w1280 }
     static func url(_ path: String?, _ size: Size) -> URL? {
         guard let path, !path.isEmpty else { return nil }
         return URL(string: "https://image.tmdb.org/t/p/\(size.rawValue)\(path)")
@@ -156,6 +163,46 @@ struct TMDBClient: MovieCatalog {
         return result.moviePage
     }
 
+    func extras(id: Int, region: String) async throws -> TitleExtras {
+        let series = id < 0
+        let append = series
+            ? "videos,images,similar,recommendations,keywords,watch/providers,content_ratings"
+            : "videos,images,similar,recommendations,keywords,watch/providers,release_dates"
+        let dto: ExtrasDTO = try await get(
+            "/\(series ? "tv" : "movie")/\(abs(id))",
+            [
+                URLQueryItem(name: "append_to_response", value: append),
+                URLQueryItem(name: "include_image_language", value: "en,null"),
+                URLQueryItem(name: "include_video_language", value: "en,null"),
+            ], decoder: ExtrasDTO.decoder)
+        return dto.extras(series: series, region: region)
+    }
+
+    func season(tvID: Int, number: Int) async throws -> SeasonDetail {
+        try await get("/tv/\(abs(tvID))/season/\(number)")
+    }
+
+    func franchise(id: Int) async throws -> Franchise {
+        struct DTO: Decodable {
+            struct Part: Decodable {
+                let id: Int
+                let title: String
+                let posterPath: String?
+                let releaseDate: String?
+                let voteAverage: Double?
+            }
+            let name: String
+            let parts: [Part]
+        }
+        let dto: DTO = try await get("/collection/\(id)")
+        let parts = dto.parts.sorted { ($0.releaseDate ?? "9999") < ($1.releaseDate ?? "9999") }.map {
+            Movie(
+                id: $0.id, title: $0.title, overview: nil, posterPath: $0.posterPath, backdropPath: nil,
+                releaseDate: $0.releaseDate, voteAverage: $0.voteAverage, runtime: nil, genres: nil)
+        }
+        return Franchise(name: dto.name, parts: parts)
+    }
+
     func person(id: Int) async throws -> Person {
         try await get("/person/\(id)", [URLQueryItem(name: "append_to_response", value: "movie_credits")])
     }
@@ -170,7 +217,9 @@ struct TMDBClient: MovieCatalog {
             ])
     }
 
-    private func get<T: Decodable>(_ path: String, _ items: [URLQueryItem] = []) async throws -> T {
+    private func get<T: Decodable>(
+        _ path: String, _ items: [URLQueryItem] = [], decoder: JSONDecoder = TMDBClient.decoder
+    ) async throws -> T {
         guard isConfigured else { throw TMDBError.missingKey }
         guard var comps = URLComponents(string: "https://api.themoviedb.org/3\(path)") else {
             throw TMDBError.badResponse
@@ -194,7 +243,7 @@ struct TMDBClient: MovieCatalog {
             case 429: throw TMDBError.rateLimited
             default: throw TMDBError.server(http.statusCode)
             }
-            do { return try Self.decoder.decode(T.self, from: data) } catch { throw TMDBError.decoding }
+            do { return try decoder.decode(T.self, from: data) } catch { throw TMDBError.decoding }
         } catch let error as TMDBError {
             throw error
         } catch let error as URLError {

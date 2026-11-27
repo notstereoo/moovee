@@ -11,7 +11,7 @@ struct ProfilePreviewCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ProfileBanner(imagePath: imagePath, seed: username, height: height)
+            if imagePath != nil { ProfileBanner(imagePath: imagePath, seed: username, height: height) }
             HStack(alignment: .center, spacing: 12) {
                 AvatarView(name: name, imageData: avatarData, size: avatarSize)
                     .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 3))
@@ -22,7 +22,7 @@ struct ProfilePreviewCard: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 14)
-            .padding(.top, -avatarSize * 0.2)
+            .padding(.top, imagePath == nil ? 14 : -avatarSize * 0.2)
             .padding(.bottom, 12)
         }
         .background(Color(.systemBackground))
@@ -46,7 +46,7 @@ struct PosterPickerView: View {
     @State private var scope: SearchView.Scope = .movies
     @State private var results: MovieListModel?
     @State private var resolving: Movie?
-    @State private var preview: BannerChoice?
+    @State private var preview: PosterCandidate?
     @State private var errorMessage: String?
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -71,9 +71,9 @@ struct PosterPickerView: View {
                 Text("Series").tag(SearchView.Scope.series)
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-            .navigationDestination(item: $preview) { choice in
-                PosterPreviewView(choice: choice, name: name, username: username, avatarData: avatarData) {
-                    onChoose(choice)
+            .navigationDestination(item: $preview) { candidate in
+                PosterPreviewView(candidate: candidate, name: name, username: username, avatarData: avatarData) {
+                    onChoose($0)
                     dismiss()
                 }
             }
@@ -183,44 +183,93 @@ struct PosterPickerView: View {
         resolving = movie
         Task {
             defer { resolving = nil }
-            let detailed = (try? await dependencies.catalog.details(id: movie.id)) ?? movie
+            async let detailedTask = try? await dependencies.catalog.details(id: movie.id)
+            async let extrasTask = try? await dependencies.catalog.extras(
+                id: movie.id, region: Locale.current.region?.identifier ?? "US")
+            let detailed = await detailedTask ?? movie
+            let extras = await extrasTask
             let backdrop = detailed.backdropPath ?? movie.backdropPath
             let poster = detailed.posterPath ?? movie.posterPath
-            guard backdrop != nil || poster != nil else {
+            // Все доступные картинки фильма: главный кадр, остальные кадры, затем постеры.
+            var options: [String] = []
+            for path in [backdrop].compactMap({ $0 }) + (extras?.backdrops.map(\.path) ?? []) + [poster].compactMap({ $0 })
+                + (extras?.posters.map(\.path) ?? []) where !options.contains(path) {
+                options.append(path)
+            }
+            guard !options.isEmpty else {
                 errorMessage = String(localized: "This title has no picture to use.")
                 return
             }
-            preview = BannerChoice(movieID: movie.id, title: detailed.title, backdropPath: backdrop, posterPath: poster)
+            let choice = BannerChoice(movieID: movie.id, title: detailed.title, backdropPath: options[0], posterPath: poster)
+            preview = PosterCandidate(choice: choice, images: options)
         }
     }
 }
 
-/// Как будет выглядеть профиль с этим постером, и кнопка «Use this poster».
-private struct PosterPreviewView: View {
+struct PosterCandidate: Hashable, Identifiable {
     let choice: BannerChoice
+    let images: [String]
+    var id: Int { choice.movieID }
+}
+
+/// Как будет выглядеть профиль с этим постером; можно выбрать любую из доступных картинок фильма.
+private struct PosterPreviewView: View {
+    let candidate: PosterCandidate
     let name: String
     let username: String
     let avatarData: Data?
-    var onUse: () -> Void
+    var onUse: (BannerChoice) -> Void
+    @State private var selected: String?
+
+    private var current: BannerChoice {
+        BannerChoice(
+            movieID: candidate.choice.movieID, title: candidate.choice.title,
+            backdropPath: selected ?? candidate.images.first, posterPath: candidate.choice.posterPath)
+    }
 
     var body: some View {
-        VStack(spacing: 22) {
-            ProfilePreviewCard(
-                imagePath: choice.imagePath, name: name, username: username, avatarData: avatarData, height: 230)
+        ScrollView {
+            VStack(spacing: 20) {
+                ProfilePreviewCard(
+                    imagePath: current.imagePath, name: name, username: username, avatarData: avatarData, height: 230)
+                    .padding(.horizontal, 16)
+                VStack(spacing: 4) {
+                    Text(candidate.choice.title).font(.headline)
+                    Text("This is how your profile will look.").font(.footnote).foregroundStyle(.secondary)
+                }
+                if candidate.images.count > 1 {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Pick a picture").font(.subheadline.weight(.semibold)).padding(.horizontal, 16)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 10) {
+                                ForEach(candidate.images, id: \.self) { path in
+                                    let on = path == (selected ?? candidate.images.first)
+                                    Button { selected = path } label: {
+                                        RemoteImage(url: TMDBImage.url(path, .w342)) { Color(.secondarySystemBackground) }
+                                            .frame(width: 128, height: 84)
+                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                    .stroke(Color.accentColor, lineWidth: on ? 3 : 0))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityAddTraits(on ? .isSelected : [])
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        }
+                    }
+                }
+                Button { onUse(current) } label: {
+                    Text("Use this poster").font(.headline).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
                 .padding(.horizontal, 16)
-            VStack(spacing: 4) {
-                Text(choice.title).font(.headline)
-                Text("This is how your profile will look.").font(.footnote).foregroundStyle(.secondary)
             }
-            Button(action: onUse) {
-                Text("Use this poster").font(.headline).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .padding(.horizontal, 16)
-            Spacer()
+            .padding(.top, 16)
+            .padding(.bottom, 24)
         }
-        .padding(.top, 16)
         .navigationTitle("Preview")
         .navigationBarTitleDisplayMode(.inline)
     }

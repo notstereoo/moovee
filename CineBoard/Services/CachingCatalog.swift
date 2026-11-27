@@ -86,6 +86,18 @@ struct CachingCatalog: MovieCatalog {
         try await cached(filter.cacheKey(page: page), { try await base.discover(filter, page: page) }, markCached: Self.markCached)
     }
 
+    func extras(id: Int, region: String) async throws -> TitleExtras {
+        try await cached("v1-en-extras-\(id)-\(region)", { try await base.extras(id: id, region: region) }, markCached: { $0 })
+    }
+
+    func season(tvID: Int, number: Int) async throws -> SeasonDetail {
+        try await cached("v1-en-season-\(tvID)-\(number)", { try await base.season(tvID: tvID, number: number) }, markCached: { $0 })
+    }
+
+    func franchise(id: Int) async throws -> Franchise {
+        try await cached("v1-en-franchise-\(id)", { try await base.franchise(id: id) }, markCached: { $0 })
+    }
+
     func person(id: Int) async throws -> Person {
         try await cached("v1-en-person-\(id)", { try await base.person(id: id) }, markCached: { $0 })
     }

@@ -29,6 +29,8 @@ private struct ProfileContent: View {
     @State private var confirmLogout = false
 
     private var user: UserAccount { model.user }
+    /// Пока постер не выбран, пустого места сверху нет — сразу аватар.
+    private var hasBanner: Bool { user.bannerChoice != nil }
     private let bannerHeight: CGFloat = 250
     private let avatarSize: CGFloat = 88
 
@@ -43,7 +45,7 @@ private struct ProfileContent: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                banner
+                if hasBanner { banner }
                 VStack(alignment: .leading, spacing: 14) {
                     header
                     bio
@@ -66,7 +68,7 @@ private struct ProfileContent: View {
             }
         }
         .coordinateSpace(name: ProfileBanner.scrollSpace)
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea(edges: hasBanner ? .top : [])
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
@@ -127,7 +129,7 @@ private struct ProfileContent: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.top, -avatarSize * 0.2)
+        .padding(.top, hasBanner ? -avatarSize * 0.2 : 4)
     }
 
     private func badge(_ title: LocalizedStringKey, systemImage: String) -> some View {

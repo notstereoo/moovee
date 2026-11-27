@@ -39,12 +39,13 @@ final class ImageCache {
 /// Картинка из сети с общим кэшем; пока грузится или при ошибке показывает `placeholder`.
 struct RemoteImage<Placeholder: View>: View {
     let url: URL?
+    var fill = true
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var loaded: UIImage?
 
     var body: some View {
         if let url, let image = loaded ?? ImageCache.shared.cached(url) {
-            Image(uiImage: image).resizable().scaledToFill()
+            if fill { Image(uiImage: image).resizable().scaledToFill() } else { Image(uiImage: image).resizable().scaledToFit() }
         } else {
             placeholder()
                 .task(id: url) {

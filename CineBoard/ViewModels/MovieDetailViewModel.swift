@@ -4,6 +4,8 @@ import Foundation
 final class MovieDetailViewModel {
     let movie: Movie
     private(set) var detail: Movie?
+    private(set) var extras: TitleExtras?
+    private(set) var franchise: Franchise?
     private(set) var isLoading = false
     private(set) var loadError: String?
     var actionError: String?
@@ -35,6 +37,16 @@ final class MovieDetailViewModel {
         defer { isLoading = false }
         do { detail = try await catalog.details(id: movie.id) } catch is CancellationError {} catch {
             loadError = userMessage(for: error)
+        }
+    }
+
+    /// Трейлер, кадры, где смотреть, похожие и прочее. Страница уже показана, эти блоки появляются по мере загрузки.
+    func loadExtras() async {
+        guard extras == nil else { return }
+        let region = Locale.current.region?.identifier ?? "US"
+        extras = try? await catalog.extras(id: movie.id, region: region)
+        if let ref = extras?.franchise, franchise == nil {
+            franchise = try? await catalog.franchise(id: ref.id)
         }
     }
 
