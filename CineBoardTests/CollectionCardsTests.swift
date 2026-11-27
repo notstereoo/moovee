@@ -622,3 +622,47 @@ final class EditorialSeederTests: XCTestCase {
     }
 
 }
+
+@MainActor
+final class FeedStoreTests: XCTestCase {
+    private actor Counter {
+        var value = 0
+        func bump() { value += 1 }
+    }
+
+    func testRowModelIsLoadedOnceAndSharedAcrossAppearances() async throws {
+        let counter = Counter()
+        let model = MovieListModel { _ in
+            await counter.bump()
+            return MoviePage(page: 1, results: [], totalPages: 1)
+        }
+        await model.loadFirstIfNeeded()
+        await model.loadFirstIfNeeded()
+        await model.loadFirstIfNeeded()
+        let calls = await counter.value
+        XCTAssertEqual(calls, 1, "повторное появление ряда не перезагружает данные")
+
+        let container = try AppSchema.makeContainer(inMemory: true)
+        let deps = AppDependencies.local(context: container.mainContext, catalog: TMDBClient(apiKey: ""), secrets: InMemorySecretStore())
+        let source = ListSource.trending(series: false)
+        XCTAssertTrue(deps.feedModel(for: source) === deps.feedModel(for: source))
+        XCTAssertFalse(deps.feedModel(for: source) === deps.feedModel(for: .trending(series: true)))
+    }
+
+    func testSavedMovieLookupFollowsChanges() throws {
+        let container = try AppSchema.makeContainer(inMemory: true)
+        let ctx = container.mainContext
+        let secrets = InMemorySecretStore()
+        let session = AppSession(auth: LocalAuthProvider(context: ctx, secrets: secrets), secrets: secrets)
+        try session.register(username: "cachey", password: "password1")
+        let me = try XCTUnwrap(session.currentUser)
+        let repo = LocalCollectionRepository(context: ctx)
+        let c = try repo.create(title: "C", details: "", isPublic: true, as: me)
+        let movie = Movie(id: 77, title: "M", overview: nil, posterPath: nil, backdropPath: nil, releaseDate: nil, voteAverage: nil, runtime: nil, genres: nil)
+        XCTAssertFalse(repo.isMovieSaved(77, by: me))
+        try repo.add(movie, to: c, as: me)
+        XCTAssertTrue(repo.isMovieSaved(77, by: me), "кэш сбрасывается после изменения")
+        try repo.remove(movieID: 77, from: c, as: me)
+        XCTAssertFalse(repo.isMovieSaved(77, by: me))
+    }
+}

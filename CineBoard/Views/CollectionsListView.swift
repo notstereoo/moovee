@@ -31,6 +31,7 @@ private struct CollectionsListContent: View {
         }
         .navigationTitle(model.isMe ? "My collections" : "\(model.user.shownName)'s collections")
         .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
         .toolbar {
             if model.isMe && !list.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
@@ -75,6 +76,7 @@ private struct ReviewsListContent: View {
         }
         .navigationTitle(model.isMe ? "My reviews" : "\(model.user.shownName)'s reviews")
         .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
     }
 }
 
@@ -111,6 +113,7 @@ struct FeaturedCollectionsEditor: View {
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Profile collections")
             .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .errorAlert(Binding(get: { model.errorMessage }, set: { model.errorMessage = $0 }))
         }

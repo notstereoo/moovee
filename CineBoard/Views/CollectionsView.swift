@@ -33,7 +33,7 @@ private struct CollectionsContent: View {
                                 let others = c.owner?.id != model.currentUserID
                                 CollectionShowcaseCard(
                                     collection: c, saves: model.saveCount(of: c), showsSave: others,
-                                    isSaved: model.isSaved(c), mirrored: index % 2 == 1,
+                                    isSaved: model.isSaved(c), mirrored: index % 2 == 1, animated: false,
                                     onToggleSave: { model.toggleSave(c) })
                             }
                         }

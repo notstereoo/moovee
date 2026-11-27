@@ -49,9 +49,10 @@ private struct MovieDetailContent: View {
             .padding(.top, shown.backdropPath == nil ? 16 : 0)
             .padding(.bottom)
         }
+        .coordinateSpace(name: BackdropHeader.scrollSpace)
         .preferredColorScheme(.dark)
         .ignoresSafeArea(edges: shown.backdropPath == nil ? [] : .top)
-        .toolbarBackground(shown.backdropPath == nil ? .automatic : .hidden, for: .navigationBar)
+        .softTopEdge()
         .navigationTitle(shown.backdropPath == nil ? shown.title : "")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showSave) { SaveToCollectionSheet(movie: shown) }
@@ -187,33 +188,34 @@ private struct MovieDetailContent: View {
     }
 }
 
-/// Широкая картинка фильма в самом верху страницы: внизу затухает в цвет фона, поэтому в светлой теме растворяется
-/// в белом, а в тёмной — в чёрном.
+/// Широкая картинка фильма в самом верху страницы: внизу затухает в чёрный фон, а при протягивании вниз
+/// увеличивается (как баннер в профиле), не съезжая вместе с содержимым.
 private struct BackdropHeader: View {
     let path: String?
+    static let scrollSpace = "movieScroll"
 
     var body: some View {
         if let url = TMDBImage.url(path, .w780) {
             Color.clear
                 .aspectRatio(16 / 10, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: url) { phase in
-                        if case .success(let image) = phase {
-                            image.resizable().scaledToFill().transition(.opacity)
-                        } else {
-                            Color(.secondarySystemBackground)
+                    GeometryReader { geo in
+                        let pulled = max(0, geo.frame(in: .named(Self.scrollSpace)).minY)
+                        ZStack {
+                            RemoteImage(url: url) { Color(.secondarySystemBackground) }
+                                .frame(width: geo.size.width, height: geo.size.height + pulled)
+                                .clipped()
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color(.systemBackground).opacity(0.0), location: 0.0),
+                                    .init(color: Color(.systemBackground).opacity(0.0), location: 0.45),
+                                    .init(color: Color(.systemBackground).opacity(0.75), location: 0.8),
+                                    .init(color: Color(.systemBackground), location: 1.0),
+                                ], startPoint: .top, endPoint: .bottom)
                         }
+                        .frame(width: geo.size.width, height: geo.size.height + pulled)
+                        .offset(y: -pulled)
                     }
-                }
-                .clipped()
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color(.systemBackground).opacity(0.0), location: 0.0),
-                            .init(color: Color(.systemBackground).opacity(0.0), location: 0.45),
-                            .init(color: Color(.systemBackground).opacity(0.75), location: 0.8),
-                            .init(color: Color(.systemBackground), location: 1.0),
-                        ], startPoint: .top, endPoint: .bottom)
                 }
                 .accessibilityHidden(true)
         }

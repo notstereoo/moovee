@@ -66,13 +66,7 @@ struct PosterImage: View {
             .aspectRatio(1 / ratio, contentMode: .fit)
             .overlay {
                 if let url = TMDBImage.url(path, size) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image): image.resizable().scaledToFill()
-                        case .failure: placeholder
-                        default: ProgressView()
-                        }
-                    }
+                    RemoteImage(url: url) { Color(.secondarySystemBackground) }
                 } else {
                     placeholder
                 }
@@ -318,6 +312,8 @@ extension View {
 struct SaveMovieButton: View {
     let movie: Movie
     var size: CGFloat = 36
+    /// Liquid Glass дорогой для прокрутки; в плотных рядах используем лёгкую подложку.
+    var glass = true
     var onTap: () -> Void
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
@@ -335,7 +331,7 @@ struct SaveMovieButton: View {
                 .font((size < 32 ? Font.caption : Font.subheadline).weight(.bold))
                 .foregroundStyle(saved ? Color.accentColor : .primary)
                 .frame(width: size, height: size)
-                .glassCircle()
+                .modifier(CircleBackdrop(glass: glass))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(saved ? "Saved. Change collections for \"\(movie.title)\"" : "Save \"\(movie.title)\" to a collection")
@@ -394,4 +390,51 @@ struct FlowLayout: Layout {
         if !current.indices.isEmpty { rows.append(current) }
         return rows
     }
+}
+
+
+private struct CircleBackdrop: ViewModifier {
+    let glass: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if glass {
+            content.glassCircle()
+        } else {
+            content.background(.ultraThinMaterial, in: Circle())
+        }
+    }
+}
+
+/// Короткое сообщение внизу экрана: появляется и само исчезает через пару секунд.
+struct ToastModifier: ViewModifier {
+    @Binding var message: String?
+    var duration: Double = 2
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                if let message {
+                    Text(message)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 18).padding(.vertical, 11)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.12)))
+                        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                        .padding(.bottom, 14)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .accessibilityAddTraits(.updatesFrequently)
+                        .task(id: message) {
+                            try? await Task.sleep(for: .seconds(duration))
+                            guard !Task.isCancelled else { return }
+                            withAnimation(.snappy) { self.message = nil }
+                        }
+                }
+            }
+            .animation(.snappy, value: message)
+    }
+}
+
+extension View {
+    func toast(_ message: Binding<String?>) -> some View { modifier(ToastModifier(message: message)) }
 }

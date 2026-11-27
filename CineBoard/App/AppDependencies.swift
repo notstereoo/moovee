@@ -47,6 +47,16 @@ final class AppDependencies {
         return MovieListModel { [catalog] page in try await catalog.trending(page: page) }
     }
 
+    /// Модели рядов ленты живут, пока открыто приложение: возвращение на экран не перезагружает данные.
+    @ObservationIgnored private var feedModels: [ListSource: MovieListModel] = [:]
+
+    func feedModel(for source: ListSource) -> MovieListModel {
+        if let existing = feedModels[source] { return existing }
+        let model = makeListModel(source: source)
+        feedModels[source] = model
+        return model
+    }
+
     func makeListModel(source: ListSource) -> MovieListModel {
         switch source {
         case .trending(let series): return makeFeedModel(series: series)

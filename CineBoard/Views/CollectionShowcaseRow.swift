@@ -9,6 +9,7 @@ struct CollectionShowcaseCard: View {
     var showsSave = false
     var isSaved = false
     var mirrored = false
+    var animated = true
     var onToggleSave: () -> Void = {}
 
     static let height: CGFloat = 148
@@ -35,7 +36,7 @@ struct CollectionShowcaseCard: View {
         .padding(14)
         .frame(maxWidth: .infinity)
         .frame(height: Self.height)
-        .background { AnimatedThemeBackground(theme: theme, seed: collection.id) }
+        .background { AnimatedThemeBackground(theme: theme, seed: collection.id, animated: animated) }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .shadow(color: theme.bottom.opacity(0.3), radius: 14, y: 8)
         .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -156,6 +157,8 @@ struct PosterFan: View {
 struct AnimatedThemeBackground: View {
     let theme: CollectionTheme
     let seed: UUID
+    /// В длинных списках фон статичный (одна растеризованная картинка): так прокрутка остаётся плавной.
+    var animated = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     /// Скорость переливания (1 — исходная; 1.3 — на 30% быстрее).
@@ -164,8 +167,17 @@ struct AnimatedThemeBackground: View {
     var body: some View {
         let phase = Double(abs(seed.hashValue % 1000)) / 160
         let isDark = colorScheme == .dark
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion)) { context in
-            let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate * Self.speed
+        if animated && !reduceMotion {
+            TimelineView(.animation(minimumInterval: 1.0 / 24)) { context in
+                blobs(t: context.date.timeIntervalSinceReferenceDate * Self.speed, phase: phase, isDark: isDark)
+            }
+        } else {
+            blobs(t: 0, phase: phase, isDark: isDark)
+        }
+    }
+
+    private func blobs(t: Double, phase: Double, isDark: Bool) -> some View {
+        Group {
             ZStack {
                 LinearGradient(colors: [theme.top, theme.bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Ellipse()

@@ -27,7 +27,8 @@ struct FeedView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 28) {
+                // Не ленивый стек: ряды и их положение остаются на месте, пока открыто приложение.
+                VStack(alignment: .leading, spacing: 28) {
                     ForEach(FeedSection.sections(series: isSeries)) { section in
                         switch section {
                         case .row(_, let title, let source):
@@ -82,7 +83,7 @@ private struct FeedRow: View {
     let source: ListSource
     var onSave: (Movie) -> Void
     @Environment(AppDependencies.self) private var dependencies
-    @State private var model: MovieListModel?
+    private var model: MovieListModel? { dependencies.feedModel(for: source) }
 
     private let posterWidth: CGFloat = 108
 
@@ -102,11 +103,7 @@ private struct FeedRow: View {
 
             content
         }
-        .task(id: source) {
-            let m = dependencies.makeListModel(source: source)
-            model = m
-            await m.loadFirst()
-        }
+        .task(id: source) { await model?.loadFirstIfNeeded() }
     }
 
     @ViewBuilder
@@ -144,7 +141,7 @@ private struct FeedRow: View {
                     PosterImage(path: movie.posterPath, title: movie.title, size: .w342)
                 }
                 .buttonStyle(.plain)
-                SaveMovieButton(movie: movie, size: 28) { onSave(movie) }.padding(5)
+                SaveMovieButton(movie: movie, size: 28, glass: false) { onSave(movie) }.padding(5)
             }
             NavigationLink(value: movie) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -171,12 +168,13 @@ struct SocialCollectionCards: View {
     var body: some View {
         _ = dependencies.social.revision
         let me = session.currentUser
-        return LazyVStack(spacing: 18) {
+        return VStack(spacing: 18) {
             ForEach(Array(collections.enumerated()), id: \.element.id) { index, c in
                 let others = me != nil && c.owner?.id != me?.id
                 CollectionShowcaseCard(
                     collection: c, saves: dependencies.social.saveCount(of: c), showsSave: others,
                     isSaved: me.map { dependencies.social.isSaved(c, by: $0) } ?? false, mirrored: index % 2 == 1,
+                    animated: false,
                     onToggleSave: {
                         guard let me else { return }
                         do {
@@ -234,6 +232,7 @@ struct CuratedListView: View {
         }
         .navigationTitle(series ? "Series collections" : "Collections")
         .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
     }
 }
 
@@ -250,6 +249,7 @@ struct SourceListView: View {
             )
             .navigationTitle(route.title)
             .navigationBarTitleDisplayMode(.inline)
+            .softTopEdge()
             .task { if model.phase == .loading { await model.loadFirst() } }
         }
     }

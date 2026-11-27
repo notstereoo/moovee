@@ -18,6 +18,16 @@ final class MovieListModel {
 
     init(fetch: @escaping @Sendable (Int) async throws -> MoviePage) { self.fetch = fetch }
 
+    private var started = false
+
+    /// Грузит первую страницу один раз: повторные вызовы (ряд снова появился на экране) ничего не делают.
+    func loadFirstIfNeeded() async {
+        guard !started else { return }
+        started = true
+        await loadFirst()
+        if case .failed = phase { started = false }
+    }
+
     func loadFirst() async {
         phase = .loading
         do {

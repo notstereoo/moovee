@@ -43,6 +43,7 @@ private struct FavoritesContent: View {
         }
         .navigationTitle(model.isMe ? "My favorites" : "\(model.user.shownName)'s favorites")
         .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
         .toolbar {
             if model.isMe && !list.isEmpty {
                 ToolbarItem(placement: .primaryAction) { Button("Edit") { showEditor = true } }
@@ -77,6 +78,7 @@ struct FavoritesEditorView: View {
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Favorite movies")
             .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .overlay {
                 if model.favorites.isEmpty {

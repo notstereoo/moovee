@@ -33,13 +33,7 @@ struct PersonAvatar: View {
     var body: some View {
         Group {
             if let url = TMDBImage.url(path, size > 100 ? .w342 : .w185) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image): image.resizable().scaledToFill()
-                    case .failure: placeholder
-                    default: Color(.secondarySystemBackground)
-                    }
-                }
+                RemoteImage(url: url) { placeholder }
             } else {
                 placeholder
             }
@@ -128,6 +122,7 @@ struct CreditsListView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
     }
 
     private var title: LocalizedStringKey {
@@ -185,6 +180,7 @@ private struct PersonContent: View {
         }
         .navigationTitle(model.ref.name)
         .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
         .task { await model.load() }
     }
 

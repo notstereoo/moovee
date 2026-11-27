@@ -15,6 +15,7 @@ private struct CollectionDetailContent: View {
     @State private var editMode: EditMode = .inactive
     @State private var confirmDelete = false
     @State private var movieToSave: Movie?
+    @State private var toast: String?
 
     private var collection: MovieCollection { model.collection }
 
@@ -84,6 +85,7 @@ private struct CollectionDetailContent: View {
         .environment(\.editMode, $editMode)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
         .searchable(text: $model.query, prompt: "Search in collection")
         .toolbar {
             if !collection.items.isEmpty && !editMode.isEditing {
@@ -135,6 +137,7 @@ private struct CollectionDetailContent: View {
             Text("Movies in the catalog are unaffected, but the collection will be gone for good.")
         }
         .errorAlert($model.errorMessage)
+        .toast($toast)
         .task { await model.backfillMissingDetails() }
     }
 
@@ -142,10 +145,14 @@ private struct CollectionDetailContent: View {
     /// затем автор и жанры подборки в прозрачных рамках (самые частые слева).
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(collection.title)
-                .font(.largeTitle.bold())
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .center, spacing: 12) {
+                Text(collection.title)
+                    .font(.largeTitle.bold())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                if model.canInteract { saveButton }
+            }
 
             HStack(spacing: 6) {
                 Text(filmsText(collection.items.count))
@@ -190,26 +197,27 @@ private struct CollectionDetailContent: View {
                 .padding(.top, 4)
             }
 
-            socialRow
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Сохранить подборку себе — только для чужих.
-    @ViewBuilder
-    private var socialRow: some View {
-        if model.canInteract {
-            Button {
-                model.toggleSave()
-            } label: {
-                Label(model.isSaved ? "Saved" : "Save", systemImage: model.isSaved ? "bookmark.fill" : "bookmark")
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .padding(.top, 6)
-            .accessibilityLabel(model.isSaved ? "Remove from saved collections" : "Save collection")
+    /// Круглая стеклянная кнопка справа от названия: «+» → «галочка», отклик и подсказка внизу экрана.
+    private var saveButton: some View {
+        Button {
+            model.toggleSave()
+            toast = model.isSaved ? String(localized: "Collection saved") : String(localized: "Removed from saved")
+        } label: {
+            Image(systemName: model.isSaved ? "checkmark" : "plus")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(model.isSaved ? Color.accentColor : .primary)
+                .frame(width: 46, height: 46)
+                .glassCircle()
+                .contentTransition(.symbolEffect(.replace))
         }
+        .buttonStyle(.plain)
+        .sensoryFeedback(trigger: model.isSaved) { _, saved in saved ? .success : .impact(weight: .light) }
+        .accessibilityLabel(model.isSaved ? "Remove from saved collections" : "Save collection")
     }
 
     private func ownerActions(for movie: Movie) -> [CardAction] {
@@ -233,7 +241,7 @@ private struct MovieRow: View {
     let onSave: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .center, spacing: 16) {
             if mirrored {
                 if !reordering { SaveMovieButton(movie: movie, onTap: onSave) }
                 info
@@ -271,7 +279,7 @@ private struct MovieRow: View {
             ratings
         }
         .multilineTextAlignment(mirrored ? .trailing : .leading)
-        .frame(maxWidth: .infinity, alignment: mirrored ? .trailing : .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mirrored ? .topTrailing : .topLeading)
     }
 
     private var yearAndRuntime: String? {

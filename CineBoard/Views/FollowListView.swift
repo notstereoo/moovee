@@ -37,5 +37,6 @@ private struct FollowListContent: View {
         }
         .navigationTitle(Text(model.kind.title))
         .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
     }
 }

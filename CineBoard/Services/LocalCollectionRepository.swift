@@ -37,8 +37,16 @@ final class LocalCollectionRepository: CollectionRepository {
         }
     }
 
+    @ObservationIgnored private var savedIDs: (revision: Int, user: UUID, ids: Set<Int>)?
+
+    /// Набор сохранённых фильмов считается один раз на изменение данных, а не на каждый постер в ленте.
     func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool {
-        user.collections.contains { c in c.items.contains { $0.movieID == movieID } }
+        if let cache = savedIDs, cache.revision == revision, cache.user == user.id {
+            return cache.ids.contains(movieID)
+        }
+        let ids = Set(user.collections.flatMap { $0.items.map(\.movieID) })
+        savedIDs = (revision, user.id, ids)
+        return ids.contains(movieID)
     }
 
     func watchLater(of user: UserAccount) -> MovieCollection {
