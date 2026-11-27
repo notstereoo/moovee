@@ -7,6 +7,8 @@ protocol MovieCatalog: Sendable {
     func details(id: Int) async throws -> Movie
     func person(id: Int) async throws -> Person
     func searchPeople(query: String, page: Int) async throws -> PersonPage
+    func trendingSeries(page: Int) async throws -> MoviePage
+    func searchSeries(query: String, page: Int) async throws -> MoviePage
 }
 
 extension MovieCatalog {
@@ -14,6 +16,39 @@ extension MovieCatalog {
     func searchPeople(query: String, page: Int) async throws -> PersonPage {
         PersonPage(page: 1, results: [], totalPages: 1)
     }
+    func trendingSeries(page: Int) async throws -> MoviePage { MoviePage(page: 1, results: [], totalPages: 1) }
+    func searchSeries(query: String, page: Int) async throws -> MoviePage {
+        MoviePage(page: 1, results: [], totalPages: 1)
+    }
+}
+
+/// Ответ TMDB для сериала; превращается в `Movie` с отрицательным `id`.
+struct TVShowDTO: Decodable {
+    let id: Int
+    let name: String
+    let overview: String?
+    let posterPath: String?
+    let backdropPath: String?
+    let firstAirDate: String?
+    let voteAverage: Double?
+    let episodeRunTime: [Int]?
+    let genres: [Movie.Genre]?
+    let credits: Credits?
+
+    var movie: Movie {
+        Movie(
+            id: -id, title: name, overview: overview, posterPath: posterPath, backdropPath: backdropPath,
+            releaseDate: firstAirDate, voteAverage: voteAverage, runtime: episodeRunTime?.first, genres: genres,
+            credits: credits)
+    }
+}
+
+struct TVPageDTO: Decodable {
+    let page: Int
+    let results: [TVShowDTO]
+    let totalPages: Int
+
+    var moviePage: MoviePage { MoviePage(page: page, results: results.map(\.movie), totalPages: totalPages) }
 }
 
 enum TMDBError: LocalizedError, Equatable {
@@ -84,7 +119,28 @@ struct TMDBClient: MovieCatalog {
     }
 
     func details(id: Int) async throws -> Movie {
-        try await get("/movie/\(id)", [URLQueryItem(name: "append_to_response", value: "credits")])
+        let extra = [URLQueryItem(name: "append_to_response", value: "credits")]
+        if id < 0 {
+            let show: TVShowDTO = try await get("/tv/\(-id)", extra)
+            return show.movie
+        }
+        return try await get("/movie/\(id)", extra)
+    }
+
+    func trendingSeries(page: Int) async throws -> MoviePage {
+        let result: TVPageDTO = try await get("/trending/tv/week", [URLQueryItem(name: "page", value: String(page))])
+        return result.moviePage
+    }
+
+    func searchSeries(query: String, page: Int) async throws -> MoviePage {
+        let result: TVPageDTO = try await get(
+            "/search/tv",
+            [
+                URLQueryItem(name: "query", value: query),
+                URLQueryItem(name: "page", value: String(page)),
+                URLQueryItem(name: "include_adult", value: "false"),
+            ])
+        return result.moviePage
     }
 
     func person(id: Int) async throws -> Person {

@@ -42,12 +42,14 @@ final class AppDependencies {
 
     // MARK: Фабрики ViewModel'ей
 
-    func makeFeedModel() -> MovieListModel {
-        MovieListModel { [catalog] page in try await catalog.trending(page: page) }
+    func makeFeedModel(series: Bool = false) -> MovieListModel {
+        if series { return MovieListModel { [catalog] page in try await catalog.trendingSeries(page: page) } }
+        return MovieListModel { [catalog] page in try await catalog.trending(page: page) }
     }
 
-    func makeSearchModel(query: String) -> MovieListModel {
-        MovieListModel { [catalog] page in try await catalog.search(query: query, page: page) }
+    func makeSearchModel(query: String, series: Bool = false) -> MovieListModel {
+        if series { return MovieListModel { [catalog] page in try await catalog.searchSeries(query: query, page: page) } }
+        return MovieListModel { [catalog] page in try await catalog.search(query: query, page: page) }
     }
 
     func makeCollectionsViewModel() -> CollectionsViewModel {

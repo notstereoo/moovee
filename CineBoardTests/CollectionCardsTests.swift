@@ -481,3 +481,32 @@ final class PeopleTests: XCTestCase {
         XCTAssertEqual(back.credits?.cast.first?.profilePath, "/p")
     }
 }
+
+final class SeriesTests: XCTestCase {
+    func testTVShowMapsToNegativeIDMovie() throws {
+        let json = #"""
+            {"page":1,"total_pages":4,"results":[{"id":1399,"name":"Show","overview":"o","poster_path":"/p.jpg",
+              "backdrop_path":"/b.jpg","first_air_date":"2011-04-17","vote_average":8.4}]}
+            """#
+        let page = try TMDBClient.decoder.decode(TVPageDTO.self, from: Data(json.utf8)).moviePage
+        let show = try XCTUnwrap(page.results.first)
+        XCTAssertEqual(show.id, -1399)
+        XCTAssertTrue(show.isSeries)
+        XCTAssertEqual(show.title, "Show")
+        XCTAssertEqual(show.year, "2011")
+        XCTAssertEqual(show.backdropPath, "/b.jpg")
+        XCTAssertEqual(page.totalPages, 4)
+    }
+
+    func testTVDetailsKeepRuntimeGenresAndCredits() throws {
+        let json = #"""
+            {"id":5,"name":"S","episode_run_time":[45,50],"genres":[{"id":1,"name":"Drama"}],
+             "credits":{"cast":[{"id":2,"name":"A","character":"C","order":0}],"crew":[]}}
+            """#
+        let movie = try TMDBClient.decoder.decode(TVShowDTO.self, from: Data(json.utf8)).movie
+        XCTAssertEqual(movie.runtime, 45)
+        XCTAssertEqual(movie.genres?.first?.name, "Drama")
+        XCTAssertEqual(movie.credits?.cast.first?.name, "A")
+        XCTAssertFalse(Movie(id: 3, title: "F", overview: nil, posterPath: nil, backdropPath: nil, releaseDate: nil, voteAverage: nil, runtime: nil, genres: nil).isSeries)
+    }
+}

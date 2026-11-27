@@ -73,6 +73,15 @@ struct CachingCatalog: MovieCatalog {
         try await cached("v3-en-details-\(id)", { try await base.details(id: id) }, markCached: { $0 })
     }
 
+    func trendingSeries(page: Int) async throws -> MoviePage {
+        try await cached("v1-en-tv-trending-\(page)", { try await base.trendingSeries(page: page) }, markCached: Self.markCached)
+    }
+
+    func searchSeries(query: String, page: Int) async throws -> MoviePage {
+        let key = "v1-en-tv-search-\(query.lowercased())-\(page)"
+        return try await cached(key, { try await base.searchSeries(query: query, page: page) }, markCached: Self.markCached)
+    }
+
     func person(id: Int) async throws -> Person {
         try await cached("v1-en-person-\(id)", { try await base.person(id: id) }, markCached: { $0 })
     }

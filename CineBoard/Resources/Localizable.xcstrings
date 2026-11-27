@@ -11,6 +11,7 @@
     "%lld" : {},
     "%lld characters left" : {},
     "%lld min" : {},
+    "%lld min per episode" : {},
     "%lld of %lld" : {},
     "%lld of 10" : {},
     "@%@" : {},
@@ -77,13 +78,13 @@
     "Edit profile" : {},
     "Editing" : {},
     "Enter a collection title." : {},
-    "Enter a movie title to find it in the TMDB catalog." : {
-      "extractionState" : "stale"
-    },
     "Error" : {},
     "Favorite movies" : {},
     "Feed" : {},
-    "Find a movie, an actor or a director in the TMDB catalog." : {},
+    "Find a movie, a series, an actor or a director in the TMDB catalog." : {},
+    "Find a movie, an actor or a director in the TMDB catalog." : {
+      "extractionState" : "stale"
+    },
     "Find movies and build collections" : {},
     "Follow" : {},
     "Followers" : {},
@@ -179,11 +180,13 @@
     "Saves" : {},
     "Search" : {},
     "Search in collection" : {},
-    "Search movies" : {
+    "Search movies and people" : {
       "extractionState" : "stale"
     },
-    "Search movies and people" : {},
+    "Search movies, series and people" : {},
     "Section" : {},
+    "Series" : {},
+    "Series title" : {},
     "Show all %lld" : {},
     "Show less" : {},
     "Shown on your profile" : {},
@@ -216,6 +219,7 @@
     "Too many attempts. Try again in %lld s." : {},
     "Top color" : {},
     "Try changing your query or check the spelling." : {},
+    "Type" : {},
     "Unpin" : {},
     "Up to %lld. Drag to change the order." : {},
     "Username" : {},

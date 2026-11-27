@@ -144,20 +144,38 @@ struct MovieListContent: View {
 
 // MARK: - Лента
 
+enum MediaKind: String, CaseIterable, Identifiable {
+    case movies, series
+    var id: String { rawValue }
+}
+
 struct FeedView: View {
+    @State private var kind: MediaKind = .movies
+
     var body: some View {
-        ViewModelHost(make: { $0.makeFeedModel() }) { model in
+        ViewModelHost(make: { $0.makeFeedModel(series: kind == .series) }) { model in
             NavigationStack {
                 MovieListContent(
-                    model: model, emptyTitle: "The feed is empty",
-                    emptyMessage: "The catalog returned no movies. Pull down to refresh."
+                    model: model,
+                    emptyTitle: kind == .series ? "No series" : "The feed is empty",
+                    emptyMessage: "The catalog returned nothing. Pull down to refresh."
                 )
                 .navigationTitle("Feed")
                 .softTopEdge()
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    Picker("Type", selection: $kind) {
+                        Text("Movies").tag(MediaKind.movies)
+                        Text("Series").tag(MediaKind.series)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+                }
                 .appDestinations()
                 .task { if model.phase == .loading { await model.loadFirst() } }
             }
         }
+        .id(kind)
     }
 }
 
@@ -165,7 +183,7 @@ struct FeedView: View {
 
 struct SearchView: View {
     enum Scope: String, CaseIterable, Identifiable {
-        case movies, people
+        case movies, series, people
         var id: String { rawValue }
     }
 
@@ -177,6 +195,14 @@ struct SearchView: View {
     @State private var peopleState: PeopleState = .idle
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    private var prompt: LocalizedStringKey {
+        switch scope {
+        case .movies: "Movie title"
+        case .series: "Series title"
+        case .people: "Actor or crew member"
+        }
+    }
+
     private enum PeopleState: Equatable { case idle, loading, loaded, failed(String) }
 
     var body: some View {
@@ -184,9 +210,9 @@ struct SearchView: View {
             Group {
                 if trimmed.isEmpty {
                     ContentUnavailableView(
-                        "Search movies and people", systemImage: "magnifyingglass",
-                        description: Text("Find a movie, an actor or a director in the TMDB catalog."))
-                } else if scope == .movies, let model {
+                        "Search movies, series and people", systemImage: "magnifyingglass",
+                        description: Text("Find a movie, a series, an actor or a director in the TMDB catalog."))
+                } else if scope != .people, let model {
                     MovieListContent(
                         model: model, emptyTitle: "Nothing found",
                         emptyMessage: "Try changing your query or check the spelling.")
@@ -196,9 +222,10 @@ struct SearchView: View {
             }
             .navigationTitle("Search")
             .softTopEdge()
-            .searchable(text: $query, prompt: scope == .movies ? "Movie title" : "Actor or crew member")
+            .searchable(text: $query, prompt: prompt)
             .searchScopes($scope) {
                 Text("Movies").tag(Scope.movies)
+                Text("Series").tag(Scope.series)
                 Text("People").tag(Scope.people)
             }
             .appDestinations()
@@ -208,8 +235,8 @@ struct SearchView: View {
                 try? await Task.sleep(for: .milliseconds(400))  // debounce
                 guard !Task.isCancelled else { return }
                 switch scope {
-                case .movies:
-                    let m = dependencies.makeSearchModel(query: q)
+                case .movies, .series:
+                    let m = dependencies.makeSearchModel(query: q, series: scope == .series)
                     model = m
                     await m.loadFirst()
                 case .people:

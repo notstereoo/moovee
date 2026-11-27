@@ -21,6 +21,9 @@ struct Movie: Identifiable, Codable, Hashable, Sendable {
         let name: String
     }
 
+    /// Сериалы хранятся с отрицательным `id` (−id в каталоге TMDB), чтобы не пересекаться с фильмами.
+    var isSeries: Bool { id < 0 }
+
     /// Год выпуска (первые 4 символа даты), если известен.
     var year: String? {
         guard let d = releaseDate, d.count >= 4 else { return nil }

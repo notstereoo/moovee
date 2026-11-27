@@ -26,20 +26,32 @@ private struct MovieDetailContent: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                BackdropHeader(path: shown.backdropPath)
                 headerBlock
+                    .padding(.top, shown.backdropPath == nil ? 0 : -48)
+                    .padding(.horizontal)
                 actions
+                    .padding(.horizontal)
 
-                if model.isLoading && model.detail == nil { ProgressView("Loading details…").frame(maxWidth: .infinity) }
-                loadErrorBlock
-                overview
-                castAndCrew
-                myReviewSection
-                reviewsSection
-                TMDBAttribution()
+                VStack(alignment: .leading, spacing: 16) {
+                    if model.isLoading && model.detail == nil {
+                        ProgressView("Loading details…").frame(maxWidth: .infinity)
+                    }
+                    loadErrorBlock
+                    overview
+                    castAndCrew
+                    myReviewSection
+                    reviewsSection
+                    TMDBAttribution()
+                }
+                .padding(.horizontal)
             }
-            .padding()
+            .padding(.top, shown.backdropPath == nil ? 16 : 0)
+            .padding(.bottom)
         }
-        .navigationTitle(shown.title)
+        .ignoresSafeArea(edges: shown.backdropPath == nil ? [] : .top)
+        .toolbarBackground(shown.backdropPath == nil ? .automatic : .hidden, for: .navigationBar)
+        .navigationTitle(shown.backdropPath == nil ? shown.title : "")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showSave) { SaveToCollectionSheet(movie: shown) }
         .sheet(isPresented: $showReviewEditor) { ReviewEditorView(movie: shown) }
@@ -54,13 +66,18 @@ private struct MovieDetailContent: View {
             PosterImage(path: shown.posterPath, title: shown.title, size: .w500).frame(width: 140)
             VStack(alignment: .leading, spacing: 8) {
                 Text(shown.title).font(.title2.bold())
+                if shown.isSeries {
+                    Label("Series", systemImage: "tv").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
                 if let y = shown.year { Text(y).foregroundStyle(.secondary) }
                 CommunityRatingLabel(rating: model.communityRating)
                 if let r = shown.voteAverage, r > 0 {
                     Label("TMDB \(String(format: "%.1f", r))", systemImage: "star.fill")
                         .font(.subheadline).foregroundStyle(.orange)
                 }
-                if let rt = shown.runtime, rt > 0 { Text("\(rt) min").foregroundStyle(.secondary) }
+                if let rt = shown.runtime, rt > 0 {
+                    Text(shown.isSeries ? "\(rt) min per episode" : "\(rt) min").foregroundStyle(.secondary)
+                }
                 if let g = shown.genres, !g.isEmpty {
                     Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -165,6 +182,39 @@ private struct MovieDetailContent: View {
             } else {
                 ForEach(others) { ReviewRow(review: $0) }
             }
+        }
+    }
+}
+
+/// Широкая картинка фильма в самом верху страницы: внизу затухает в цвет фона, поэтому в светлой теме растворяется
+/// в белом, а в тёмной — в чёрном.
+private struct BackdropHeader: View {
+    let path: String?
+
+    var body: some View {
+        if let url = TMDBImage.url(path, .w780) {
+            Color.clear
+                .aspectRatio(16 / 10, contentMode: .fit)
+                .overlay {
+                    AsyncImage(url: url) { phase in
+                        if case .success(let image) = phase {
+                            image.resizable().scaledToFill().transition(.opacity)
+                        } else {
+                            Color(.secondarySystemBackground)
+                        }
+                    }
+                }
+                .clipped()
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color(.systemBackground).opacity(0.0), location: 0.0),
+                            .init(color: Color(.systemBackground).opacity(0.0), location: 0.45),
+                            .init(color: Color(.systemBackground).opacity(0.75), location: 0.8),
+                            .init(color: Color(.systemBackground), location: 1.0),
+                        ], startPoint: .top, endPoint: .bottom)
+                }
+                .accessibilityHidden(true)
         }
     }
 }
