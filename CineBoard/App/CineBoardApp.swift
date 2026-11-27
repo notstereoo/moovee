@@ -26,6 +26,7 @@ struct CineBoardApp: App {
             #endif
             let container = try AppSchema.makeContainer()
             DemoSeeder.seedIfNeeded(container.mainContext)
+            EditorialSeeder.seedIfNeeded(container.mainContext)
             self.container = container
             _dependencies = State(initialValue: .local(context: container.mainContext, legacyDefaults: .standard))
         } catch {

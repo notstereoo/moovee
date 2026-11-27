@@ -19,6 +19,8 @@ final class CollectionDetailViewModel {
         reviews: any ReviewRepository, catalog: any MovieCatalog, session: AppSession
     ) {
         self.collection = collection
+        // У редакционных подборок порядок — это рейтинг (первое место наверху).
+        if !collection.editorialKey.isEmpty { self.sort = .manual }
         self.repository = repository
         self.social = social
         self.reviews = reviews

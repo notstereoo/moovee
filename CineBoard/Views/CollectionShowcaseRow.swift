@@ -1,19 +1,21 @@
 import SwiftUI
 
-/// Подборка «витриной»: цветная карточка с переливающимся градиентом, стопкой обложек слева
-/// (до пяти, каждая следующая меньше и выглядывает из-под предыдущей), названием, числом фильмов
-/// и сохранений и описанием. Цвета подстраиваются под светлую и тёмную тему устройства.
+/// Подборка «витриной»: цветная карточка с переливающимся градиентом, стопкой обложек (до пяти),
+/// названием, числом фильмов и сохранений и коротким описанием. Размер карточки всегда один и тот же,
+/// сколько бы текста ни было; соседние карточки зеркальны (обложки то слева, то справа).
 struct CollectionShowcaseCard: View {
     let collection: MovieCollection
     var saves = 0
     var showsSave = false
     var isSaved = false
+    var mirrored = false
     var onToggleSave: () -> Void = {}
 
+    static let height: CGFloat = 148
     private var theme: CollectionTheme { CollectionTheme.resolve(for: collection) }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: mirrored ? .topLeading : .topTrailing) {
             NavigationLink(value: collection) { card }
                 .buttonStyle(.plain)
             if showsSave { saveButton }
@@ -21,13 +23,18 @@ struct CollectionShowcaseCard: View {
     }
 
     private var card: some View {
-        // Обложки по центру карточки по вертикали, текст прижат к верху.
         HStack(alignment: .center, spacing: 16) {
-            CoverStack(collection: collection)
-            info
+            if mirrored {
+                info
+                CoverStack(collection: collection, mainWidth: 80, mirrored: true)
+            } else {
+                CoverStack(collection: collection, mainWidth: 80)
+                info
+            }
         }
-        .padding(16)
+        .padding(14)
         .frame(maxWidth: .infinity)
+        .frame(height: Self.height)
         .background { AnimatedThemeBackground(theme: theme, seed: collection.id) }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .shadow(color: theme.bottom.opacity(0.3), radius: 14, y: 8)
@@ -36,14 +43,15 @@ struct CollectionShowcaseCard: View {
     }
 
     private var info: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: mirrored ? .trailing : .leading, spacing: 5) {
             Text(collection.title)
-                .font(.title2.bold())
+                .font(.title3.bold())
                 .foregroundStyle(.primary)
                 .lineLimit(2)
-                .multilineTextAlignment(.leading)
+                .multilineTextAlignment(mirrored ? .trailing : .leading)
                 // Место под кнопку сохранения в углу.
-                .padding(.trailing, showsSave ? 38 : 0)
+                .padding(.leading, showsSave && mirrored ? 36 : 0)
+                .padding(.trailing, showsSave && !mirrored ? 36 : 0)
             HStack(spacing: 6) {
                 if !collection.isPublic { Image(systemName: "lock.fill") }
                 Text("\(filmsText(collection.items.count)) · \(savesText(saves))")
@@ -51,10 +59,14 @@ struct CollectionShowcaseCard: View {
             .font(.caption.weight(.medium))
             .foregroundStyle(.primary.opacity(0.7))
             if !collection.details.isEmpty {
-                MoreText(text: collection.details, lines: 4, color: .primary.opacity(0.78))
+                Text(collection.details)
+                    .font(.footnote)
+                    .foregroundStyle(.primary.opacity(0.78))
+                    .lineLimit(2)
+                    .multilineTextAlignment(mirrored ? .trailing : .leading)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mirrored ? .topTrailing : .topLeading)
     }
 
     private var saveButton: some View {
@@ -78,6 +90,7 @@ func savesText(_ n: Int) -> String { n == 1 ? "1 save" : "\(n) saves" }
 struct CoverStack: View {
     let collection: MovieCollection
     var mainWidth: CGFloat = 96
+    var mirrored = false
     /// Свечение вокруг обложек (для блока «Watch later» без цветной подложки).
     var glow = false
     static let maxCovers = 5
@@ -96,7 +109,7 @@ struct CoverStack: View {
     }
 
     var body: some View {
-        PosterFan(paths: paths, title: collection.title, mainWidth: mainWidth, glow: glow)
+        PosterFan(paths: paths, title: collection.title, mainWidth: mainWidth, glow: glow, mirrored: mirrored)
     }
 }
 
@@ -106,6 +119,7 @@ struct PosterFan: View {
     let title: String
     var mainWidth: CGFloat = 96
     var glow = false
+    var mirrored = false
     private let peek: CGFloat = 20
     private let shrink: CGFloat = 0.09
 
@@ -123,7 +137,7 @@ struct PosterFan: View {
                 PosterImage(path: path, title: title, size: .w185, ratio: 1.5)
                     .frame(width: width, height: height)
                     .shadow(color: glow ? Color.primary.opacity(0.35) : .black.opacity(0.3), radius: glow ? 14 : 6, x: glow ? 0 : 2, y: glow ? 0 : 3)
-                    .offset(x: left(index, width: width), y: (mainHeight - height) / 2)
+                    .offset(x: mirrored ? totalWidth - left(index, width: width) - width : left(index, width: width), y: (mainHeight - height) / 2)
             }
         }
         // Фиксированный размер: стопка не «плывёт» вверх, даже если рядом много текста.

@@ -171,6 +171,8 @@ final class MovieCollection {
     var pinPosition: Int = -1
     /// Системная подборка «Watch later»: у каждого пользователя одна, личная, её нельзя удалить или изменить.
     var isWatchLater: Bool = false
+    /// Ключ редакционной подборки CineBoard (пусто у подборок людей).
+    var editorialKey: String = ""
     var owner: UserAccount?
 
     @Relationship(deleteRule: .cascade, inverse: \CollectionItem.collection)

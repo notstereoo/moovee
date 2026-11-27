@@ -36,6 +36,7 @@ private struct CollectionDetailContent: View {
             header
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
                 .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
                 .moveDisabled(true)
             if collection.items.isEmpty {
                 ContentUnavailableView(
@@ -45,16 +46,18 @@ private struct CollectionDetailContent: View {
                             ? "Add movies from the feed and search with the plus button."
                             : "This collection has no movies yet.")
                 )
-                .listRowSeparator(.hidden).moveDisabled(true)
+                .listRowSeparator(.hidden).listRowBackground(Color.clear).moveDisabled(true)
             } else if model.movies.isEmpty {
-                ContentUnavailableView.search(text: model.query).listRowSeparator(.hidden).moveDisabled(true)
+                ContentUnavailableView.search(text: model.query).listRowSeparator(.hidden).listRowBackground(Color.clear).moveDisabled(true)
             } else {
-                ForEach(model.movies) { movie in
+                ForEach(Array(model.movies.enumerated()), id: \.element.id) { index, movie in
                     MovieRow(
                         movie: movie, rating: model.communityRating(of: movie.id), reordering: editMode.isEditing,
+                        mirrored: index % 2 == 1, rank: collection.editorialKey.isEmpty ? nil : index + 1,
                         onSave: { movieToSave = movie }
                     )
                     .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
                     .contextMenu {
                         ForEach(ownerActions(for: movie)) { a in
@@ -68,9 +71,16 @@ private struct CollectionDetailContent: View {
                 }
                 .onMove(perform: model.isOwner ? { model.moveItems(from: $0, to: $1) } : nil)
             }
-            TMDBAttribution().listRowSeparator(.hidden).moveDisabled(true)
+            TMDBAttribution().listRowSeparator(.hidden).listRowBackground(Color.clear).moveDisabled(true)
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        // Фон — тот же градиент, что и у карточки подборки снаружи.
+        .background {
+            let theme = CollectionTheme.resolve(for: collection)
+            LinearGradient(colors: [theme.top, theme.bottom], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+        }
         .environment(\.editMode, $editMode)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -213,35 +223,55 @@ private struct CollectionDetailContent: View {
     }
 }
 
-/// Строка фильма: слева обложка со свечением (как на странице фильма), справа краткая информация.
+/// Строка фильма: обложка (как на странице фильма) и краткая информация. Соседние строки зеркальны.
 private struct MovieRow: View {
     let movie: Movie
     let rating: CommunityRating?
     let reordering: Bool
+    let mirrored: Bool
+    let rank: Int?
     let onSave: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
-            GlowPoster(path: movie.posterPath, title: movie.title)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(movie.title).font(.headline).lineLimit(3)
-                if let line = yearAndRuntime { Text(line).font(.subheadline).foregroundStyle(.secondary) }
-                if let g = movie.genres, !g.isEmpty {
-                    Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                ratings
+            if mirrored {
+                if !reordering { SaveMovieButton(movie: movie, onTap: onSave) }
+                info
+                poster
+            } else {
+                poster
+                info
+                if !reordering { SaveMovieButton(movie: movie, onTap: onSave) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if !reordering { SaveMovieButton(movie: movie, onTap: onSave) }
         }
         // Невидимая ссылка под строкой: открывает фильм без стрелки-шеврона, которую List рисует у NavigationLink.
         .background {
             if !reordering { NavigationLink(value: movie) { EmptyView() }.opacity(0) }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var poster: some View {
+        PosterImage(path: movie.posterPath, title: movie.title, size: .w500)
+            .frame(width: GlowPoster.width)
+            .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+    }
+
+    private var info: some View {
+        VStack(alignment: mirrored ? .trailing : .leading, spacing: 6) {
+            if let rank {
+                Text("#\(rank)").font(.title3.weight(.heavy)).foregroundStyle(.secondary)
+            }
+            Text(movie.title).font(.headline).lineLimit(3)
+            if let line = yearAndRuntime { Text(line).font(.subheadline).foregroundStyle(.secondary) }
+            if let g = movie.genres, !g.isEmpty {
+                Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            ratings
+        }
+        .multilineTextAlignment(mirrored ? .trailing : .leading)
+        .frame(maxWidth: .infinity, alignment: mirrored ? .trailing : .leading)
     }
 
     private var yearAndRuntime: String? {

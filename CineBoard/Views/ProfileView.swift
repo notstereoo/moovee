@@ -123,7 +123,9 @@ private struct ProfileContent: View {
                     .frame(minHeight: avatarSize / 2, alignment: .center)
                 if user.isDemo || model.isFriend {
                     HStack(spacing: 6) {
-                        if user.isDemo { badge("Demo profile", systemImage: "sparkles") }
+                        if user.isDemo {
+                            badge(user.username == EditorialSeeder.username ? "Editorial" : "Demo profile", systemImage: "sparkles")
+                        }
                         if model.isFriend { badge("Friends", systemImage: "person.2.fill") }
                     }
                 }
@@ -402,10 +404,10 @@ struct ShowcaseList: View {
 
     var body: some View {
         LazyVStack(spacing: 18) {
-            ForEach(collections) { c in
+            ForEach(Array(collections.enumerated()), id: \.element.id) { index, c in
                 CollectionShowcaseCard(
-                    collection: c, saves: model.saveCount(of: c),
-                    showsSave: model.canSave(c), isSaved: model.isSaved(c), onToggleSave: { model.toggleSave(c) })
+                    collection: c, saves: model.saveCount(of: c), showsSave: model.canSave(c),
+                    isSaved: model.isSaved(c), mirrored: index % 2 == 1, onToggleSave: { model.toggleSave(c) })
             }
         }
     }

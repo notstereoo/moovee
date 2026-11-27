@@ -30,6 +30,13 @@ final class LocalCollectionRepository: CollectionRepository {
         allCollections().filter { $0.owner?.id == user.id && !$0.isWatchLater }
     }
 
+    func editorialCollections(series: Bool) -> [MovieCollection] {
+        let prefix = series ? "tv-" : "movie-"
+        return allCollections().filter { $0.editorialKey.hasPrefix(prefix) }.sorted {
+            ($0.editorialKey) < ($1.editorialKey)
+        }
+    }
+
     func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool {
         user.collections.contains { c in c.items.contains { $0.movieID == movieID } }
     }

@@ -22,6 +22,8 @@ protocol CollectionRepository: AnyObject {
     var revision: Int { get }
 
     func collections(ownedBy user: UserAccount) -> [MovieCollection]
+    /// Редакционные подборки CineBoard: фильмы (`series == false`) или сериалы.
+    func editorialCollections(series: Bool) -> [MovieCollection]
     /// Лежит ли фильм хотя бы в одной подборке пользователя.
     func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool
     /// Личная подборка «Watch later»; создаётся при первом обращении.

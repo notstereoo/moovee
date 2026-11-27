@@ -53,6 +53,7 @@
             let container = try AppSchema.makeContainer(inMemory: true)
             let context = container.mainContext
             DemoSeeder.seedIfNeeded(context)
+            EditorialSeeder.seedIfNeeded(context)
             let deps = AppDependencies.local(context: context, secrets: InMemorySecretStore())
             try deps.session.register(username: "timofey", password: "password123")
             let me = try XCTUnwrapLike(deps.session.currentUser)

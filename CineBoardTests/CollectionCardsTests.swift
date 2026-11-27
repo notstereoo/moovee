@@ -562,23 +562,63 @@ final class DiscoverTests: XCTestCase {
         XCTAssertEqual(a.cacheKey(page: 1), a.cacheKey(page: 1))
     }
 
-    func testCuratedCollectionsAreSaneAndReferenceKnownThemes() {
-        let all = CuratedCollection.movies + CuratedCollection.series
-        XCTAssertGreaterThanOrEqual(all.count, 24)
-        XCTAssertEqual(Set(all.map(\.id)).count, all.count, "идентификаторы уникальны")
-        for c in all {
-            XCTAssertTrue(CollectionTheme.all.contains { $0.id == c.themeID }, "тема \(c.themeID) существует")
-            XCTAssertEqual(c.filter.series, c.id.hasPrefix("tv-"))
+    @MainActor
+    func testEditorialFileIsSane() throws {
+        let entries = EditorialSeeder.loadEntries()
+        XCTAssertGreaterThanOrEqual(entries.count, 30)
+        XCTAssertEqual(Set(entries.map(\.id)).count, entries.count, "ключи уникальны")
+        for e in entries {
+            XCTAssertTrue((5...15).contains(e.items.count), "\(e.id): от 5 до 15 фильмов, сейчас \(e.items.count)")
+            XCTAssertFalse(e.description.isEmpty)
+            XCTAssertTrue(CollectionTheme.all.contains { $0.id == e.theme }, "тема \(e.theme) существует")
+            XCTAssertEqual(e.kind == "tv", e.items.allSatisfy { $0.id < 0 }, "сериалы — с отрицательным id")
+            XCTAssertEqual(Set(e.items.map(\.id)).count, e.items.count)
         }
     }
 
-    func testFeedSectionsReferenceExistingCollections() {
+    @MainActor
+    func testFeedSectionsReferenceExistingEditorialKeys() {
+        let keys = Set(EditorialSeeder.loadEntries().map(\.id))
         for series in [false, true] {
-            let ids = Set(CuratedCollection.all(series: series).map(\.id))
             for section in FeedSection.sections(series: series) {
-                if case .collections(let used) = section { XCTAssertTrue(used.allSatisfy(ids.contains)) }
+                if case .collections(let used) = section { XCTAssertTrue(used.allSatisfy(keys.contains), "\(used)") }
             }
-            XCTAssertTrue(FeedSection.sections(series: series).contains { if case .row = $0 { true } else { false } })
         }
     }
+}
+
+@MainActor
+final class EditorialSeederTests: XCTestCase {
+    func testSeedCreatesRankedPublicCollectionsOnce() throws {
+        let container = try AppSchema.makeContainer(inMemory: true)
+        let ctx = container.mainContext
+        EditorialSeeder.seedIfNeeded(ctx)
+        EditorialSeeder.seedIfNeeded(ctx)  // идемпотентно
+        let editor = try XCTUnwrap(try ctx.fetch(FetchDescriptor<UserAccount>()).first { $0.username == EditorialSeeder.username })
+        XCTAssertEqual(editor.shownName, "CineBoard")
+        XCTAssertEqual(editor.collections.count, EditorialSeeder.loadEntries().count)
+        let top = try XCTUnwrap(editor.collections.first { $0.editorialKey == "movie-top" })
+        XCTAssertTrue(top.isPublic)
+        XCTAssertEqual(top.items.count, 10)
+        XCTAssertEqual(top.items(sortedBy: .manual).first?.position, 0)
+        XCTAssertEqual(top.sortedItems.first?.position, 0, "обложка — фильм с первого места")
+        let repo = LocalCollectionRepository(context: ctx)
+        XCTAssertFalse(repo.editorialCollections(series: false).isEmpty)
+        XCTAssertTrue(repo.editorialCollections(series: true).allSatisfy { $0.editorialKey.hasPrefix("tv-") })
+    }
+
+    func testEditorialCollectionCanBeSavedByUser() throws {
+        let container = try AppSchema.makeContainer(inMemory: true)
+        let ctx = container.mainContext
+        EditorialSeeder.seedIfNeeded(ctx)
+        let deps = AppDependencies.local(context: ctx, catalog: TMDBClient(apiKey: ""), secrets: InMemorySecretStore())
+        try deps.session.register(username: "saverx", password: "password1")
+        let me = try XCTUnwrap(deps.session.currentUser)
+        let c = try XCTUnwrap(deps.collections.editorialCollections(series: false).first)
+        try deps.social.setSaved(true, c, as: me)
+        XCTAssertEqual(deps.social.saveCount(of: c), 1)
+        XCTAssertEqual(deps.social.savedCollections(of: me).map(\.id), [c.id])
+        XCTAssertEqual(deps.makeCollectionDetailViewModel(c).sort, .manual, "порядок редакции — по рейтингу")
+    }
+
 }

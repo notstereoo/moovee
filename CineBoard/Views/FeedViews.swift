@@ -33,7 +33,7 @@ struct FeedView: View {
                         case .row(_, let title, let source):
                             FeedRow(title: title, source: source, onSave: { movieToSave = $0 })
                         case .collections(let ids):
-                            FeedCollections(ids: ids, series: isSeries)
+                            FeedCollections(keys: ids, series: isSeries)
                         }
                     }
                     TMDBAttribution()
@@ -161,103 +161,78 @@ private struct FeedRow: View {
 
 // MARK: - Готовые подборки
 
-/// Блок «Collections ›» в ленте: заголовок открывает все подборки, ниже несколько карточек.
-private struct FeedCollections: View {
-    let ids: [String]
-    let series: Bool
-
-    var body: some View {
-        let all = CuratedCollection.all(series: series)
-        VStack(alignment: .leading, spacing: 14) {
-            NavigationLink(value: CuratedRoute(series: series)) {
-                HStack(spacing: 5) {
-                    Text("Collections").font(.title3.bold())
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityHint("Shows all")
-
-            LazyVStack(spacing: 14) {
-                ForEach(ids, id: \.self) { id in
-                    if let c = all.first(where: { $0.id == id }) { CuratedCard(collection: c) }
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-    }
-}
-
-/// Карточка готовой подборки: цветной переливающийся фон, название и веер постеров из каталога.
-struct CuratedCard: View {
-    let collection: CuratedCollection
+/// Карточки подборок с сохранением: общий вид для ленты, списка редакции и вкладки Collections.
+struct SocialCollectionCards: View {
+    let collections: [MovieCollection]
     @Environment(AppDependencies.self) private var dependencies
-    @State private var posters: [String?] = []
+    @Environment(AppSession.self) private var session
+    @State private var errorMessage: String?
 
     var body: some View {
-        NavigationLink(value: ListRoute(title: collection.title, source: .discover(collection.filter))) {
-            HStack(alignment: .center, spacing: 16) {
-                if posters.isEmpty {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.primary.opacity(0.12))
-                        .frame(width: 80, height: 120)
-                } else {
-                    PosterFan(paths: posters, title: collection.title, mainWidth: 80)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(collection.title)
-                        .font(.title3.bold())
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(3)
-                    Text(collection.subtitle)
-                        .font(.footnote)
-                        .foregroundStyle(.primary.opacity(0.75))
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(3)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+        _ = dependencies.social.revision
+        let me = session.currentUser
+        return LazyVStack(spacing: 18) {
+            ForEach(Array(collections.enumerated()), id: \.element.id) { index, c in
+                let others = me != nil && c.owner?.id != me?.id
+                CollectionShowcaseCard(
+                    collection: c, saves: dependencies.social.saveCount(of: c), showsSave: others,
+                    isSaved: me.map { dependencies.social.isSaved(c, by: $0) } ?? false, mirrored: index % 2 == 1,
+                    onToggleSave: {
+                        guard let me else { return }
+                        do {
+                            try dependencies.social.setSaved(!dependencies.social.isSaved(c, by: me), c, as: me)
+                        } catch { errorMessage = userMessage(for: error) }
+                    })
             }
-            .padding(14)
-            .frame(maxWidth: .infinity)
-            .background {
-                AnimatedThemeBackground(theme: collection.theme, seed: UUID(uuidString: stableUUID) ?? UUID())
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .shadow(color: collection.theme.bottom.opacity(0.28), radius: 12, y: 6)
-            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .task(id: collection.id) {
-            guard posters.isEmpty,
-                let page = try? await dependencies.catalog.discover(collection.filter, page: 1)
-            else { return }
-            posters = page.results.compactMap(\.posterPath).prefix(5).map { Optional($0) }
-        }
-    }
-
-    /// Фон каждой подборки движется по-своему, но одинаково при каждом показе.
-    private var stableUUID: String {
-        let h = abs(collection.id.hashValue) % 1_000_000
-        return String(format: "00000000-0000-0000-0000-%012d", h)
+        .errorAlert($errorMessage)
     }
 }
 
-/// Все готовые подборки.
+/// Блок «Collections ›» в ленте: заголовок открывает все подборки редакции, ниже несколько карточек.
+private struct FeedCollections: View {
+    let keys: [String]
+    let series: Bool
+    @Environment(AppDependencies.self) private var dependencies
+
+    var body: some View {
+        _ = dependencies.collections.revision
+        let all = dependencies.collections.editorialCollections(series: series)
+        let shown = keys.compactMap { key in all.first { $0.editorialKey == key } }
+        return Group {
+            if !shown.isEmpty {
+                VStack(alignment: .leading, spacing: 14) {
+                    NavigationLink(value: CuratedRoute(series: series)) {
+                        HStack(spacing: 5) {
+                            Text("Collections").font(.title3.bold())
+                            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHint("Shows all")
+
+                    SocialCollectionCards(collections: shown)
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+}
+
+/// Все редакционные подборки (фильмы или сериалы).
 struct CuratedListView: View {
     let series: Bool
+    @Environment(AppDependencies.self) private var dependencies
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 14) {
-                ForEach(CuratedCollection.all(series: series)) { CuratedCard(collection: $0) }
-            }
-            .padding(16)
+        _ = dependencies.collections.revision
+        return ScrollView {
+            SocialCollectionCards(collections: dependencies.collections.editorialCollections(series: series))
+                .padding(16)
         }
-        .navigationTitle("Collections")
+        .navigationTitle(series ? "Series collections" : "Collections")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

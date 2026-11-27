@@ -144,78 +144,9 @@ enum ListSource: Hashable, Sendable {
     case discover(DiscoverFilter)
 }
 
-/// Готовая подборка редакции: название, оформление и условия подбора в каталоге.
-struct CuratedCollection: Identifiable, Hashable, Sendable {
-    let id: String
-    let title: String
-    let subtitle: String
-    let themeID: String
-    let filter: DiscoverFilter
-
-    var theme: CollectionTheme { CollectionTheme.all.first { $0.id == themeID } ?? CollectionTheme.all[0] }
-}
-
-extension CuratedCollection {
-    private static func make(
-        _ id: String, _ title: String, _ subtitle: String, _ theme: String, series: Bool = false,
-        _ configure: (inout DiscoverFilter) -> Void
-    ) -> CuratedCollection {
-        var filter = DiscoverFilter(series: series)
-        configure(&filter)
-        return CuratedCollection(id: "\(series ? "tv" : "movie")-\(id)", title: title, subtitle: subtitle, themeID: theme, filter: filter)
-    }
-
-    static let movies: [CuratedCollection] = [
-        make("top", "Top rated of all time", "The best-reviewed films ever", "gold") { $0.sort = .rating; $0.minVotes = 5000 },
-        make("popular", "Most popular right now", "What everyone is watching", "sunset") { $0.sort = .popularity },
-        make("horror", "Top horror", "Best scares, ranked", "crimson") { $0.genres = [27]; $0.sort = .rating; $0.minVotes = 1500 },
-        make("scifi", "Sci-fi essentials", "Other worlds and big ideas", "indigo") { $0.genres = [878]; $0.sort = .rating; $0.minVotes = 2500 },
-        make("comedy", "Comedies to rewatch", "Laughs guaranteed", "amber") { $0.genres = [35]; $0.sort = .rating; $0.minVotes = 2500 },
-        make("thriller", "Edge-of-your-seat thrillers", "Tension from start to finish", "ember") { $0.genres = [53]; $0.sort = .rating; $0.minVotes = 2500 },
-        make("animation", "Animation worth your evening", "Hand-drawn and digital worlds", "sky") { $0.genres = [16]; $0.sort = .rating; $0.minVotes = 2000 },
-        make("romance", "Romance for a rainy night", "Love stories that last", "rose") { $0.genres = [10749]; $0.sort = .rating; $0.minVotes = 2000 },
-        make("drama", "Powerful dramas", "Films that stay with you", "midnight") { $0.genres = [18]; $0.sort = .rating; $0.minVotes = 5000 },
-        make("crime", "Crime and heists", "Clever plans, bad decisions", "ink") { $0.genres = [80]; $0.sort = .rating; $0.minVotes = 3000 },
-        make("war", "War cinema", "Courage and cost", "moss") { $0.genres = [10752]; $0.sort = .rating; $0.minVotes = 1500 },
-        make("western", "Dust and revolvers", "The best westerns", "clay") { $0.genres = [37]; $0.sort = .rating; $0.minVotes = 800 },
-        make("fantasy", "Fantasy adventures", "Magic, quests and dragons", "violet") { $0.genres = [14]; $0.sort = .rating; $0.minVotes = 2500 },
-        make("mystery", "Mysteries to solve", "Who did it?", "plum") { $0.genres = [9648]; $0.sort = .rating; $0.minVotes = 2000 },
-        make("family", "Family movie night", "For all ages", "mint") { $0.genres = [10751]; $0.sort = .rating; $0.minVotes = 2000 },
-        make("doc", "Documentaries", "True stories, well told", "teal") { $0.genres = [99]; $0.sort = .rating; $0.minVotes = 300 },
-        make("music", "Music on screen", "Stories told in song", "magenta") { $0.genres = [10402]; $0.sort = .rating; $0.minVotes = 800 },
-        make("history", "History comes alive", "Real events on screen", "stone") { $0.genres = [36]; $0.sort = .rating; $0.minVotes = 1500 },
-        make("90s", "Classics of the 90s", "A golden decade", "peach") { $0.yearFrom = 1990; $0.yearTo = 1999; $0.sort = .rating; $0.minVotes = 3000 },
-        make("80s", "Hits of the 80s", "Neon, synths and blockbusters", "magenta") { $0.yearFrom = 1980; $0.yearTo = 1989; $0.sort = .rating; $0.minVotes = 2000 },
-        make("2000s", "The 2000s", "Films that defined the decade", "ocean") { $0.yearFrom = 2000; $0.yearTo = 2009; $0.sort = .rating; $0.minVotes = 4000 },
-        make("2010s", "The 2010s", "Modern favourites", "lagoon") { $0.yearFrom = 2010; $0.yearTo = 2019; $0.sort = .rating; $0.minVotes = 5000 },
-        make("gems", "Hidden gems", "Great films you may have missed", "sage") { $0.sort = .rating; $0.minRating = 7.6; $0.minVotes = 600 },
-        make("short", "Under 90 minutes", "Great stories, short runtime", "lime") { $0.maxRuntime = 90; $0.sort = .rating; $0.minVotes = 1500 },
-        make("korean", "Korean cinema", "From Seoul with love", "coral") { $0.language = "ko"; $0.sort = .rating; $0.minVotes = 600 },
-        make("japan", "Japanese cinema", "Anime and live action", "cherry") { $0.language = "ja"; $0.sort = .rating; $0.minVotes = 800 },
-        make("boxoffice", "Box office giants", "The biggest hits ever", "graphite") { $0.sort = .boxOffice },
-    ]
-
-    static let series: [CuratedCollection] = [
-        make("top", "Top rated series", "The best-reviewed shows", "gold", series: true) { $0.sort = .rating; $0.minVotes = 1500 },
-        make("popular", "Most popular series", "What everyone is binging", "sunset", series: true) { $0.sort = .popularity },
-        make("crime", "Crime dramas", "Detectives and gangsters", "ink", series: true) { $0.genres = [80]; $0.sort = .rating; $0.minVotes = 800 },
-        make("scifi", "Sci-fi & fantasy", "Worlds to get lost in", "indigo", series: true) { $0.genres = [10765]; $0.sort = .rating; $0.minVotes = 800 },
-        make("comedy", "Comedy series", "Laugh track optional", "amber", series: true) { $0.genres = [35]; $0.sort = .rating; $0.minVotes = 800 },
-        make("anime", "Anime", "From Japan with imagination", "cherry", series: true) { $0.genres = [16]; $0.language = "ja"; $0.sort = .rating; $0.minVotes = 300 },
-        make("drama", "Prestige dramas", "Television at its best", "midnight", series: true) { $0.genres = [18]; $0.sort = .rating; $0.minVotes = 1500 },
-        make("doc", "Documentary series", "True stories in chapters", "teal", series: true) { $0.genres = [99]; $0.sort = .rating; $0.minVotes = 150 },
-        make("korean", "Korean dramas", "K-drama favourites", "coral", series: true) { $0.language = "ko"; $0.sort = .rating; $0.minVotes = 200 },
-        make("mystery", "Mystery series", "Puzzles and twists", "plum", series: true) { $0.genres = [9648]; $0.sort = .rating; $0.minVotes = 600 },
-        make("family", "Family series", "Something for everyone", "mint", series: true) { $0.genres = [10751]; $0.sort = .rating; $0.minVotes = 300 },
-        make("gems", "Hidden gems", "Great shows you may have missed", "sage", series: true) { $0.sort = .rating; $0.minRating = 8.0; $0.minVotes = 200 },
-    ]
-
-    static func all(series: Bool) -> [CuratedCollection] { series ? self.series : movies }
-}
-
 // MARK: - Секции ленты
 
-/// Одна секция ленты: ряд постеров или блок готовых подборок.
+/// Одна секция ленты: ряд постеров или блок редакционных подборок (по их ключам).
 enum FeedSection: Hashable, Sendable, Identifiable {
     case row(id: String, title: String, source: ListSource)
     case collections(ids: [String])

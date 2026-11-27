@@ -29,11 +29,12 @@ private struct CollectionsContent: View {
                         emptyState.padding(.top, 40)
                     } else {
                         LazyVStack(spacing: 18) {
-                            ForEach(list) { c in
+                            ForEach(Array(list.enumerated()), id: \.element.id) { index, c in
                                 let others = c.owner?.id != model.currentUserID
                                 CollectionShowcaseCard(
                                     collection: c, saves: model.saveCount(of: c), showsSave: others,
-                                    isSaved: model.isSaved(c), onToggleSave: { model.toggleSave(c) })
+                                    isSaved: model.isSaved(c), mirrored: index % 2 == 1,
+                                    onToggleSave: { model.toggleSave(c) })
                             }
                         }
                         .padding(.horizontal, 16)

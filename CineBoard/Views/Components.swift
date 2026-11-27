@@ -342,26 +342,10 @@ struct SaveMovieButton: View {
     }
 }
 
-/// Обложка с мягким свечением своего цвета; размер как на странице фильма (140 × 210).
-struct GlowPoster: View {
-    let path: String?
-    let title: String
+/// Размеры обложки в строке подборки: такие же, как на странице фильма (140 × 210).
+enum GlowPoster {
     static let width: CGFloat = 140
-
-    var body: some View {
-        ZStack {
-            PosterImage(path: path, title: title, size: .w342)
-                .frame(width: Self.width)
-                .blur(radius: 22)
-                .opacity(0.55)
-                .scaleEffect(1.06)
-                .accessibilityHidden(true)
-            PosterImage(path: path, title: title, size: .w500).frame(width: Self.width)
-        }
-        .frame(width: Self.width)
-    }
 }
-
 
 /// Раскладка «слева направо с переносом»: элементы идут рядами, как слова в тексте.
 struct FlowLayout: Layout {
