@@ -79,8 +79,9 @@ final class CineBoardUITests: XCTestCase {
         title.typeText("My collection")
         app.buttons["Save"].tap()
 
-        XCTAssertTrue(app.staticTexts["My collection"].waitForExistence(timeout: 5), "the collection should appear in the sheet list")
-        app.buttons["Done"].tap()
+        // Окно выбора закрывается само после сохранения в новую подборку.
+        let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Saved'")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 8), "the check mark appears and the sheet closes by itself")
 
         tab("Collections")
         XCTAssertTrue(app.staticTexts["My collection"].waitForExistence(timeout: 5))
