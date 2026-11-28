@@ -277,7 +277,7 @@
    "kind": "movie",
    "title": "Top 10 horror",
    "description": "The scariest, smartest and most influential horror films ever made. Lights off is optional, nerves are not.",
-   "theme": "crimson",
+   "theme": "violet",
    "items": [
     {
      "id": 539,
@@ -412,7 +412,7 @@
    "kind": "movie",
    "title": "Sci-fi essentials",
    "description": "Other worlds, big ideas and unforgettable machines. The science-fiction films everybody should see.",
-   "theme": "indigo",
+   "theme": "lagoon",
    "items": [
     {
      "id": 687163,
@@ -552,7 +552,7 @@
    "kind": "movie",
    "title": "Comedy favourites",
    "description": "Films that are funny the first time and even funnier the fifth.",
-   "theme": "amber",
+   "theme": "lime",
    "items": [
     {
      "id": 496243,
@@ -826,7 +826,7 @@
    "kind": "movie",
    "title": "Animation for all ages",
    "description": "Hand-drawn and digital worlds for every age. Proof that animation is cinema.",
-   "theme": "sky",
+   "theme": "rose",
    "items": [
     {
      "id": 129,
@@ -969,7 +969,7 @@
    "kind": "movie",
    "title": "Romance for a rainy night",
    "description": "Love stories that last longer than the credits.",
-   "theme": "rose",
+   "theme": "peach",
    "items": [
     {
      "id": 19404,
@@ -1080,7 +1080,7 @@
    "kind": "movie",
    "title": "Powerful dramas",
    "description": "Films that stay with you for days. Bring tissues and time to think.",
-   "theme": "midnight",
+   "theme": "indigo",
    "items": [
     {
      "id": 278,
@@ -1214,7 +1214,7 @@
    "kind": "movie",
    "title": "Crime and heists",
    "description": "Clever plans, bad decisions and unforgettable villains.",
-   "theme": "ink",
+   "theme": "forest",
    "items": [
     {
      "id": 278,
@@ -1348,7 +1348,7 @@
    "kind": "movie",
    "title": "War cinema",
    "description": "Courage and cost. Films that show war as it really feels.",
-   "theme": "moss",
+   "theme": "clay",
    "items": [
     {
      "id": 424,
@@ -1444,7 +1444,7 @@
    "kind": "movie",
    "title": "Dust and revolvers",
    "description": "The best westerns: lonely riders, long silences, sudden duels.",
-   "theme": "clay",
+   "theme": "amber",
    "items": [
     {
      "id": 429,
@@ -1536,7 +1536,7 @@
    "kind": "movie",
    "title": "Fantasy adventures",
    "description": "Magic, quests and dragons. Escape to somewhere far from home.",
-   "theme": "violet",
+   "theme": "magenta",
    "items": [
     {
      "id": 129,
@@ -1680,7 +1680,7 @@
    "kind": "movie",
    "title": "Mysteries to solve",
    "description": "Clues, red herrings and twists you will not see coming.",
-   "theme": "plum",
+   "theme": "teal",
    "items": [
     {
      "id": 539,
@@ -1791,7 +1791,7 @@
    "kind": "movie",
    "title": "Family movie night",
    "description": "Something for every age on the couch.",
-   "theme": "mint",
+   "theme": "sky",
    "items": [
     {
      "id": 129,
@@ -1911,7 +1911,7 @@
    "kind": "movie",
    "title": "Documentaries",
    "description": "True stories, told so well they feel like fiction.",
-   "theme": "teal",
+   "theme": "sage",
    "items": [
     {
      "id": 58496,
@@ -1989,7 +1989,7 @@
    "kind": "movie",
    "title": "Music on screen",
    "description": "Stories told in song, rhythm and sweat.",
-   "theme": "magenta",
+   "theme": "coral",
    "items": [
     {
      "id": 936075,
@@ -2091,7 +2091,7 @@
    "kind": "movie",
    "title": "History comes alive",
    "description": "Real events and real people, brought back to the screen.",
-   "theme": "stone",
+   "theme": "moss",
    "items": [
     {
      "id": 424,
@@ -2189,7 +2189,7 @@
    "kind": "movie",
    "title": "Classics of the 90s",
    "description": "A golden decade of cinema, from blockbusters to cult favourites.",
-   "theme": "peach",
+   "theme": "cherry",
    "items": [
     {
      "id": 278,
@@ -2324,7 +2324,7 @@
    "kind": "movie",
    "title": "Hits of the 80s",
    "description": "Neon, synths and fearless blockbusters.",
-   "theme": "magenta",
+   "theme": "plum",
    "items": [
     {
      "id": 12477,
@@ -2594,7 +2594,7 @@
    "kind": "movie",
    "title": "The 2010s",
    "description": "Modern favourites you may already call classics.",
-   "theme": "lagoon",
+   "theme": "mint",
    "items": [
     {
      "id": 157336,
@@ -2733,7 +2733,7 @@
    "kind": "movie",
    "title": "Hidden gems",
    "description": "Excellent films that never got the attention they deserved.",
-   "theme": "sage",
+   "theme": "crimson",
    "items": [
     {
      "id": 1007757,
@@ -2894,7 +2894,7 @@
    "kind": "movie",
    "title": "Under 90 minutes",
    "description": "Great stories that respect your evening.",
-   "theme": "lime",
+   "theme": "lavender",
    "items": [
     {
      "id": 389,
@@ -3006,7 +3006,7 @@
    "kind": "movie",
    "title": "Korean cinema",
    "description": "From Seoul with love, tension and style.",
-   "theme": "coral",
+   "theme": "midnight",
    "items": [
     {
      "id": 496243,
@@ -3117,7 +3117,7 @@
    "kind": "movie",
    "title": "Japanese cinema",
    "description": "Anime masterpieces and quiet live-action classics.",
-   "theme": "cherry",
+   "theme": "dustyrose",
    "items": [
     {
      "id": 1311031,
@@ -3230,7 +3230,7 @@
    "kind": "movie",
    "title": "Box office giants",
    "description": "The biggest hits in the history of cinema.",
-   "theme": "graphite",
+   "theme": "slate",
    "items": [
     {
      "id": 299534,
@@ -3371,7 +3371,7 @@
    "kind": "tv",
    "title": "Top 10 series of all time",
    "description": "The best-reviewed television ever made.",
-   "theme": "gold",
+   "theme": "ocean",
    "items": [
     {
      "id": -1396,
@@ -3505,7 +3505,7 @@
    "kind": "tv",
    "title": "Most popular series",
    "description": "What everyone is binging this week.",
-   "theme": "sunset",
+   "theme": "coral",
    "items": [
     {
      "id": -42009,
@@ -3635,7 +3635,7 @@
    "kind": "tv",
    "title": "Crime dramas",
    "description": "Detectives, gangsters and moral grey areas.",
-   "theme": "ink",
+   "theme": "cherry",
    "items": [
     {
      "id": -1396,
@@ -3744,7 +3744,7 @@
    "kind": "tv",
    "title": "Sci-fi series",
    "description": "Worlds to get lost in across many episodes.",
-   "theme": "indigo",
+   "theme": "magenta",
    "items": [
     {
      "id": -246,
@@ -3860,7 +3860,7 @@
    "kind": "tv",
    "title": "Comedy series",
    "description": "Laugh track optional.",
-   "theme": "amber",
+   "theme": "mint",
    "items": [
     {
      "id": -67915,
@@ -3966,7 +3966,7 @@
    "kind": "tv",
    "title": "Anime",
    "description": "From Japan with imagination: the series that shaped a genre.",
-   "theme": "cherry",
+   "theme": "rose",
    "items": [
     {
      "id": -209867,
@@ -4107,7 +4107,7 @@
    "kind": "tv",
    "title": "Prestige dramas",
    "description": "Television at its very best.",
-   "theme": "midnight",
+   "theme": "indigo",
    "items": [
     {
      "id": -1396,
@@ -4238,7 +4238,7 @@
    "kind": "tv",
    "title": "Documentary series",
    "description": "True stories, told in chapters.",
-   "theme": "teal",
+   "theme": "sage",
    "items": [
     {
      "id": -1430,
@@ -4316,7 +4316,7 @@
    "kind": "tv",
    "title": "Korean dramas",
    "description": "K-drama favourites worth the binge.",
-   "theme": "coral",
+   "theme": "peach",
    "items": [
     {
      "id": -276161,
@@ -4426,7 +4426,7 @@
    "kind": "tv",
    "title": "Mystery series",
    "description": "Puzzles, twists and slow reveals.",
-   "theme": "plum",
+   "theme": "violet",
    "items": [
     {
      "id": -46896,
@@ -4540,7 +4540,7 @@
    "kind": "tv",
    "title": "Family series",
    "description": "Something for everyone, season after season.",
-   "theme": "mint",
+   "theme": "sky",
    "items": [
     {
      "id": -85077,
@@ -4629,7 +4629,7 @@
    "kind": "tv",
    "title": "Hidden gems",
    "description": "Great shows you may have missed.",
-   "theme": "sage",
+   "theme": "lime",
    "items": [
     {
      "id": -312359,

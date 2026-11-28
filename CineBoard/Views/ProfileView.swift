@@ -24,9 +24,7 @@ struct ProfileView: View {
 private struct ProfileContent: View {
     @Bindable var model: ProfileViewModel
     @Environment(AppSession.self) private var session
-    @State private var showEditProfile = false
-    @State private var showDeleteAccount = false
-    @State private var confirmLogout = false
+    @State private var showSettings = false
 
     private var user: UserAccount { model.user }
     /// Пока постер не выбран, пустого места сверху нет — сразу аватар.
@@ -50,12 +48,9 @@ private struct ProfileContent: View {
                     header
                     bio
                     statsRow
-                    followButton
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
-
-                Divider().padding(.top, 18)
 
                 VStack(alignment: .leading, spacing: 24) {
                     if model.isContentHidden {
@@ -74,27 +69,12 @@ private struct ProfileContent: View {
         .toolbar {
             if model.isMe {
                 ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button("Edit profile", systemImage: "pencil") { showEditProfile = true }
-                        Button("Delete account…", systemImage: "person.crop.circle.badge.minus", role: .destructive) {
-                            showDeleteAccount = true
-                        }
-                        Button("Log out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                            confirmLogout = true
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .accessibilityLabel("Profile menu")
+                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Settings")
                 }
             }
         }
-        .sheet(isPresented: $showEditProfile) { ProfileEditorView() }
-        .sheet(isPresented: $showDeleteAccount) { DeleteAccountView() }
-        .confirmationDialog("Log out of your account?", isPresented: $confirmLogout, titleVisibility: .visible) {
-            Button("Log out", role: .destructive) { session.logout() }
-            Button("Cancel", role: .cancel) {}
-        }
+        .sheet(isPresented: $showSettings) { SettingsView() }
         .errorAlert($model.errorMessage)
     }
 
@@ -128,6 +108,7 @@ private struct ProfileContent: View {
                 }
             }
             Spacer(minLength: 0)
+            followButton
         }
         .padding(.top, hasBanner ? -avatarSize * 0.2 : 4)
     }
@@ -148,50 +129,48 @@ private struct ProfileContent: View {
         }
     }
 
+    /// Подписчики, подписки и сохранения — три рамки одной ширины, числа и подписи по центру.
     private var statsRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 18) { stats }
-            VStack(alignment: .leading, spacing: 6) { stats }
+        HStack(spacing: 10) {
+            NavigationLink(value: ProfileRoute.followList(user, .followers)) { statTile(model.followersCount, "Followers") }
+                .buttonStyle(.plain)
+            NavigationLink(value: ProfileRoute.followList(user, .following)) { statTile(model.followingCount, "Following") }
+                .buttonStyle(.plain)
+            statTile(model.totalSaves, "Saves")
         }
     }
 
-    @ViewBuilder
-    private var stats: some View {
-        NavigationLink(value: ProfileRoute.followList(user, .followers)) {
-            stat(model.followersCount, "Followers")
+    private func statTile(_ value: Int, _ title: LocalizedStringKey) -> some View {
+        VStack(spacing: 2) {
+            Text("\(value)").font(.title3.bold())
+            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-        .buttonStyle(.plain)
-        NavigationLink(value: ProfileRoute.followList(user, .following)) {
-            stat(model.followingCount, "Following")
-        }
-        .buttonStyle(.plain)
-        HStack(spacing: 4) {
-            Image(systemName: "bookmark.fill").font(.caption).foregroundStyle(.secondary)
-            stat(model.totalSaves, "Saves")
-        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary.opacity(0.18), lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
-    private func stat(_ value: Int, _ title: LocalizedStringKey) -> some View {
-        (Text("\(value)").font(.subheadline.weight(.bold)) + Text(" ") + Text(title).foregroundStyle(.secondary))
-            .font(.subheadline)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .accessibilityElement(children: .combine)
-    }
-
-    /// Редактирование своего профиля — только через меню справа сверху; здесь лишь подписка на чужой профиль.
+    /// Небольшая красная прямоугольная кнопка справа от имени; после подписки становится серой. С откликом.
     @ViewBuilder
     private var followButton: some View {
         if !model.isMe && model.canFollow {
+            let following = model.isFollowing
             Button {
                 model.toggleFollow()
             } label: {
-                Text(model.isFollowing ? "Following" : "Follow").font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
+                Text(following ? "Following" : "Follow")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(following ? Color.primary : .white)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(
+                        following ? Color(.systemGray4) : Color.red, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .modifier(FollowButtonStyle(isFollowing: model.isFollowing))
+            .buttonStyle(.plain)
+            .fixedSize()
+            .sensoryFeedback(trigger: following) { _, now in now ? .success : .impact(weight: .light) }
+            .accessibilityLabel(following ? "Unfollow" : "Follow")
         }
     }
 
@@ -296,19 +275,6 @@ private struct ProfileContent: View {
         ContentUnavailableView(
             "This profile is private", systemImage: "lock.fill",
             description: Text("This user has hidden their collections, favorite movies and reviews."))
-    }
-}
-
-/// Кнопка подписки: «Follow» — заметная, «Following» — спокойная.
-private struct FollowButtonStyle: ViewModifier {
-    let isFollowing: Bool
-
-    func body(content: Content) -> some View {
-        if isFollowing {
-            content.buttonStyle(.bordered)
-        } else {
-            content.buttonStyle(.borderedProminent)
-        }
     }
 }
 

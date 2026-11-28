@@ -29,15 +29,21 @@ final class SaveToCollectionViewModel {
 
     func contains(_ c: MovieCollection) -> Bool { c.items.contains { $0.movieID == movie.id } }
 
-    func toggle(_ c: MovieCollection) {
-        guard let user = session.currentUser else { return }
+    /// `true` — фильм добавлен, `false` — убран, `nil` — ошибка.
+    @discardableResult
+    func toggle(_ c: MovieCollection) -> Bool? {
+        guard let user = session.currentUser else { return nil }
         do {
             if contains(c) {
                 try repository.remove(movieID: movie.id, from: c, as: user)
-            } else {
-                try repository.add(movie, to: c, as: user)
+                return false
             }
-        } catch { errorMessage = userMessage(for: error) }
+            try repository.add(movie, to: c, as: user)
+            return true
+        } catch {
+            errorMessage = userMessage(for: error)
+            return nil
+        }
     }
 
     /// Добавляет фильм в только что созданную подборку.

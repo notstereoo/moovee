@@ -22,6 +22,11 @@ final class DiskCatalogCache: CatalogCacheStore, @unchecked Sendable {
         prune(olderThan: maxAge)
     }
 
+    func clear() {
+        let files = (try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for file in files { try? fileManager.removeItem(at: file) }
+    }
+
     func data(for key: String) -> Data? { try? Data(contentsOf: url(for: key)) }
 
     func store(_ data: Data, for key: String) { try? data.write(to: url(for: key), options: .atomic) }

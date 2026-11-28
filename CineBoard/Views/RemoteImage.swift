@@ -13,6 +13,8 @@ final class ImageCache {
         cache.countLimit = 600
     }
 
+    func removeAll() { cache.removeAllObjects() }
+
     func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
 
     func load(_ url: URL) async -> UIImage? {

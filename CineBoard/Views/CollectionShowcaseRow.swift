@@ -148,50 +148,48 @@ struct PosterFan: View {
 struct AnimatedThemeBackground: View {
     let theme: CollectionTheme
     let seed: UUID
-    /// В длинных списках фон статичный (одна растеризованная картинка): так прокрутка остаётся плавной.
+    /// `false` — статичный фон (одна картинка); по умолчанию фон переливается везде.
     var animated = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    /// Скорость переливания (1 — исходная; 1.3 — на 30% быстрее).
-    static let speed = 1.3
+    /// Скорость переливания (1 — исходная; 2.6 — вдвое быстрее прежней).
+    static let speed = 2.6
 
     var body: some View {
         let phase = Double(abs(seed.hashValue % 1000)) / 160
         let isDark = colorScheme == .dark
         if animated && !reduceMotion {
-            TimelineView(.animation(minimumInterval: 1.0 / 24)) { context in
-                blobs(t: context.date.timeIntervalSinceReferenceDate * Self.speed, phase: phase, isDark: isDark)
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                scene(t: context.date.timeIntervalSinceReferenceDate * Self.speed, phase: phase, isDark: isDark)
             }
         } else {
-            blobs(t: 0, phase: phase, isDark: isDark)
+            scene(t: 0, phase: phase, isDark: isDark)
         }
     }
 
-    private func blobs(t: Double, phase: Double, isDark: Bool) -> some View {
-        Group {
-            ZStack {
-                LinearGradient(colors: [theme.top, theme.bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Ellipse()
-                    .fill(theme.top)
-                    .frame(width: 260, height: 190)
-                    .blur(radius: 46)
-                    .opacity(0.85)
-                    .offset(x: 90 * sin(t * 0.33 + phase), y: -50 * cos(t * 0.27 + phase))
-                Ellipse()
-                    .fill(theme.bottom)
-                    .frame(width: 280, height: 210)
-                    .blur(radius: 52)
-                    .opacity(0.9)
-                    .offset(x: -80 * cos(t * 0.29 + phase), y: 60 * sin(t * 0.23 + phase * 1.3))
-                Circle()
-                    .fill(.white)
-                    .frame(width: 150, height: 150)
-                    .blur(radius: 44)
-                    .opacity(isDark ? 0.12 : 0.32)
-                    .offset(x: 70 * sin(t * 0.21 + phase * 2), y: 40 * cos(t * 0.31 + phase))
-            }
-            .drawingGroup()
+    /// Каждое пятно размыто и растеризовано один раз; на каждом кадре меняется только его положение —
+    /// это дёшево, поэтому лента не тормозит, даже когда переливаются сразу несколько карточек.
+    private func scene(t: Double, phase: Double, isDark: Bool) -> some View {
+        ZStack {
+            LinearGradient(colors: [theme.top, theme.bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+            blob(theme.top, 260, 190, blur: 46, opacity: 0.85)
+                .offset(x: 90 * sin(t * 0.33 + phase), y: -50 * cos(t * 0.27 + phase))
+            blob(theme.bottom, 280, 210, blur: 52, opacity: 0.9)
+                .offset(x: -80 * cos(t * 0.29 + phase), y: 60 * sin(t * 0.23 + phase * 1.3))
+            blob(.white, 150, 150, blur: 44, opacity: isDark ? 0.12 : 0.32, circle: true)
+                .offset(x: 70 * sin(t * 0.21 + phase * 2), y: 40 * cos(t * 0.31 + phase))
         }
+    }
+
+    private func blob(_ color: Color, _ w: CGFloat, _ h: CGFloat, blur: CGFloat, opacity: Double, circle: Bool = false) -> some View {
+        Group {
+            if circle { Circle().fill(color) } else { Ellipse().fill(color) }
+        }
+        .frame(width: w, height: h)
+        .padding(blur * 2)
+        .blur(radius: blur)
+        .opacity(opacity)
+        .drawingGroup()
     }
 }
 

@@ -176,7 +176,6 @@ struct SocialCollectionCards: View {
                 CollectionShowcaseCard(
                     collection: c, saves: dependencies.social.saveCount(of: c), showsSave: others,
                     isSaved: me.map { dependencies.social.isSaved(c, by: $0) } ?? false, mirrored: index % 2 == 1,
-                    animated: false,
                     onToggleSave: {
                         guard let me else { return }
                         do {

@@ -37,7 +37,10 @@ private struct SaveToCollectionContent: View {
                 }
             }
             .sheet(isPresented: $showNew) {
-                CollectionEditorView(onSaved: { model.addToNew($0) })
+                CollectionEditorView(onSaved: {
+                    model.addToNew($0)
+                    finish(String(localized: "Saved to \($0.title)"), added: true)
+                })
             }
             .errorAlert($model.errorMessage)
         }
@@ -46,7 +49,7 @@ private struct SaveToCollectionContent: View {
 
     private func row(_ c: MovieCollection, systemImage: String?) -> some View {
         Button {
-            model.toggle(c)
+            choose(c)
         } label: {
             HStack(spacing: 12) {
                 if let systemImage {
@@ -73,5 +76,27 @@ private struct SaveToCollectionContent: View {
         }
         .accessibilityValue(model.contains(c) ? "Added" : "Not added")
     }
-}
 
+    /// Выбор подборки: отклик, подсказка внизу и автоматическое закрытие окна.
+    private func choose(_ c: MovieCollection) {
+        guard let added = model.toggle(c) else { return }
+        finish(
+            added
+                ? (c.isWatchLater ? String(localized: "Added to Watch later") : String(localized: "Saved to \(c.title)"))
+                : String(localized: "Removed from \(c.title)"),
+            added: added)
+    }
+
+    private func finish(_ message: String, added: Bool) {
+        if added {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        } else {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        ToastCenter.shared.show(message)
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            dismiss()
+        }
+    }
+}

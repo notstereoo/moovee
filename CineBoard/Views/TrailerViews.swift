@@ -147,6 +147,7 @@ struct DetailHeader: View {
     var onOpenTrailer: () -> Void
     @State private var playing = false
     @State private var revealTask: Task<Void, Never>?
+    @AppStorage(SettingsKeys.autoplayTrailers) private var autoplay = true
     static let scrollSpace = "movieScroll"
 
     var body: some View {
@@ -162,7 +163,7 @@ struct DetailHeader: View {
                             } else {
                                 Color(.secondarySystemBackground)
                             }
-                            if let trailerKey {
+                            if let trailerKey, autoplay {
                                 YouTubePlayerView(videoKey: trailerKey, muted: muted, zoom: 1.65) { state in
                                     // Видео показываем, когда оно уже играет несколько секунд: к этому времени плеер YouTube прячет свои кнопки.
                                     if state == 1 {
@@ -198,24 +199,37 @@ struct DetailHeader: View {
                         .frame(width: geo.size.width, height: geo.size.height + pulled)
                         .clipShape(Rectangle())
                         .offset(y: -pulled)
-                        .overlay(alignment: .bottomTrailing) {
-                            if trailerKey != nil, playing {
-                                Button { muted.toggle() } label: {
-                                    Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.white)
-                                        .frame(width: 38, height: 38)
-                                        .glassCircle()
-                                }
-                                .buttonStyle(.plain)
-                                .padding(.trailing, 16)
-                                .padding(.bottom, 64)
-                                .accessibilityLabel(muted ? "Turn sound on" : "Turn sound off")
-                            }
+                    }
+                }
+                // Значок звука — вверху справа, зеркально кнопке «назад» слева.
+                .overlay(alignment: .topTrailing) {
+                    if trailerKey != nil, autoplay {
+                        Button { muted.toggle() } label: {
+                            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                                .frame(width: 44, height: 44)
+                                .glassCircle()
                         }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 16)
+                        .padding(.top, Self.safeTop)
+                        .accessibilityLabel(muted ? "Turn sound on" : "Turn sound off")
+                    } else if trailerKey != nil {
+                        Image(systemName: "play.circle.fill")
+                            .font(.system(size: 54)).foregroundStyle(.white.opacity(0.9))
+                            .shadow(radius: 8)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .allowsHitTesting(false)
                     }
                 }
         }
+    }
+
+    /// Верхний отступ безопасной зоны: так значок звука встаёт ровно напротив кнопки «назад».
+    private static var safeTop: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+        return scene?.windows.first?.safeAreaInsets.top ?? 59
     }
 }
 
