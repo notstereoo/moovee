@@ -27,7 +27,7 @@ final class LocalCollectionRepository: CollectionRepository {
     // MARK: Чтение
 
     func collections(ownedBy user: UserAccount) -> [MovieCollection] {
-        allCollections().filter { $0.owner?.id == user.id && !$0.isWatchLater }
+        allCollections().filter { $0.owner?.id == user.id && !$0.isSystem }
     }
 
     func editorialCollections(series: Bool) -> [MovieCollection] {
@@ -38,21 +38,60 @@ final class LocalCollectionRepository: CollectionRepository {
     }
 
     @ObservationIgnored private var savedIDs: (revision: Int, user: UUID, ids: Set<Int>)?
+    @ObservationIgnored private var watchedIDs: (revision: Int, user: UUID, ids: Set<Int>)?
 
     /// Набор сохранённых фильмов считается один раз на изменение данных, а не на каждый постер в ленте.
+    /// «Watched» сюда не входит: это отдельный значок «уже смотрел».
     func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool {
         if let cache = savedIDs, cache.revision == revision, cache.user == user.id {
             return cache.ids.contains(movieID)
         }
-        let ids = Set(user.collections.flatMap { $0.items.map(\.movieID) })
+        let ids = Set(user.collections.filter { !$0.isWatched }.flatMap { $0.items.map(\.movieID) })
         savedIDs = (revision, user.id, ids)
         return ids.contains(movieID)
     }
 
+    func isMovieWatched(_ movieID: Int, by user: UserAccount) -> Bool {
+        if let cache = watchedIDs, cache.revision == revision, cache.user == user.id {
+            return cache.ids.contains(movieID)
+        }
+        let ids = Set((existingWatched(of: user)?.items ?? []).map(\.movieID))
+        watchedIDs = (revision, user.id, ids)
+        return ids.contains(movieID)
+    }
+
+    func setWatched(_ watched: Bool, _ movie: Movie, as user: UserAccount) throws {
+        let collection = self.watched(of: user)
+        if watched {
+            try add(movie, to: collection, as: user)
+        } else {
+            try remove(movieID: movie.id, from: collection, as: user)
+        }
+    }
+
+    func existingWatchLater(of user: UserAccount) -> MovieCollection? { user.collections.first(where: \.isWatchLater) }
+    func existingWatched(of user: UserAccount) -> MovieCollection? { user.collections.first(where: \.isWatched) }
+
     func watchLater(of user: UserAccount) -> MovieCollection {
-        if let existing = user.collections.first(where: \.isWatchLater) { return existing }
-        let c = MovieCollection(title: String(localized: "Watch later"), details: "", isPublic: false)
-        c.isWatchLater = true
+        if let existing = existingWatchLater(of: user) { return existing }
+        return makeSystem(for: user, title: String(localized: "Watch later")) { $0.isWatchLater = true }
+    }
+
+    func watched(of user: UserAccount) -> MovieCollection {
+        if let existing = existingWatched(of: user) { return existing }
+        return makeSystem(for: user, title: String(localized: "Watched")) { $0.isWatched = true }
+    }
+
+    func ensureSystemCollections(for user: UserAccount) {
+        let missing = existingWatchLater(of: user) == nil || existingWatched(of: user) == nil
+        _ = watchLater(of: user)
+        _ = watched(of: user)
+        if missing { revision += 1 }
+    }
+
+    private func makeSystem(for user: UserAccount, title: String, _ configure: (MovieCollection) -> Void) -> MovieCollection {
+        let c = MovieCollection(title: title, details: "", isPublic: false)
+        configure(c)
         // Раньше всех обычных подборок, чтобы не мешать сортировке по дате.
         c.createdAt = .distantPast
         context.insert(c)
@@ -88,7 +127,7 @@ final class LocalCollectionRepository: CollectionRepository {
 
     func update(_ c: MovieCollection, title: String, details: String, isPublic: Bool, as user: UserAccount) throws {
         try authorize(c, user)
-        guard !c.isWatchLater else { throw CollectionError.systemCollection }
+        guard !c.isSystem else { throw CollectionError.systemCollection }
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw CollectionError.emptyTitle }
         c.title = t
@@ -99,7 +138,7 @@ final class LocalCollectionRepository: CollectionRepository {
 
     func delete(_ c: MovieCollection, as user: UserAccount) throws {
         try authorize(c, user)
-        guard !c.isWatchLater else { throw CollectionError.systemCollection }
+        guard !c.isSystem else { throw CollectionError.systemCollection }
         SocialCleanup.removeData(ofCollection: c.id, in: context)
         let wasPinned = c.pinPosition >= 0
         context.delete(c)
@@ -149,7 +188,7 @@ final class LocalCollectionRepository: CollectionRepository {
 
     func pin(_ c: MovieCollection, as user: UserAccount) throws {
         try authorize(c, user)
-        guard !c.isWatchLater else { throw CollectionError.systemCollection }
+        guard !c.isSystem else { throw CollectionError.systemCollection }
         guard c.pinPosition < 0 else { return }
         let pinned = pinnedCollections(of: user)
         guard pinned.count < CollectionRules.profileLimit else { throw CollectionError.pinLimitReached }

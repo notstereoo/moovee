@@ -158,7 +158,7 @@ final class UserAccount {
     /// владельцу — все, остальным — только публичные (если профиль открыт).
     func collections(visibleTo viewer: UserAccount?) -> [MovieCollection] {
         guard isContentVisible(to: viewer) else { return [] }
-        return collections.filter { !$0.isWatchLater && $0.isVisible(to: viewer) }.sorted { $0.createdAt > $1.createdAt }
+        return collections.filter { !$0.isSystem && $0.isVisible(to: viewer) }.sorted { $0.createdAt > $1.createdAt }
     }
 }
 
@@ -184,6 +184,8 @@ final class MovieCollection {
     var pinPosition: Int = -1
     /// Системная подборка «Watch later»: у каждого пользователя одна, личная, её нельзя удалить или изменить.
     var isWatchLater: Bool = false
+    /// Системная подборка «Watched» (уже смотрел): личная, создаётся автоматически.
+    var isWatched: Bool = false
     /// Ключ редакционной подборки CineBoard (пусто у подборок людей).
     var editorialKey: String = ""
     var owner: UserAccount?
@@ -198,6 +200,9 @@ final class MovieCollection {
         self.isPublic = isPublic
         self.createdAt = .now
     }
+
+    /// Встроенные подборки («Watch later», «Watched»): нельзя удалить, изменить или закрепить.
+    var isSystem: Bool { isWatchLater || isWatched }
 
     var sortedItems: [CollectionItem] { items.sorted { $0.addedAt > $1.addedAt } }
 

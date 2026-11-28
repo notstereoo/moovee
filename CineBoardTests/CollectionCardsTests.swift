@@ -757,3 +757,61 @@ final class ExtrasTests: XCTestCase {
         XCTAssertEqual(back, e)
     }
 }
+
+@MainActor
+final class WatchedTests: XCTestCase {
+    /// Контейнер должен жить всё время теста, иначе SwiftData сбрасывает модели.
+    private var container: ModelContainer!
+
+    private func setup(_ name: String) throws -> (LocalCollectionRepository, UserAccount, AppSession) {
+        container = try AppSchema.makeContainer(inMemory: true)
+        let ctx = container.mainContext
+        let secrets = InMemorySecretStore()
+        let session = AppSession(auth: LocalAuthProvider(context: ctx, secrets: secrets), secrets: secrets)
+        try session.register(username: name, password: "password1")
+        return (LocalCollectionRepository(context: ctx), try XCTUnwrap(session.currentUser), session)
+    }
+
+    private func movie(_ id: Int) -> Movie {
+        Movie(id: id, title: "M\(id)", overview: nil, posterPath: "/p.jpg", backdropPath: nil, releaseDate: nil, voteAverage: nil, runtime: nil, genres: nil)
+    }
+
+    func testWatchedIsSystemPrivateAndSeparateFromSaved() throws {
+        let (repo, me, _) = try setup("watcher")
+        repo.ensureSystemCollections(for: me)
+        repo.ensureSystemCollections(for: me)  // идемпотентно
+        XCTAssertEqual(me.collections.filter(\.isSystem).count, 2)
+        let watched = try XCTUnwrap(repo.existingWatched(of: me))
+        XCTAssertTrue(watched.isWatched && !watched.isPublic)
+        XCTAssertTrue(repo.collections(ownedBy: me).isEmpty, "системные не попадают в обычные")
+        XCTAssertTrue(me.collections(visibleTo: me).isEmpty)
+
+        XCTAssertFalse(repo.isMovieWatched(5, by: me))
+        try repo.setWatched(true, movie(5), as: me)
+        XCTAssertTrue(repo.isMovieWatched(5, by: me))
+        XCTAssertFalse(repo.isMovieSaved(5, by: me), "«просмотрено» — не «сохранено в подборку»")
+        try repo.setWatched(true, movie(5), as: me)  // повтор не дублирует
+        XCTAssertEqual(watched.items.count, 1)
+        try repo.setWatched(false, movie(5), as: me)
+        XCTAssertFalse(repo.isMovieWatched(5, by: me))
+    }
+
+    func testSystemCollectionsCannotBeChanged() throws {
+        let (repo, me, _) = try setup("guarded")
+        let watched = repo.watched(of: me)
+        XCTAssertThrowsError(try repo.delete(watched, as: me)) { XCTAssertEqual($0 as? CollectionError, .systemCollection) }
+        XCTAssertThrowsError(try repo.update(watched, title: "x", details: "", isPublic: true, as: me))
+        XCTAssertThrowsError(try repo.pin(watched, as: me))
+        XCTAssertTrue(repo.existingWatchLater(of: me) == nil, "existing* ничего не создаёт")
+    }
+
+    func testSetProfilePosterKeepsOtherFields() throws {
+        let (_, me, session) = try setup("poster")
+        try session.updateProfile(ProfileEdit(displayName: "Pat", bio: "hello", isPrivate: true))
+        try session.setProfilePoster(BannerChoice(movieID: 7, title: "T", backdropPath: "/still.jpg", posterPath: "/p.jpg"))
+        XCTAssertEqual(me.displayName, "Pat")
+        XCTAssertEqual(me.bio, "hello")
+        XCTAssertTrue(me.isProfilePrivate)
+        XCTAssertEqual(me.bannerChoice?.imagePath, "/still.jpg")
+    }
+}

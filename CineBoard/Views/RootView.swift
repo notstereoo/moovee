@@ -13,6 +13,9 @@ struct RootView: View {
 }
 
 struct MainTabView: View {
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
+
     var body: some View {
         TabView {
             FeedView().tabItem { Label("Feed", systemImage: "square.grid.2x2") }
@@ -21,6 +24,10 @@ struct MainTabView: View {
             ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
         .overlay(alignment: .bottom) { ToastHost() }
+        // Системные подборки создаём сразу после входа, а не на лету при открытии экранов.
+        .task(id: session.currentUser?.id) {
+            if let me = session.currentUser { dependencies.collections.ensureSystemCollections(for: me) }
+        }
     }
 }
 

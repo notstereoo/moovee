@@ -42,7 +42,7 @@ final class CollectionDetailViewModel {
     }
 
     /// Сохранять можно только чужие подборки.
-    var canInteract: Bool { session.currentUser != nil && !isOwner && !collection.isWatchLater }
+    var canInteract: Bool { session.currentUser != nil && !isOwner && !collection.isSystem }
 
     func toggleSave() {
         guard let me = session.currentUser else { return }

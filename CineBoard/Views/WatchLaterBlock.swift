@@ -1,15 +1,18 @@
 import SwiftUI
 
-/// Личная подборка «Watch later»: прозрачный блок без цвета. Слева стопка последних добавленных фильмов
-/// (до пяти) со свечением, справа название со стрелкой; нажатие открывает список как в обычной подборке.
+/// Личная системная подборка («Watch later», «Watched»): прозрачный блок без цвета. Слева стопка последних
+/// добавленных фильмов (до пяти) со свечением, справа название со стрелкой; нажатие открывает список.
 struct WatchLaterBlock: View {
     let collection: MovieCollection
+    var title: LocalizedStringKey = "Watch later"
+    var emptyText: LocalizedStringKey = "Movies you save for later"
+    var symbol = "clock"
 
     var body: some View {
         NavigationLink(value: collection) {
             HStack(spacing: 18) {
                 if collection.items.isEmpty {
-                    Image(systemName: "clock")
+                    Image(systemName: symbol)
                         .font(.title)
                         .foregroundStyle(.secondary)
                         .frame(width: 72, height: 56)
@@ -17,8 +20,8 @@ struct WatchLaterBlock: View {
                     CoverStack(collection: collection, mainWidth: 72, glow: true)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Watch later").font(.title3.bold())
-                    Text(collection.items.isEmpty ? "Movies you save for later" : filmsText(collection.items.count))
+                    Text(title).font(.title3.bold())
+                    Text(collection.items.isEmpty ? emptyText : LocalizedStringKey(filmsText(collection.items.count)))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
@@ -31,6 +34,15 @@ struct WatchLaterBlock: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Watch later")
+    }
+}
+
+/// «Watched» в профиле и на вкладке Collections.
+struct WatchedBlock: View {
+    let collection: MovieCollection
+
+    var body: some View {
+        WatchLaterBlock(
+            collection: collection, title: "Watched", emptyText: "Movies you have already seen", symbol: "eye")
     }
 }

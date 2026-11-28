@@ -107,7 +107,7 @@ private struct CollectionDetailContent: View {
             } else if model.isOwner {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        if !collection.isWatchLater { Button("Edit", systemImage: "pencil") { showEdit = true } }
+                        if !collection.isSystem { Button("Edit", systemImage: "pencil") { showEdit = true } }
                         if collection.items.count > 1 {
                             Button("Reorder movies", systemImage: "arrow.up.and.down.text.horizontal") {
                                 model.query = ""
@@ -115,7 +115,7 @@ private struct CollectionDetailContent: View {
                                 withAnimation { editMode = .active }
                             }
                         }
-                        if !collection.isWatchLater {
+                        if !collection.isSystem {
                             Button("Delete collection", systemImage: "trash", role: .destructive) { confirmDelete = true }
                         }
                     } label: {
@@ -159,7 +159,7 @@ private struct CollectionDetailContent: View {
                     Image(systemName: collection.isPublic ? "globe" : "lock.fill")
                     Text(collection.isPublic ? "Public" : "Private")
                 }
-                if !collection.isWatchLater {
+                if !collection.isSystem {
                     Text("·")
                     Text(savesText(model.saveCount))
                 }
@@ -168,7 +168,7 @@ private struct CollectionDetailContent: View {
 
             if !collection.details.isEmpty { Text(collection.details).padding(.top, 2) }
 
-            if let owner = collection.owner, !collection.isWatchLater {
+            if let owner = collection.owner, !collection.isSystem {
                 HStack(spacing: 8) {
                     AvatarView(user: owner, size: 30)
                     Text(owner.shownName).font(.callout.weight(.semibold))
@@ -227,13 +227,13 @@ private struct MovieRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
             if mirrored {
-                if !reordering { SaveMovieButton(movie: movie, onTap: onSave) }
+                if !reordering { actionButtons }
                 info
                 poster
             } else {
                 poster
                 info
-                if !reordering { SaveMovieButton(movie: movie, onTap: onSave) }
+                if !reordering { actionButtons }
             }
         }
         // Невидимая ссылка под строкой: открывает фильм без стрелки-шеврона, которую List рисует у NavigationLink.
@@ -241,6 +241,14 @@ private struct MovieRow: View {
             if !reordering { NavigationLink(value: movie) { EmptyView() }.opacity(0) }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// Кнопки по центру высоты постера: «уже смотрел» и «сохранить».
+    private var actionButtons: some View {
+        VStack(spacing: 12) {
+            WatchedButton(movie: movie)
+            SaveMovieButton(movie: movie, onTap: onSave)
+        }
     }
 
     private var poster: some View {

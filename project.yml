@@ -23,6 +23,10 @@ targets:
         CFBundleDisplayName: CineBoard
         TMDBAPIKey: "$(TMDB_API_KEY)"
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     entitlements:
       path: CineBoard/CineBoard.entitlements
       properties:

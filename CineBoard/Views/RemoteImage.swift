@@ -37,21 +37,31 @@ final class ImageCache {
 }
 
 /// Картинка из сети с общим кэшем; пока грузится или при ошибке показывает `placeholder`.
+/// Показывается только картинка именно для текущего адреса: при смене адреса старая не «залипает».
 struct RemoteImage<Placeholder: View>: View {
     let url: URL?
     var fill = true
     @ViewBuilder var placeholder: () -> Placeholder
-    @State private var loaded: UIImage?
+    @State private var loaded: (url: URL, image: UIImage)?
+
+    private var current: UIImage? {
+        guard let url else { return nil }
+        if let loaded, loaded.url == url { return loaded.image }
+        return ImageCache.shared.cached(url)
+    }
 
     var body: some View {
-        if let url, let image = loaded ?? ImageCache.shared.cached(url) {
-            if fill { Image(uiImage: image).resizable().scaledToFill() } else { Image(uiImage: image).resizable().scaledToFit() }
-        } else {
-            placeholder()
-                .task(id: url) {
-                    guard let url else { return }
-                    loaded = await ImageCache.shared.load(url)
-                }
+        Group {
+            if let image = current {
+                if fill { Image(uiImage: image).resizable().scaledToFill() } else { Image(uiImage: image).resizable().scaledToFit() }
+            } else {
+                placeholder()
+            }
+        }
+        .task(id: url) {
+            guard let url else { return }
+            if ImageCache.shared.cached(url) != nil { return }
+            if let image = await ImageCache.shared.load(url) { loaded = (url, image) }
         }
     }
 }

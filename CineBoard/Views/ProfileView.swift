@@ -201,6 +201,7 @@ private struct ProfileContent: View {
     private var homeContent: some View {
         favoritesButton
         if let later = model.watchLater { WatchLaterBlock(collection: later) }
+        if let seen = model.watched { WatchedBlock(collection: seen) }
         collectionsSection
         reviewsSection
         if model.isMe { savedSection }

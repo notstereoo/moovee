@@ -102,9 +102,11 @@ struct PosterPickerView: View {
         var list: [Shelf] = []
         let favorites = dependencies.favorites.favorites(of: me).map(Movie.init(favorite:))
         if !favorites.isEmpty { list.append(Shelf(id: "favorites", title: String(localized: "Favorite movies"), movies: favorites)) }
-        let later = dependencies.collections.watchLater(of: me)
-        if !later.items.isEmpty {
+        if let later = dependencies.collections.existingWatchLater(of: me), !later.items.isEmpty {
             list.append(Shelf(id: "later", title: String(localized: "Watch later"), movies: later.sortedItems.map(Movie.init(item:))))
+        }
+        if let seen = dependencies.collections.existingWatched(of: me), !seen.items.isEmpty {
+            list.append(Shelf(id: "watched", title: String(localized: "Watched"), movies: seen.sortedItems.map(Movie.init(item:))))
         }
         for c in dependencies.collections.collections(ownedBy: me) where !c.items.isEmpty {
             list.append(Shelf(id: c.id.uuidString, title: c.title, movies: c.sortedItems.map(Movie.init(item:))))
@@ -272,5 +274,49 @@ private struct PosterPreviewView: View {
         }
         .navigationTitle("Preview")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Предпросмотр профиля с выбранным кадром и кнопка «Save»: ставит кадр в профиль сразу, без экрана редактирования.
+struct ProfilePosterSetSheet: View {
+    let choice: BannerChoice
+    var onDone: () -> Void
+    @Environment(AppSession.self) private var session
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                if let me = session.currentUser {
+                    ProfilePreviewCard(
+                        imagePath: choice.imagePath, name: me.shownName, username: me.username, avatarData: me.avatarData,
+                        height: 230)
+                        .padding(.horizontal, 16)
+                }
+                VStack(spacing: 4) {
+                    Text(choice.title).font(.headline)
+                    Text("This is how your profile will look.").font(.footnote).foregroundStyle(.secondary)
+                }
+                Button {
+                    do {
+                        try session.setProfilePoster(choice)
+                        ToastCenter.shared.show(String(localized: "Profile poster updated"))
+                        onDone()
+                    } catch { errorMessage = userMessage(for: error) }
+                } label: {
+                    Text("Save").font(.headline).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .padding(.horizontal, 16)
+                Spacer()
+            }
+            .padding(.top, 20)
+            .navigationTitle("Preview")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onDone) } }
+            .errorAlert($errorMessage)
+        }
+        .presentationDetents([.medium, .large])
     }
 }

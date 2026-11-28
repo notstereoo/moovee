@@ -142,6 +142,8 @@ private struct FeedRow: View {
                 }
                 .buttonStyle(.plain)
                 SaveMovieButton(movie: movie, size: 28, glass: false) { onSave(movie) }.padding(5)
+                WatchedButton(movie: movie, size: 28, glass: false).padding(5)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             NavigationLink(value: movie) {
                 VStack(alignment: .leading, spacing: 1) {

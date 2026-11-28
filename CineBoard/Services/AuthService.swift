@@ -285,6 +285,14 @@ final class AppSession {
         try auth.updateProfile(edit, for: user)
     }
 
+    /// Ставит кадр фильма в шапку профиля, не меняя остальные поля.
+    func setProfilePoster(_ choice: BannerChoice) throws {
+        guard let user = currentUser else { return }
+        try auth.updateProfile(
+            ProfileEdit(displayName: user.displayName, bio: user.bio, isPrivate: user.isProfilePrivate, poster: .set(choice)),
+            for: user)
+    }
+
     func setSavedThemes(_ codes: [String]) throws {
         guard let user = currentUser else { return }
         try auth.setSavedThemes(codes, for: user)

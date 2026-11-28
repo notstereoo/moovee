@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct CineBoardApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let container: ModelContainer
     @State private var dependencies: AppDependencies
 

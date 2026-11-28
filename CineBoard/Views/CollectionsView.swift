@@ -2,7 +2,11 @@ import SwiftUI
 
 struct CollectionsView: View {
     var body: some View {
-        ViewModelHost(make: { $0.makeCollectionsViewModel() }) { CollectionsContent(model: $0) }
+        // NavigationStack — корень вкладки (а не ViewModelHost): иначе при первом открытии вкладки меню
+        // сбрасывалось обратно в Feed.
+        NavigationStack {
+            ViewModelHost(make: { $0.makeCollectionsViewModel() }) { CollectionsContent(model: $0) }
+        }
     }
 }
 
@@ -11,7 +15,11 @@ private struct CollectionsContent: View {
     @State private var showEditor = false
 
     var body: some View {
-        NavigationStack {
+        scrollContent
+    }
+
+    private var scrollContent: some View {
+        Group {
             ScrollView {
                 VStack(spacing: 16) {
                     Picker("Section", selection: $model.scope) {
@@ -20,8 +28,9 @@ private struct CollectionsContent: View {
                     .pickerStyle(.segmented)
                     .padding(.horizontal)
 
-                    if model.scope == .mine, let later = model.watchLater {
-                        WatchLaterBlock(collection: later).padding(.horizontal, 16)
+                    if model.scope == .mine {
+                        if let later = model.watchLater { WatchLaterBlock(collection: later).padding(.horizontal, 16) }
+                        if let seen = model.watched { WatchedBlock(collection: seen).padding(.horizontal, 16) }
                     }
 
                     let list = model.visible

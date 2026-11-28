@@ -53,6 +53,8 @@ struct MovieMasonry: View {
 
                 if let onSave {
                     SaveMovieButton(movie: movie) { onSave(movie) }.padding(8)
+                    WatchedButton(movie: movie).padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }
             NavigationLink(value: movie) {

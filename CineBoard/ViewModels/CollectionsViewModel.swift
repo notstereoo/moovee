@@ -49,7 +49,13 @@ final class CollectionsViewModel {
     var watchLater: MovieCollection? {
         _ = repository.revision
         guard let me = session.currentUser else { return nil }
-        return repository.watchLater(of: me)
+        return repository.existingWatchLater(of: me)
+    }
+
+    var watched: MovieCollection? {
+        _ = repository.revision
+        guard let me = session.currentUser else { return nil }
+        return repository.existingWatched(of: me)
     }
 
     var visible: [MovieCollection] {

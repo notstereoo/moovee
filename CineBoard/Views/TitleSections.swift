@@ -194,43 +194,32 @@ struct SeasonDetailView: View {
 
 // MARK: - Галерея
 
+/// Кадры из фильма (без вертикальных постеров). Нажатие открывает кадр на весь экран, где его можно поставить в профиль.
 struct GallerySection: View {
     let backdrops: [GalleryImage]
-    let posters: [GalleryImage]
+    let movie: Movie
     @State private var viewer: GalleryViewerRequest?
 
     var body: some View {
-        if !backdrops.isEmpty || !posters.isEmpty {
+        if !backdrops.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Gallery").font(.headline).accessibilityAddTraits(.isHeader)
-                shelf(backdrops.prefix(14).map { $0 }, height: 112, label: "Stills")
-                shelf(posters.prefix(14).map { $0 }, height: 168, label: "Posters")
-            }
-            .fullScreenCover(item: $viewer) { GalleryViewer(request: $0) }
-        }
-    }
-
-    @ViewBuilder
-    private func shelf(_ images: [GalleryImage], height: CGFloat, label: LocalizedStringKey) -> some View {
-        if !images.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                if !backdrops.isEmpty && !posters.isEmpty { Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                Text("Stills").font(.headline).accessibilityAddTraits(.isHeader)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 10) {
-                        ForEach(Array(images.enumerated()), id: \.element.id) { index, image in
-                            Button { viewer = GalleryViewerRequest(images: images, start: index) } label: {
-                                RemoteImage(url: TMDBImage.url(image.path, height > 120 ? .w342 : .w500)) {
-                                    Color(.secondarySystemBackground)
-                                }
-                                .frame(width: height * CGFloat(image.width) / CGFloat(max(image.height, 1)), height: height)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        ForEach(Array(backdrops.prefix(20).enumerated()), id: \.element.id) { index, image in
+                            Button { viewer = GalleryViewerRequest(images: Array(backdrops.prefix(20)), start: index, movie: movie) } label: {
+                                RemoteImage(url: TMDBImage.url(image.path, .w500)) { Color(.secondarySystemBackground) }
+                                    .frame(width: 200, height: 112)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Open picture \(index + 1)")
+                            .accessibilityLabel("Open still \(index + 1)")
                         }
                     }
                 }
+                .scrollClipDisabled()
             }
+            .fullScreenCover(item: $viewer) { GalleryViewer(request: $0) }
         }
     }
 }
@@ -239,13 +228,16 @@ struct GalleryViewerRequest: Identifiable {
     let id = UUID()
     let images: [GalleryImage]
     let start: Int
+    let movie: Movie
 }
 
-/// Просмотр картинок на весь экран: листается вбок, закрывается крестиком.
+/// Просмотр кадров на весь экран: листается вбок, закрывается крестиком; кнопка ставит кадр в профиль.
 struct GalleryViewer: View {
     let request: GalleryViewerRequest
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppSession.self) private var session
     @State private var index: Int
+    @State private var previewChoice: BannerChoice?
 
     init(request: GalleryViewerRequest) {
         self.request = request
@@ -258,7 +250,7 @@ struct GalleryViewer: View {
             TabView(selection: $index) {
                 ForEach(Array(request.images.enumerated()), id: \.element.id) { i, image in
                     RemoteImage(url: TMDBImage.url(image.path, .w1280), fill: false) { ProgressView() }
-                        .padding(.vertical, 60)
+                        .padding(.vertical, 100)
                         .tag(i)
                 }
             }
@@ -273,10 +265,34 @@ struct GalleryViewer: View {
             Text("\(index + 1) / \(request.images.count)")
                 .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
                 .frame(maxWidth: .infinity, alignment: .center).padding(.top, 28)
+            if session.currentUser != nil {
+                VStack {
+                    Spacer()
+                    Button {
+                        let m = request.movie
+                        previewChoice = BannerChoice(
+                            movieID: m.id, title: m.title, backdropPath: request.images[index].path, posterPath: m.posterPath)
+                    } label: {
+                        Label("Set as profile poster", systemImage: "person.crop.rectangle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 30)
+                }
+                .frame(maxWidth: .infinity)
+            }
         }
         .preferredColorScheme(.dark)
+        .sheet(item: $previewChoice) { choice in
+            ProfilePosterSetSheet(choice: choice) { previewChoice = nil }
+        }
     }
 }
+
+extension BannerChoice: Identifiable { var id: String { "\(movieID)-\(backdropPath ?? "")" } }
 
 // MARK: - Ряд фильмов (франшиза, похожие, рекомендации)
 

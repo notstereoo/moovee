@@ -36,11 +36,6 @@ private struct MovieDetailContent: View {
                 headerBlock
                     .padding(.top, hasHeader ? -48 : 0)
                     .padding(.horizontal)
-                if let words = model.extras?.keywords, !words.isEmpty {
-                    KeywordChips(keywords: words).padding(.horizontal)
-                }
-                actions
-                    .padding(.horizontal)
 
                 VStack(alignment: .leading, spacing: 16) {
                     if model.isLoading && model.detail == nil {
@@ -53,7 +48,9 @@ private struct MovieDetailContent: View {
                     if shown.isSeries {
                         SeasonsSection(showID: shown.id, showTitle: shown.title, seasons: model.extras?.seasons ?? [])
                     }
-                    if let extras = model.extras { GallerySection(backdrops: extras.backdrops, posters: extras.posters) }
+                    if let extras = model.extras {
+                        GallerySection(backdrops: extras.backdrops, movie: shown)
+                    }
                     if let franchise = model.franchise, franchise.parts.count > 1 {
                         TitleStrip(title: franchise.name, movies: franchise.parts, highlightID: shown.id)
                     }
@@ -63,6 +60,7 @@ private struct MovieDetailContent: View {
                         TitleStrip(title: shown.isSeries ? String(localized: "Similar series") : String(localized: "Similar movies"), movies: extras.similar)
                         TitleStrip(title: String(localized: "Recommended for you"), movies: extras.recommendations)
                     }
+                    if let words = model.extras?.keywords, !words.isEmpty { KeywordChips(keywords: words) }
                     TMDBAttribution()
                 }
                 .padding(.horizontal)
@@ -105,6 +103,7 @@ private struct MovieDetailContent: View {
     private var headerBlock: some View {
         HStack(alignment: .top, spacing: 16) {
             PosterImage(path: shown.posterPath, title: shown.title, size: .w500).frame(width: 140)
+                .overlay(alignment: .topLeading) { WatchedButton(movie: shown, size: 34).padding(6) }
             VStack(alignment: .leading, spacing: 8) {
                 Text(shown.title).font(.title2.bold())
                 if shown.isSeries {
@@ -129,64 +128,43 @@ private struct MovieDetailContent: View {
                 if let g = shown.genres, !g.isEmpty {
                     Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
                 }
-                moneyLine
+                actionRow.padding(.top, 4)
             }
         }
     }
 
-    @ViewBuilder
-    private var moneyLine: some View {
-        if let e = model.extras, e.hasMoney {
-            VStack(alignment: .leading, spacing: 2) {
-                if let b = e.budget, b > 0 { Text("Budget \(MoneyFormat.short(b))") }
-                if let r = e.revenue, r > 0 { Text("Box office \(MoneyFormat.short(r))") }
-            }
-            .font(.footnote).foregroundStyle(.secondary)
+    /// Три круглые стеклянные кнопки сразу под информацией: сохранить в подборку, в избранное, оценить.
+    private var actionRow: some View {
+        HStack(spacing: 14) {
+            roundButton(
+                systemImage: isSavedSomewhere ? "checkmark" : "plus", tint: isSavedSomewhere ? Color.accentColor : .primary,
+                label: isSavedSomewhere ? "Saved. Change collections" : "Save to collection", feedback: isSavedSomewhere
+            ) { showSave = true }
+            roundButton(
+                systemImage: model.isFavorite ? "heart.fill" : "heart", tint: model.isFavorite ? .pink : .primary,
+                label: model.isFavorite ? "Remove from favorites" : "Add to favorites", feedback: model.isFavorite
+            ) { model.toggleFavorite() }
+            roundButton(
+                systemImage: model.myReview == nil ? "star" : "star.fill", tint: model.myReview == nil ? .primary : .yellow,
+                label: model.myReview == nil ? "Rate" : "My review", feedback: model.myReview != nil
+            ) { showReviewEditor = true }
         }
     }
 
-    private var actions: some View {
-        VStack(spacing: 10) {
-            Button {
-                showSave = true
-            } label: {
-                Label(
-                    isSavedSomewhere ? "Saved · change" : "Save to collection",
-                    systemImage: isSavedSomewhere ? "checkmark.circle.fill" : "plus"
-                )
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { secondaryButtons }
-                VStack(spacing: 10) { secondaryButtons }
-            }
+    private func roundButton(
+        systemImage: String, tint: Color, label: LocalizedStringKey, feedback: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(tint)
+                .frame(width: 52, height: 52)
+                .glassCircle()
+                .contentTransition(.symbolEffect(.replace))
         }
-        .controlSize(.large)
-    }
-
-    @ViewBuilder
-    private var secondaryButtons: some View {
-        Button {
-            model.toggleFavorite()
-        } label: {
-            Label(
-                model.isFavorite ? "In favorites" : "Add to favorites",
-                systemImage: model.isFavorite ? "heart.fill" : "heart"
-            )
-            .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.bordered)
-        .tint(model.isFavorite ? .pink : .accentColor)
-
-        Button {
-            showReviewEditor = true
-        } label: {
-            Label(model.myReview == nil ? "Rate" : "My review", systemImage: "star.bubble")
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.bordered)
+        .buttonStyle(.plain)
+        .sensoryFeedback(trigger: feedback) { _, now in now ? .success : .impact(weight: .light) }
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder

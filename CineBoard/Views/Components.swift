@@ -480,3 +480,43 @@ struct SaveCollectionButton: View {
         .accessibilityLabel(isSaved ? "Remove from saved collections" : "Save collection")
     }
 }
+
+
+/// Значок «Watched» (уже смотрел) — слева сверху на постере: глаз → заполненный зелёный, отклик и подсказка внизу.
+struct WatchedButton: View {
+    let movie: Movie
+    var size: CGFloat = 36
+    var glass = true
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
+
+    private var isWatched: Bool {
+        _ = dependencies.collections.revision
+        guard let me = session.currentUser else { return false }
+        return dependencies.collections.isMovieWatched(movie.id, by: me)
+    }
+
+    var body: some View {
+        let watched = isWatched
+        Button {
+            guard let me = session.currentUser else { return }
+            do {
+                try dependencies.collections.setWatched(!watched, movie, as: me)
+                ToastCenter.shared.show(
+                    watched ? String(localized: "Removed from Watched") : String(localized: "Added to Watched"))
+            } catch {
+                ToastCenter.shared.show(userMessage(for: error))
+            }
+        } label: {
+            Image(systemName: watched ? "eye.fill" : "eye")
+                .font((size < 32 ? Font.caption : Font.subheadline).weight(.bold))
+                .foregroundStyle(watched ? Color.green : .primary)
+                .frame(width: size, height: size)
+                .modifier(CircleBackdrop(glass: glass))
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(trigger: watched) { _, now in now ? .success : .impact(weight: .light) }
+        .accessibilityLabel(watched ? "Watched. Tap to remove \"\(movie.title)\" from Watched" : "Mark \"\(movie.title)\" as watched")
+    }
+}
