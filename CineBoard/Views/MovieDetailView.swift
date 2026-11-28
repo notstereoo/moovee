@@ -36,6 +36,9 @@ private struct MovieDetailContent: View {
                 headerBlock
                     .padding(.top, hasHeader ? -48 : 0)
                     .padding(.horizontal)
+                actionRow
+                    .padding(.top, 10)
+                    .padding(.horizontal)
 
                 VStack(alignment: .leading, spacing: 16) {
                     if model.isLoading && model.detail == nil {
@@ -43,6 +46,7 @@ private struct MovieDetailContent: View {
                     }
                     loadErrorBlock
                     overview
+                    reviewsPreview
                     if let providers = model.extras?.providers { ProvidersSection(providers: providers) }
                     castAndCrew
                     if shown.isSeries {
@@ -54,8 +58,6 @@ private struct MovieDetailContent: View {
                     if let franchise = model.franchise, franchise.parts.count > 1 {
                         TitleStrip(title: franchise.name, movies: franchise.parts, highlightID: shown.id)
                     }
-                    myReviewSection
-                    reviewsSection
                     if let extras = model.extras {
                         TitleStrip(title: shown.isSeries ? String(localized: "Similar series") : String(localized: "Similar movies"), movies: extras.similar)
                         TitleStrip(title: String(localized: "Recommended for you"), movies: extras.recommendations)
@@ -101,41 +103,41 @@ private struct MovieDetailContent: View {
     // MARK: Блоки
 
     private var headerBlock: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: 18) {
             PosterImage(path: shown.posterPath, title: shown.title, size: .w500).frame(width: 140)
-                .overlay(alignment: .topLeading) { WatchedButton(movie: shown, size: 34).padding(6) }
             VStack(alignment: .leading, spacing: 8) {
                 Text(shown.title).font(.title2.bold())
                 if shown.isSeries {
                     Label("Series", systemImage: "tv").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
-                if let y = shown.year { Text(y).foregroundStyle(.secondary) }
+                if let line = factsLine { Text(line).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
                 CommunityRatingLabel(rating: model.communityRating)
                 if let r = shown.voteAverage, r > 0 {
                     Label("TMDB \(String(format: "%.1f", r))", systemImage: "star.fill")
                         .font(.subheadline).foregroundStyle(.orange)
                 }
-                if let rt = shown.runtime, rt > 0 {
-                    Text(shown.isSeries ? "\(rt) min per episode" : "\(rt) min").foregroundStyle(.secondary)
-                }
-                if let cert = model.extras?.certification {
-                    Text(cert)
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Color.primary.opacity(0.5), lineWidth: 1))
-                        .accessibilityLabel("Age rating \(cert)")
-                }
                 if let g = shown.genres, !g.isEmpty {
                     Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
                 }
-                actionRow.padding(.top, 4)
             }
         }
     }
 
-    /// Три круглые стеклянные кнопки сразу под информацией: сохранить в подборку, в избранное, оценить.
+    /// Год · возраст · длительность в одну строку; возраст с плюсом («12+»).
+    private var factsLine: String? {
+        var parts: [String] = []
+        if let y = shown.year { parts.append(y) }
+        if let cert = model.extras?.certification, !cert.isEmpty {
+            parts.append(cert.allSatisfy(\.isNumber) ? cert + "+" : cert)
+        }
+        if let rt = shown.runtime, rt > 0 { parts.append(shown.isSeries ? "\(rt) min/ep" : "\(rt) min") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Четыре круглые стеклянные кнопки по центру под обложкой и информацией: просмотрено, сохранить, избранное, оценить.
     private var actionRow: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 18) {
+            WatchedButton(movie: shown, size: 52)
             roundButton(
                 systemImage: isSavedSomewhere ? "checkmark" : "plus", tint: isSavedSomewhere ? Color.accentColor : .primary,
                 label: isSavedSomewhere ? "Saved. Change collections" : "Save to collection", feedback: isSavedSomewhere
@@ -149,6 +151,7 @@ private struct MovieDetailContent: View {
                 label: model.myReview == nil ? "Rate" : "My review", feedback: model.myReview != nil
             ) { showReviewEditor = true }
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func roundButton(
@@ -186,7 +189,7 @@ private struct MovieDetailContent: View {
             if let tagline = model.extras?.tagline {
                 Text("“\(tagline)”").font(.subheadline.italic()).foregroundStyle(.secondary)
             }
-            Text(overview)
+            ExpandableText(text: overview, lines: 3)
         } else if model.detail != nil {
             Text("No description available.").foregroundStyle(.secondary)
         }
@@ -205,24 +208,98 @@ private struct MovieDetailContent: View {
         }
     }
 
-    @ViewBuilder
-    private var myReviewSection: some View {
-        if let mine = model.myReview {
-            Text("Your review").font(.headline)
-            ReviewRow(review: mine)
-        }
-    }
-
-    private var reviewsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Reviews").font(.headline)
-            let others = model.otherReviews
-            if others.isEmpty {
-                Text(model.myReview == nil ? "No reviews yet. Be the first!" : "No other reviews yet.")
-                    .foregroundStyle(.secondary)
+    /// До трёх отзывов сразу под описанием (свой первым); заголовок «Reviews ›» открывает все.
+    private var reviewsPreview: some View {
+        let mine = model.myReview
+        let others = model.otherReviews
+        let shownOthers = Array(others.prefix(mine == nil ? 3 : 2))
+        return VStack(alignment: .leading, spacing: 10) {
+            NavigationLink(value: MovieReviewsRoute(movie: shown)) {
+                HStack(spacing: 5) {
+                    Text("Reviews").font(.headline)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHint("Shows all")
+            if mine == nil && others.isEmpty {
+                Text("No reviews yet. Be the first!").foregroundStyle(.secondary)
             } else {
-                ForEach(others) { ReviewRow(review: $0) }
+                if let mine { ReviewRow(review: mine) }
+                ForEach(shownOthers) { ReviewRow(review: $0) }
             }
         }
     }
+}
+
+/// Все отзывы о фильме: свой и других пользователей.
+struct MovieReviewsRoute: Hashable { let movie: Movie }
+
+struct MovieReviewsView: View {
+    let movie: Movie
+    @Environment(AppDependencies.self) private var dependencies
+
+    var body: some View {
+        _ = dependencies.reviews.revision
+        let list = dependencies.reviews.reviews(forMovie: movie.id)
+        return ScrollView {
+            if list.isEmpty {
+                ContentUnavailableView(
+                    "No reviews yet", systemImage: "star.bubble", description: Text("Be the first to rate this title."))
+                    .padding(.top, 60)
+            } else {
+                LazyVStack(spacing: 12) { ForEach(list) { ReviewRow(review: $0) } }.padding(16)
+            }
+        }
+        .navigationTitle("Reviews")
+        .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
+    }
+}
+
+/// Описание в несколько строк: нажатие раскрывает полностью (всё ниже сдвигается), ещё раз — сворачивает.
+struct ExpandableText: View {
+    let text: String
+    var lines = 3
+    @State private var expanded = false
+    @State private var fullHeight: CGFloat = 0
+    @State private var shownHeight: CGFloat = 0
+
+    private var truncatable: Bool { fullHeight > shownHeight + 1 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(text)
+                .lineLimit(expanded ? nil : lines)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(GeometryReader { Color.clear.preference(key: ExpandShownKey.self, value: $0.size.height) })
+                .background(alignment: .top) {
+                    Text(text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .hidden()
+                        .background(GeometryReader { Color.clear.preference(key: ExpandFullKey.self, value: $0.size.height) })
+                }
+            if truncatable || expanded {
+                Text(expanded ? "less" : "more").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.snappy(duration: 0.3)) { expanded.toggle() } }
+        .onPreferenceChange(ExpandShownKey.self) { shownHeight = $0 }
+        .onPreferenceChange(ExpandFullKey.self) { fullHeight = $0 }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(expanded ? "Collapse description" : "Expand description")
+    }
+}
+
+private struct ExpandShownKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct ExpandFullKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

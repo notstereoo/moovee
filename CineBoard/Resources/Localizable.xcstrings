@@ -12,8 +12,12 @@
     "%lld" : {},
     "%lld / %lld" : {},
     "%lld characters left" : {},
-    "%lld min" : {},
-    "%lld min per episode" : {},
+    "%lld min" : {
+      "extractionState" : "stale"
+    },
+    "%lld min per episode" : {
+      "extractionState" : "stale"
+    },
     "%lld of %lld" : {},
     "%lld of 10" : {},
     "%lld. %@" : {},
@@ -31,13 +35,16 @@
     "Add to favorites" : {},
     "Added" : {},
     "Added to Watched" : {},
-    "Age rating %@" : {},
+    "Age rating %@" : {
+      "extractionState" : "stale"
+    },
     "All options" : {},
     "Anime" : {},
     "Any" : {},
     "Author's order" : {},
     "Banner" : {},
     "Banner crop area" : {},
+    "Be the first to rate this title." : {},
     "Behind the camera" : {},
     "Bottom color" : {},
     "Box office" : {},
@@ -56,6 +63,7 @@
     "CineBoard %@ · %@" : {},
     "Close" : {},
     "Close trailer" : {},
+    "Collapse description" : {},
     "Collection actions" : {},
     "Collection saved" : {},
     "Collection unavailable" : {},
@@ -96,6 +104,7 @@
     "Editorial" : {},
     "Enter a collection title." : {},
     "Error" : {},
+    "Expand description" : {},
     "Favorite movies" : {},
     "Feed" : {},
     "Filters" : {},
@@ -149,7 +158,9 @@
     "No followers yet" : {},
     "No internet connection. Check your network and try again." : {},
     "No movies yet" : {},
-    "No other reviews yet." : {},
+    "No other reviews yet." : {
+      "extractionState" : "stale"
+    },
     "No reviews yet" : {},
     "No reviews yet." : {},
     "No reviews yet. Be the first!" : {},
@@ -311,10 +322,13 @@
     "Your gradient" : {},
     "Your profile, collections, reviews and favorites will be permanently deleted from this device. This cannot be undone." : {},
     "Your rating" : {},
-    "Your review" : {},
+    "Your review" : {
+      "extractionState" : "stale"
+    },
     "Zoom" : {},
     "by %@" : {},
     "e.g. \"Movies for a rainy evening\"" : {},
+    "less" : {},
     "more" : {},
     "not selected" : {},
     "themoviedb.org" : {},

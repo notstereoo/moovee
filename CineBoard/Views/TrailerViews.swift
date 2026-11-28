@@ -108,7 +108,7 @@ struct YouTubePlayerView: UIViewRepresentable {
                 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
                 <style>
                 html,body{margin:0;padding:0;height:100%;background:transparent;overflow:hidden}
-                #p{position:absolute;top:0;left:50%;height:100%;width:177.78vh;border:0;
+                #p{position:absolute;top:0;left:50%;height:100%;width:177.78vh;border:0;pointer-events:none;
                    transform:translateX(-50%) scale(\(zoom));transform-origin:center center}
                 </style></head><body><div id="p"></div>
                 <script src="https://www.youtube.com/iframe_api"></script>
@@ -163,12 +163,12 @@ struct DetailHeader: View {
                                 Color(.secondarySystemBackground)
                             }
                             if let trailerKey {
-                                YouTubePlayerView(videoKey: trailerKey, muted: muted, zoom: 1.32) { state in
-                                    // Видео показываем, когда оно уже играет пару секунд: так не мелькают рамка и кнопки YouTube.
+                                YouTubePlayerView(videoKey: trailerKey, muted: muted, zoom: 1.65) { state in
+                                    // Видео показываем, когда оно уже играет несколько секунд: к этому времени плеер YouTube прячет свои кнопки.
                                     if state == 1 {
                                         guard !playing, revealTask == nil else { return }
                                         revealTask = Task {
-                                            try? await Task.sleep(for: .seconds(3))
+                                            try? await Task.sleep(for: .seconds(5.5))
                                             if !Task.isCancelled { playing = true }
                                             revealTask = nil
                                         }
