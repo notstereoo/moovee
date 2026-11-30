@@ -88,12 +88,7 @@ struct CollectionTheme: Identifiable, Equatable {
 
     /// Выбранная тема подборки (готовая или своя), а если не выбрана — стабильный цвет по названию.
     static func resolve(for collection: MovieCollection) -> CollectionTheme {
-        if let colors = parseCustom(collection.themeID), isCustom(collection.themeID) {
-            return custom(top: colors.top, bottom: colors.bottom)
-        }
-        if let chosen = theme(withID: collection.themeID) { return chosen }
-        let seed = collection.title.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 9973 }
-        return all[abs(seed) % all.count]
+        resolve(themeID: collection.themeID, title: collection.title)
     }
 
     // MARK: Расчёт оттенков

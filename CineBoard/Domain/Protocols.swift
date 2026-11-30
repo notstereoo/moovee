@@ -13,6 +13,10 @@ protocol AuthProvider {
     func setSavedThemes(_ codes: [String], for user: UserAccount) throws
     /// Удаляет аккаунт и все его данные; требует пароль.
     func deleteAccount(_ user: UserAccount, password: String) throws
+    /// Облачный профиль → локальное представление (id совпадает с id в Supabase). Создаёт или обновляет.
+    func adoptCloudProfile(_ profile: CloudProfile, avatar: Data?) throws -> UserAccount
+    /// Стирает локальную копию облачного пользователя и его данных (без пароля: проверка уже прошла на сервере).
+    func discardLocalCopy(of user: UserAccount)
 }
 
 /// Хранилище подборок. Каждая изменяющая операция проверяет, что `user` — владелец.
@@ -96,6 +100,48 @@ protocol FavoritesRepository: AnyObject {
     func add(_ movie: Movie, as user: UserAccount) throws
     func remove(movieID: Int, as user: UserAccount) throws
     func move(from source: IndexSet, to destination: Int, as user: UserAccount) throws
+    /// Загружает данные пользователя заранее (облачные репозитории); локальным ничего делать не нужно.
+    func preload(for user: UserAccount) async
+}
+
+extension FavoritesRepository {
+    func preload(for user: UserAccount) async {}
+}
+
+/// В каком списке человек лежит в избранном.
+enum PersonRole: String, Hashable, Sendable {
+    case actor, director
+
+    /// Таблица в Supabase.
+    var table: String { self == .actor ? "favorite_actors" : "favorite_directors" }
+}
+
+/// Любимые актёры, любимые режиссёры и подписки на людей.
+@MainActor
+protocol PeopleRepository: AnyObject {
+    var revision: Int { get }
+
+    /// Любимые люди пользователя в выбранном списке, новые сверху.
+    func favoritePeople(of user: UserAccount, role: PersonRole) -> [PersonRef]
+    func isFavorite(personID: Int, role: PersonRole, of user: UserAccount) -> Bool
+    func isFollowing(personID: Int, of user: UserAccount) -> Bool
+    func setFavorite(_ value: Bool, _ person: PersonRef, role: PersonRole, as user: UserAccount) throws
+    /// Подписка на человека: основа для будущих уведомлений «вышел новый фильм».
+    func setFollowing(_ value: Bool, _ person: PersonRef, as user: UserAccount) throws
+    /// Ручная перестановка любимых людей выбранного списка (только своих).
+    func moveFavoritePeople(role: PersonRole, from source: IndexSet, to destination: Int, as user: UserAccount) throws
+    func preload(for user: UserAccount) async
+}
+
+extension PeopleRepository {
+    func preload(for user: UserAccount) async {}
+
+    // Короткие формы для актёров.
+    func favoritePeople(of user: UserAccount) -> [PersonRef] { favoritePeople(of: user, role: .actor) }
+    func isFavorite(personID: Int, of user: UserAccount) -> Bool { isFavorite(personID: personID, role: .actor, of: user) }
+    func setFavorite(_ value: Bool, _ person: PersonRef, as user: UserAccount) throws {
+        try setFavorite(value, person, role: .actor, as: user)
+    }
 }
 
 enum ProfileRules {
@@ -166,4 +212,6 @@ enum CollectionRules {
     static let savedThemesLimit = 12
     /// Сколько подборок и отзывов показывается прямо в профиле; остальные — на экране «все».
     static let profileLimit = 3
+    /// Сколько фильмов можно положить в обычную подборку. «Watch later» и «Watched» без ограничений.
+    static let maxItems = 100
 }

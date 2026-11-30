@@ -8,17 +8,20 @@ final class ProfileViewModel {
     private let reviewRepository: any ReviewRepository
     private let favoritesRepository: any FavoritesRepository
     private let social: any SocialRepository
+    private let people: any PeopleRepository
     private let session: AppSession
 
     init(
         user: UserAccount, collections: any CollectionRepository, reviews: any ReviewRepository,
-        favorites: any FavoritesRepository, social: any SocialRepository, session: AppSession
+        favorites: any FavoritesRepository, social: any SocialRepository,
+        people: any PeopleRepository, session: AppSession
     ) {
         self.user = user
         self.collectionRepository = collections
         self.reviewRepository = reviews
         self.favoritesRepository = favorites
         self.social = social
+        self.people = people
         self.session = session
     }
 
@@ -62,6 +65,37 @@ final class ProfileViewModel {
         return isContentHidden ? [] : favoritesRepository.favorites(of: user)
     }
 
+    /// Любимые фильмы и сериалы по отдельности (в одном списке `favorites` они идут вместе).
+    var favoriteMovies: [FavoriteMovie] { favorites.filter { $0.movieID > 0 } }
+    var favoriteSeries: [FavoriteMovie] { favorites.filter { $0.movieID < 0 } }
+
+    /// Любимые люди выбранного списка; в закрытом профиле скрыты.
+    func favoritePeople(role: PersonRole) -> [PersonRef] {
+        _ = people.revision
+        return isContentHidden ? [] : people.favoritePeople(of: user, role: role)
+    }
+
+    /// Любимые актёры.
+    var favoritePeople: [PersonRef] { favoritePeople(role: .actor) }
+    var favoriteDirectors: [PersonRef] { favoritePeople(role: .director) }
+
+    /// Цвет коллекции избранного: выбранный владельцем или стабильный по никнейму.
+    var favoritesTheme: CollectionTheme {
+        FavoritesTheme.theme(for: user)
+    }
+
+    func setFavoritesTheme(_ id: String) {
+        perform { _ in try session.setFavoritesTheme(id) }
+    }
+
+    func moveFavoritePeople(role: PersonRole, from source: IndexSet, to destination: Int) {
+        perform { try people.moveFavoritePeople(role: role, from: source, to: destination, as: $0) }
+    }
+
+    func removeFavoritePerson(_ person: PersonRef, role: PersonRole = .actor) {
+        perform { try people.setFavorite(false, person, role: role, as: $0) }
+    }
+
     var reviews: [Review] {
         _ = reviewRepository.revision
         return isContentHidden ? [] : reviewRepository.reviews(by: user)
@@ -71,11 +105,18 @@ final class ProfileViewModel {
     var featuredReviews: [Review] { Array(reviews.prefix(CollectionRules.profileLimit)) }
     var hasMoreReviews: Bool { reviews.count > CollectionRules.profileLimit }
 
-    /// Сохранённые чужие подборки видит только владелец профиля.
+    /// Сохранённые подборки видны всем (в открытом профиле); чужие закрытые подборки зрителю не показываем.
     var savedCollections: [MovieCollection] {
         _ = social.revision
         _ = collectionRepository.revision
-        return isMe ? social.savedCollections(of: user) : []
+        guard !isContentHidden else { return [] }
+        return social.savedCollections(of: user).filter { $0.isVisible(to: session.currentUser) }
+    }
+
+    /// Фильмы из «Watch later» (только владелец), новые сверху.
+    var watchLaterItems: [CollectionItem] {
+        _ = collectionRepository.revision
+        return watchLater?.items(sortedBy: .added) ?? []
     }
 
     // MARK: Соцсвязи
@@ -171,12 +212,27 @@ final class ProfileViewModel {
 
     // MARK: Любимые (только свои)
 
+    /// Средняя оценка пользователей приложения для строки любимого фильма.
+    func communityRating(of movieID: Int) -> CommunityRating? {
+        _ = reviewRepository.revision
+        return reviewRepository.communityRating(forMovie: movieID)
+    }
+
     func removeFavorite(movieID: Int) {
         perform { try favoritesRepository.remove(movieID: movieID, as: $0) }
     }
 
     func moveFavorites(from source: IndexSet, to destination: Int) {
         perform { try favoritesRepository.move(from: source, to: destination, as: $0) }
+    }
+
+    /// Перестановка внутри одного раздела (фильмы или сериалы): индексы раздела переводим в индексы общего списка.
+    func moveFavorites(series: Bool, from source: IndexSet, to destination: Int) {
+        let all = favorites
+        let positions = all.indices.filter { (all[$0].movieID < 0) == series }
+        let mappedSource = IndexSet(source.map { positions[$0] })
+        let mappedDestination = destination < positions.count ? positions[destination] : (positions.last.map { $0 + 1 } ?? 0)
+        perform { try favoritesRepository.move(from: mappedSource, to: mappedDestination, as: $0) }
     }
 
     private func perform(_ op: (UserAccount) throws -> Void) {

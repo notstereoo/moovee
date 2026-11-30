@@ -84,6 +84,22 @@ final class SocialTests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<FavoriteMovie>()), 0)
     }
 
+    // MARK: Любимые актёры
+
+    func testFavoriteAndFollowPersonAreIndependent() throws {
+        let me = try signUp("zed")
+        let actor = PersonRef(id: 7, name: "Actor", profilePath: nil)
+        try deps.people.setFavorite(true, actor, as: me)
+        XCTAssertTrue(deps.people.isFavorite(personID: 7, of: me))
+        XCTAssertFalse(deps.people.isFollowing(personID: 7, of: me))
+        try deps.people.setFollowing(true, actor, as: me)
+        try deps.people.setFavorite(false, actor, as: me)
+        XCTAssertTrue(deps.people.favoritePeople(of: me).isEmpty)
+        XCTAssertTrue(deps.people.isFollowing(personID: 7, of: me))
+        try deps.people.setFollowing(false, actor, as: me)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<PersonPreference>()), 0)
+    }
+
     // MARK: Любимые
 
     func testFavoritesAddRemoveOrderAndLimit() throws {

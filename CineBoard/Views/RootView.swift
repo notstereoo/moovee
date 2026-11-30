@@ -4,11 +4,15 @@ struct RootView: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        if session.currentUser != nil {
-            MainTabView()
-        } else {
-            AuthView()
+        Group {
+            if session.currentUser != nil {
+                MainTabView()
+            } else {
+                AuthView()
+            }
         }
+        // Облачный режим: при запуске сверяем сессию и профиль с сервером.
+        .task { await session.refreshFromCloud() }
     }
 }
 
@@ -19,14 +23,21 @@ struct MainTabView: View {
     var body: some View {
         TabView {
             FeedView().tabItem { Label("Feed", systemImage: "square.grid.2x2") }
-            SearchView().tabItem { Label("Search", systemImage: "magnifyingglass") }
+            PostsTab().tabItem { Label("Pulse", systemImage: "person.2.wave.2") }
             CollectionsView().tabItem { Label("Collections", systemImage: "rectangle.stack") }
             ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
         .overlay(alignment: .bottom) { ToastHost() }
         // Системные подборки создаём сразу после входа, а не на лету при открытии экранов.
         .task(id: session.currentUser?.id) {
-            if let me = session.currentUser { dependencies.collections.ensureSystemCollections(for: me) }
+            if let me = session.currentUser {
+                dependencies.collections.ensureSystemCollections(for: me)
+                // Облако: любимое подгружается сразу после входа, чтобы профиль открывался с данными.
+                async let favorites: Void = dependencies.favorites.preload(for: me)
+                async let people: Void = dependencies.people.preload(for: me)
+                async let posts: Void = dependencies.posts.preload(for: me)
+                _ = await (favorites, people, posts)
+            }
         }
     }
 }
@@ -46,9 +57,19 @@ struct AuthView: View {
 
     @Environment(AppSession.self) private var session
     @State private var mode: Mode = .login
+    @State private var email = ""
     @State private var username = ""
     @State private var password = ""
     @State private var errorMessage: String?
+    @State private var isBusy = false
+
+    private var cloud: Bool { session.isCloud }
+    private var canSubmit: Bool {
+        guard !password.isEmpty, !isBusy else { return false }
+        if !cloud { return !username.trimmingCharacters(in: .whitespaces).isEmpty }
+        let hasEmail = !email.trimmingCharacters(in: .whitespaces).isEmpty
+        return mode == .login ? hasEmail : hasEmail && !username.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     /// В UI-тестах подсказка «надёжный пароль» перехватывает фокус и ломает ввод.
     private var passwordContentType: UITextContentType? {
@@ -73,11 +94,21 @@ struct AuthView: View {
                 .onChange(of: mode) { errorMessage = nil }
 
                 VStack(spacing: 12) {
-                    TextField("Username", text: $username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .textContentType(.username)
-                        .textFieldStyle(.roundedBorder)
+                    if cloud {
+                        TextField("Email", text: $email)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.emailAddress)
+                            .textContentType(.emailAddress)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    if !cloud || mode == .register {
+                        TextField("Username", text: $username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .textContentType(cloud ? nil : .username)
+                            .textFieldStyle(.roundedBorder)
+                    }
                     SecureField(mode == .register ? "Password (8+ characters)" : "Password", text: $password)
                         .textContentType(passwordContentType)
                         .textFieldStyle(.roundedBorder)
@@ -89,13 +120,16 @@ struct AuthView: View {
                 }
 
                 Button(action: submit) {
-                    Text(mode == .login ? "Log in" : "Create account").frame(maxWidth: .infinity)
+                    Group {
+                        if isBusy { ProgressView() } else { Text(mode == .login ? "Log in" : "Create account") }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                .disabled(!canSubmit)
 
-                Text("Accounts are stored only on this device.")
+                Text(cloud ? "Your account is stored in the cloud." : "Accounts are stored only on this device.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .padding()
@@ -105,6 +139,23 @@ struct AuthView: View {
     }
 
     private func submit() {
+        guard canSubmit else { return }
+        errorMessage = nil
+        if cloud {
+            isBusy = true
+            Task {
+                defer { isBusy = false }
+                do {
+                    switch mode {
+                    case .login: try await session.cloudLogin(email: email, password: password)
+                    case .register: try await session.cloudRegister(email: email, username: username, password: password)
+                    }
+                } catch {
+                    errorMessage = userMessage(for: error)
+                }
+            }
+            return
+        }
         do {
             switch mode {
             case .login: try session.login(username: username, password: password)

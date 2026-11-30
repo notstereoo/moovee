@@ -166,6 +166,7 @@ private struct PersonContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                actionRow
                 switch model.phase {
                 case .loading:
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
@@ -182,6 +183,8 @@ private struct PersonContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .softTopEdge()
         .task { await model.load() }
+        .task(id: model.isFavorite) { model.reconcileFavoriteList() }
+        .errorAlert(Binding(get: { model.errorMessage }, set: { model.errorMessage = $0 }))
     }
 
     private var header: some View {
@@ -200,6 +203,41 @@ private struct PersonContent: View {
                 }
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    /// Лайк (как в фильмах) и «Подписаться» — на новые фильмы актёра.
+    @ViewBuilder
+    private var actionRow: some View {
+        if model.canSave {
+            let liked = model.isFavorite
+            let following = model.isFollowing
+            HStack(spacing: 12) {
+                Button { model.toggleFavorite() } label: {
+                    Image(systemName: liked ? "heart.fill" : "heart")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(liked ? Color.pink : .primary)
+                        .frame(width: 52, height: 52)
+                        .glassCircle()
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(trigger: liked) { _, now in now ? .success : .impact(weight: .light) }
+                .accessibilityLabel(liked ? "Remove from favorites" : "Add to favorites")
+
+                Button { model.toggleFollow() } label: {
+                    Text(following ? "Following" : "Follow")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(following ? Color.primary : .white)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(
+                            following ? Color(.systemGray4) : Color.red,
+                            in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(trigger: following) { _, now in now ? .success : .impact(weight: .light) }
+                .accessibilityLabel(following ? "Unfollow" : "Follow")
+            }
         }
     }
 

@@ -304,7 +304,16 @@ struct TitleStrip: View {
     var body: some View {
         if !movies.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                NavigationLink(value: MovieGridRoute(title: title, movies: movies)) {
+                    HStack(spacing: 5) {
+                        Text(title).font(.headline)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHint("Shows all")
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(movies.prefix(20)) { movie in
@@ -329,5 +338,107 @@ struct TitleStrip: View {
                 .scrollClipDisabled()
             }
         }
+    }
+}
+
+// MARK: - Полный список постеров
+
+struct MovieGridRoute: Hashable {
+    let title: String
+    let movies: [Movie]
+}
+
+struct MovieGridView: View {
+    let route: MovieGridRoute
+    @State private var movieToSave: Movie?
+
+    var body: some View {
+        ScrollView {
+            MovieMasonry(movies: route.movies, onSave: { movieToSave = $0 })
+            TMDBAttribution()
+        }
+        .navigationTitle(route.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
+        .sheet(item: $movieToSave) { SaveToCollectionSheet(movie: $0) }
+    }
+}
+
+// MARK: - Подборки с этим фильмом
+
+@MainActor
+enum TitleCollections {
+    /// Первой идёт редакционная подборка (если есть), затем открытые подборки пользователей по числу сохранений.
+    static func find(movieID: Int, repo: any CollectionRepository, social: any SocialRepository, viewer: UserAccount?)
+        -> (editorial: [MovieCollection], users: [MovieCollection])
+    {
+        let all = repo.publicCollections(excluding: viewer).filter { c in
+            !c.isSystem && c.items.contains { $0.movieID == movieID }
+        }
+        let editorial = all.filter { !$0.editorialKey.isEmpty }
+        let users = all.filter { $0.editorialKey.isEmpty }
+            .sorted { social.saveCount(of: $0) > social.saveCount(of: $1) }
+        return (editorial, users)
+    }
+
+    /// До трёх: одна редакционная и две пользовательские; если чего-то не хватает, добираем из другой группы.
+    static func preview(_ found: (editorial: [MovieCollection], users: [MovieCollection])) -> [MovieCollection] {
+        var out = Array(found.editorial.prefix(1)) + Array(found.users.prefix(2))
+        if out.count < 3 {
+            let rest = found.editorial.dropFirst(1) + found.users.dropFirst(2)
+            out += rest.prefix(3 - out.count)
+        }
+        return out
+    }
+}
+
+struct TitleCollectionsRoute: Hashable { let movie: Movie }
+
+struct TitleCollectionsSection: View {
+    let movie: Movie
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        _ = dependencies.collections.revision
+        _ = dependencies.social.revision
+        let found = TitleCollections.find(
+            movieID: movie.id, repo: dependencies.collections, social: dependencies.social, viewer: session.currentUser)
+        let shown = TitleCollections.preview(found)
+        return Group {
+            if !shown.isEmpty {
+                VStack(alignment: .leading, spacing: 14) {
+                    NavigationLink(value: TitleCollectionsRoute(movie: movie)) {
+                        HStack(spacing: 5) {
+                            Text("Collections with this title").font(.headline)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHint("Shows all")
+                    SocialCollectionCards(collections: shown)
+                }
+            }
+        }
+    }
+}
+
+struct TitleCollectionsView: View {
+    let movie: Movie
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        _ = dependencies.collections.revision
+        let found = TitleCollections.find(
+            movieID: movie.id, repo: dependencies.collections, social: dependencies.social, viewer: session.currentUser)
+        return ScrollView {
+            SocialCollectionCards(collections: found.editorial + found.users).padding(16)
+        }
+        .navigationTitle(movie.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
     }
 }

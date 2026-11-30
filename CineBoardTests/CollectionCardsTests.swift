@@ -815,3 +815,40 @@ final class WatchedTests: XCTestCase {
         XCTAssertEqual(me.bannerChoice?.imagePath, "/still.jpg")
     }
 }
+
+@MainActor
+final class TitleCollectionsTests: XCTestCase {
+    private var container: ModelContainer!
+
+    func testFindsPublicCollectionsWithTitleAndPrefersOneEditorial() throws {
+        container = try AppSchema.makeContainer(inMemory: true)
+        let ctx = container.mainContext
+        let secrets = InMemorySecretStore()
+        let session = AppSession(auth: LocalAuthProvider(context: ctx, secrets: secrets), secrets: secrets)
+        try session.register(username: "author", password: "password1")
+        let author = try XCTUnwrap(session.currentUser)
+        let repo = LocalCollectionRepository(context: ctx)
+        let social = LocalSocialRepository(context: ctx)
+        let m = Movie(id: 7, title: "Seven", overview: nil, posterPath: "/p.jpg", backdropPath: nil, releaseDate: nil, voteAverage: nil, runtime: nil, genres: nil)
+        let other = Movie(id: 8, title: "Eight", overview: nil, posterPath: "/p.jpg", backdropPath: nil, releaseDate: nil, voteAverage: nil, runtime: nil, genres: nil)
+
+        var made: [MovieCollection] = []
+        for i in 0..<3 {
+            let c = try repo.create(title: "C\(i)", details: "", isPublic: true, as: author)
+            try repo.add(m, to: c, as: author)
+            made.append(c)
+        }
+        let without = try repo.create(title: "No", details: "", isPublic: true, as: author)
+        try repo.add(other, to: without, as: author)
+        let hidden = try repo.create(title: "Hidden", details: "", isPublic: false, as: author)
+        try repo.add(m, to: hidden, as: author)
+        made[2].editorialKey = "top"
+
+        let found = TitleCollections.find(movieID: 7, repo: repo, social: social, viewer: nil)
+        XCTAssertEqual(found.editorial.map(\.title), ["C2"])
+        XCTAssertEqual(Set(found.users.map(\.title)), ["C0", "C1"])
+        let preview = TitleCollections.preview(found)
+        XCTAssertEqual(preview.count, 3)
+        XCTAssertEqual(preview.first?.title, "C2", "редакционная первой")
+    }
+}

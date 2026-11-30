@@ -53,8 +53,6 @@ struct MovieMasonry: View {
 
                 if let onSave {
                     SaveMovieButton(movie: movie) { onSave(movie) }.padding(8)
-                    WatchedButton(movie: movie).padding(8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }
             NavigationLink(value: movie) {
@@ -151,76 +149,69 @@ enum MediaKind: String, CaseIterable, Identifiable {
 
 // MARK: - Поиск
 
-struct SearchView: View {
-    enum Scope: String, CaseIterable, Identifiable {
-        case movies, series, people
-        var id: String { rawValue }
-    }
+enum SearchScope: String, CaseIterable, Identifiable {
+    case movies, series, people
+    var id: String { rawValue }
 
-    @Environment(AppDependencies.self) private var dependencies
-    @State private var query = ""
-    @State private var scope: Scope = .movies
-    @State private var model: MovieListModel?
-    @State private var people: [PersonSummary] = []
-    @State private var peopleState: PeopleState = .idle
-    private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private var prompt: LocalizedStringKey {
-        switch scope {
+    var prompt: LocalizedStringKey {
+        switch self {
         case .movies: "Movie title"
         case .series: "Series title"
         case .people: "Actor or crew member"
         }
     }
+}
+
+/// Результаты поиска внутри ленты: строка поиска и вкладки «Movies / Series / People» рисует сама лента.
+struct SearchResultsView: View {
+    let query: String
+    let scope: SearchScope
+    @Environment(AppDependencies.self) private var dependencies
+    @State private var model: MovieListModel?
+    @State private var people: [PersonSummary] = []
+    @State private var peopleState: PeopleState = .idle
+    @State private var retry = 0
+    private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private enum PeopleState: Equatable { case idle, loading, loaded, failed(String) }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if trimmed.isEmpty {
-                    ContentUnavailableView(
-                        "Search movies, series and people", systemImage: "magnifyingglass",
-                        description: Text("Find a movie, a series, an actor or a director in the TMDB catalog."))
-                } else if scope != .people, let model {
-                    MovieListContent(
-                        model: model, emptyTitle: "Nothing found",
-                        emptyMessage: "Try changing your query or check the spelling.")
-                } else if scope == .people {
-                    peopleResults
-                }
+        Group {
+            if trimmed.isEmpty {
+                ContentUnavailableView(
+                    "Search movies, series and people", systemImage: "magnifyingglass",
+                    description: Text("Find a movie, a series, an actor or a director in the TMDB catalog."))
+            } else if scope != .people, let model {
+                MovieListContent(
+                    model: model, emptyTitle: "Nothing found",
+                    emptyMessage: "Try changing your query or check the spelling.")
+            } else if scope == .people {
+                peopleResults
             }
-            .navigationTitle("Search")
-            .softTopEdge()
-            .searchable(text: $query, prompt: prompt)
-            .searchScopes($scope) {
-                Text("Movies").tag(Scope.movies)
-                Text("Series").tag(Scope.series)
-                Text("People").tag(Scope.people)
-            }
-            .appDestinations()
-            .task(id: "\(trimmed)|\(scope.rawValue)") {
-                let q = trimmed
-                guard !q.isEmpty else { model = nil; people = []; peopleState = .idle; return }
-                try? await Task.sleep(for: .milliseconds(400))  // debounce
-                guard !Task.isCancelled else { return }
-                switch scope {
-                case .movies, .series:
-                    let m = dependencies.makeSearchModel(query: q, series: scope == .series)
-                    model = m
-                    await m.loadFirst()
-                case .people:
-                    peopleState = .loading
-                    do {
-                        let page = try await dependencies.catalog.searchPeople(query: q, page: 1)
-                        guard !Task.isCancelled else { return }
-                        people = page.results
-                        peopleState = .loaded
-                    } catch is CancellationError {
-                        return
-                    } catch {
-                        peopleState = .failed(userMessage(for: error))
-                    }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemBackground))
+        .task(id: "\(trimmed)|\(scope.rawValue)|\(retry)") {
+            let q = trimmed
+            guard !q.isEmpty else { model = nil; people = []; peopleState = .idle; return }
+            try? await Task.sleep(for: .milliseconds(400))  // debounce
+            guard !Task.isCancelled else { return }
+            switch scope {
+            case .movies, .series:
+                let m = dependencies.makeSearchModel(query: q, series: scope == .series)
+                model = m
+                await m.loadFirst()
+            case .people:
+                peopleState = .loading
+                do {
+                    let page = try await dependencies.catalog.searchPeople(query: q, page: 1)
+                    guard !Task.isCancelled else { return }
+                    people = page.results
+                    peopleState = .loaded
+                } catch is CancellationError {
+                    return
+                } catch {
+                    peopleState = .failed(userMessage(for: error))
                 }
             }
         }
@@ -232,7 +223,7 @@ struct SearchView: View {
         case .idle, .loading:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message):
-            ErrorStateView(message: message) { query += "" }
+            ErrorStateView(message: message) { retry += 1 }
         case .loaded:
             if people.isEmpty {
                 ContentUnavailableView(

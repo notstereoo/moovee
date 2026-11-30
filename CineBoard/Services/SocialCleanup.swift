@@ -11,6 +11,9 @@ enum SocialCleanup {
         let id = user.id
         let collectionIDs = user.collections.map(\.id)
         try? context.delete(model: Follow.self, where: #Predicate { $0.followerID == id || $0.followeeID == id })
+        try? context.delete(model: PersonPreference.self, where: #Predicate { $0.userID == id })
+        try? context.delete(model: PostLike.self, where: #Predicate { $0.userID == id })
+        try? context.delete(model: PostRecord.self, where: #Predicate { $0.authorID == id })
         try? context.delete(
             model: SavedCollection.self,
             where: #Predicate { $0.userID == id || collectionIDs.contains($0.collectionID) })

@@ -9,9 +9,13 @@ final class ReviewEditorViewModel {
     var errorMessage: String?
     private let existing: Review?
     private let repository: any ReviewRepository
+    private let posts: any PostRepository
     private let session: AppSession
+    /// Показать отзыв в ленте друзей и в рекомендациях.
+    var shareToFeed = false
 
-    init(movie: Movie, reviews: any ReviewRepository, session: AppSession) {
+    init(movie: Movie, reviews: any ReviewRepository, posts: any PostRepository, session: AppSession) {
+        self.posts = posts
         self.movie = movie
         self.repository = reviews
         self.session = session
@@ -29,6 +33,22 @@ final class ReviewEditorViewModel {
         guard let me = session.currentUser else { return false }
         do {
             _ = try repository.save(movie: movie, rating: rating, text: text, as: me)
+            return true
+        } catch {
+            errorMessage = userMessage(for: error)
+            return false
+        }
+    }
+
+    /// Сохраняет отзыв и, если нужно, публикует его в ленте.
+    func saveAndShare() async -> Bool {
+        guard let me = session.currentUser else { return false }
+        do {
+            let review = try repository.save(movie: movie, rating: rating, text: text, as: me)
+            if shareToFeed {
+                try await posts.publish(review: review, caption: "", as: me)
+                ToastCenter.shared.show(String(localized: "Review published"))
+            }
             return true
         } catch {
             errorMessage = userMessage(for: error)

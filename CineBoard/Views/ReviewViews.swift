@@ -138,6 +138,11 @@ private struct ReviewEditorContent: View {
                     Text("Characters left: \(model.remaining)")
                         .foregroundStyle(model.remaining < 0 ? Color.red : .secondary)
                 }
+                Section {
+                    Toggle("Publish to feed", isOn: $model.shareToFeed)
+                } footer: {
+                    Text("Friends and other people will see your review in their feed.")
+                }
                 if model.isEditing {
                     Section {
                         Button("Delete review", role: .destructive) { confirmDelete = true }
@@ -149,7 +154,7 @@ private struct ReviewEditorContent: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { if model.save() { dismiss() } }.disabled(!model.canSave)
+                    Button("Save") { Task { if await model.saveAndShare() { dismiss() } } }.disabled(!model.canSave)
                 }
             }
             .confirmationDialog("Delete review?", isPresented: $confirmDelete, titleVisibility: .visible) {

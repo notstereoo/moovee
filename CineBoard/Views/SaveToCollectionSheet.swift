@@ -17,10 +17,9 @@ private struct SaveToCollectionContent: View {
     var body: some View {
         NavigationStack {
             List {
-                if let later = model.watchLater {
-                    Section {
-                        row(later, systemImage: "clock.fill")
-                    }
+                Section {
+                    if let later = model.watchLater { row(later, systemImage: "clock.fill") }
+                    if let seen = model.watched { row(seen, systemImage: "eye.fill") }
                 }
                 Section("Collections") {
                     let mine = model.mine
@@ -63,7 +62,7 @@ private struct SaveToCollectionContent: View {
                 VStack(alignment: .leading) {
                     Text(c.title).foregroundStyle(.primary)
                     Text(
-                        c.isWatchLater
+                        c.isSystem
                             ? filmsText(c.items.count)
                             : "\(filmsText(c.items.count)) · \(c.isPublic ? "public" : "private")"
                     )
@@ -82,8 +81,10 @@ private struct SaveToCollectionContent: View {
         guard let added = model.toggle(c) else { return }
         finish(
             added
-                ? (c.isWatchLater ? String(localized: "Added to Watch later") : String(localized: "Saved to \(c.title)"))
-                : String(localized: "Removed from \(c.title)"),
+                ? (c.isWatchLater
+                    ? String(localized: "Added to Watch later")
+                    : c.isWatched ? String(localized: "Added to Watched") : String(localized: "Saved to \(c.title)"))
+                : (c.isWatched ? String(localized: "Removed from Watched") : String(localized: "Removed from \(c.title)")),
             added: added)
     }
 

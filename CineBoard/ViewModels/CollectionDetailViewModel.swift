@@ -8,6 +8,10 @@ final class CollectionDetailViewModel {
     var errorMessage: String?
     var query = ""
     var sort: CollectionSort = .added
+    /// Компактный вид: маленькая обложка и название в строку, без кнопок — удобно листать длинные подборки.
+    var isCompact = false
+    /// Выбранные жанры: остаются только фильмы, где есть все выбранные.
+    var selectedGenres: Set<String> = []
     private let repository: any CollectionRepository
     private let social: any SocialRepository
     private let reviews: any ReviewRepository
@@ -98,7 +102,12 @@ final class CollectionDetailViewModel {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return collection.items(sortedBy: sort)
             .filter { q.isEmpty || $0.title.localizedCaseInsensitiveContains(q) }
+            .filter { selectedGenres.isEmpty || selectedGenres.isSubset(of: Set($0.genres.split(separator: "|").map(String.init))) }
             .map(Movie.init(item:))
+    }
+
+    func toggleGenre(_ genre: String) {
+        if selectedGenres.contains(genre) { selectedGenres.remove(genre) } else { selectedGenres.insert(genre) }
     }
 
     /// Средняя оценка пользователей приложения.

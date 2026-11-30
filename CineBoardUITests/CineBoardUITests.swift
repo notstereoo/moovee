@@ -62,7 +62,7 @@ final class CineBoardUITests: XCTestCase {
     func testRegisterSearchAndSaveToNewCollection() {
         register()
 
-        tab("Search")
+        tab("Feed")
         let search = app.searchFields["Movie title"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()

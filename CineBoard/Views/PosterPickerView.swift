@@ -43,7 +43,7 @@ struct PosterPickerView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @State private var scope: SearchView.Scope = .movies
+    @State private var scope: SearchScope = .movies
     @State private var results: MovieListModel?
     @State private var resolving: Movie?
     @State private var preview: PosterCandidate?
@@ -67,8 +67,8 @@ struct PosterPickerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search any movie or series")
             .searchScopes($scope) {
-                Text("Movies").tag(SearchView.Scope.movies)
-                Text("Series").tag(SearchView.Scope.series)
+                Text("Movies").tag(SearchScope.movies)
+                Text("Series").tag(SearchScope.series)
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .navigationDestination(item: $preview) { candidate in

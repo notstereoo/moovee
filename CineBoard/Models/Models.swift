@@ -71,7 +71,7 @@ extension Movie {
 enum AppSchema {
     static let models: [any PersistentModel.Type] = [
         UserAccount.self, MovieCollection.self, CollectionItem.self, Review.self, FavoriteMovie.self,
-        Follow.self, SavedCollection.self,
+        Follow.self, SavedCollection.self, PersonPreference.self, PostRecord.self, PostLike.self,
     ]
 
     static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
@@ -100,6 +100,8 @@ final class UserAccount {
     var displayName: String = ""
     /// Сохранённые «свои цвета» подборок: коды `RRGGBB-RRGGBB` через запятую (не больше `CollectionRules.savedThemesLimit`).
     var savedThemes: String = ""
+    /// Цвет закреплённой коллекции «Favorite movies and actors»; пусто — стабильный цвет по никнейму.
+    var favoritesThemeID: String = ""
     /// Аватар и баннер хранятся уменьшенными JPEG-файлами рядом с базой.
     @Attribute(.externalStorage) var avatarData: Data?
     /// Устарело: свои баннеры больше не загружаются. Поле осталось только для совместимости с прежними данными.
@@ -332,5 +334,70 @@ final class SavedCollection {
         self.userID = userID
         self.collectionID = collectionID
         self.savedAt = .now
+    }
+}
+
+/// Отношение пользователя к актёру: любимый и/или подписка на новости (уведомления о новых фильмах — позже).
+/// Строка хранится, пока включён хотя бы один флаг; чистку при удалении аккаунта делает `SocialCleanup`.
+@Model
+final class PersonPreference {
+    @Attribute(.unique) var id: UUID
+    var userID: UUID
+    var personID: Int
+    var name: String
+    var profilePath: String?
+    var isFavorite: Bool = false
+    /// Любимый режиссёр (отдельно от любимого актёра).
+    var isFavoriteDirector: Bool = false
+    var isFollowing: Bool = false
+    var addedAt: Date
+
+    init(userID: UUID, person: PersonRef) {
+        self.id = UUID()
+        self.userID = userID
+        self.personID = person.id
+        self.name = person.name
+        self.profilePath = person.profilePath
+        self.addedAt = .now
+    }
+
+    var ref: PersonRef { PersonRef(id: personID, name: name, profilePath: profilePath) }
+}
+
+/// Пост в локальной ленте (демо и офлайн-режим). Содержимое — JSON-снимок `CollectionSnapshot` или `ReviewSnapshot`.
+/// Чистку при удалении аккаунта делает `SocialCleanup`.
+@Model
+final class PostRecord {
+    @Attribute(.unique) var id: UUID
+    var authorID: UUID
+    var kind: String
+    var caption: String
+    var createdAt: Date
+    var payload: Data
+    /// Id подборки или отзыва, о которых пост: повторная публикация обновляет тот же пост.
+    var refID: UUID
+
+    init(authorID: UUID, kind: PostKind, caption: String, payload: Data, refID: UUID) {
+        self.id = UUID()
+        self.authorID = authorID
+        self.kind = kind.rawValue
+        self.caption = caption
+        self.createdAt = .now
+        self.payload = payload
+        self.refID = refID
+    }
+}
+
+/// Лайк поста.
+@Model
+final class PostLike {
+    @Attribute(.unique) var id: UUID
+    var userID: UUID
+    var postID: UUID
+
+    init(userID: UUID, postID: UUID) {
+        self.id = UUID()
+        self.userID = userID
+        self.postID = postID
     }
 }

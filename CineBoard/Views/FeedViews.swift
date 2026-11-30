@@ -21,6 +21,9 @@ struct FeedView: View {
     @State private var showFilters = false
     @State private var filter = DiscoverFilter()
     @State private var movieToSave: Movie?
+    @State private var query = ""
+    @State private var isSearching = false
+    @State private var scope: SearchScope = .movies
 
     private var isSeries: Bool { kind == .series }
 
@@ -42,8 +45,21 @@ struct FeedView: View {
                 .padding(.top, 18)
                 .padding(.bottom, 24)
             }
+            .overlay {
+                // Поиск поверх ленты: лента под ним остаётся на месте.
+                if isSearching { SearchResultsView(query: query, scope: scope) }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .softTopEdge()
+            .searchable(
+                text: $query, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: scope.prompt
+            )
+            .searchScopes($scope) {
+                Text("Movies").tag(SearchScope.movies)
+                Text("Series").tag(SearchScope.series)
+                Text("People").tag(SearchScope.people)
+            }
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Picker("Type", selection: $kind) {
@@ -142,8 +158,6 @@ private struct FeedRow: View {
                 }
                 .buttonStyle(.plain)
                 SaveMovieButton(movie: movie, size: 28, glass: false) { onSave(movie) }.padding(5)
-                WatchedButton(movie: movie, size: 28, glass: false).padding(5)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             NavigationLink(value: movie) {
                 VStack(alignment: .leading, spacing: 1) {

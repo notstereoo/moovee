@@ -147,6 +147,7 @@ enum DemoSeeder {
             }
         }
         try? context.save()
+        LocalPostRepository.seedDemoPosts(context)
     }
 
     /// Демо-связи: Anna и Max подписаны друг на друга (друзья) и сохраняют подборки друг друга.

@@ -40,6 +40,8 @@ extension View {
             .navigationDestination(for: MovieReviewsRoute.self) { MovieReviewsView(movie: $0.movie) }
             .navigationDestination(for: SeasonRoute.self) { SeasonDetailView(route: $0) }
             .navigationDestination(for: ListRoute.self) { SourceListView(route: $0) }
+            .navigationDestination(for: MovieGridRoute.self) { MovieGridView(route: $0) }
+            .navigationDestination(for: TitleCollectionsRoute.self) { TitleCollectionsView(movie: $0.movie) }
             .navigationDestination(for: CuratedRoute.self) { CuratedListView(series: $0.series) }
             .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
             .navigationDestination(for: CreditsRoute.self) { CreditsListView(route: $0) }
@@ -47,6 +49,7 @@ extension View {
             .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {
                 case .favorites(let user): FavoritesView(user: user)
+                case .favoritePeople(let user, let role): FavoritePeopleView(user: user, role: role)
                 case .followList(let user, let kind): FollowListView(user: user, kind: kind)
                 case .collections(let user): CollectionsListView(user: user)
                 case .reviews(let user): ReviewsListView(user: user)
@@ -195,6 +198,7 @@ struct TMDBAttribution: View {
 /// Экраны, открываемые из профиля.
 enum ProfileRoute: Hashable {
     case favorites(UserAccount)
+    case favoritePeople(UserAccount, PersonRole)
     case followList(UserAccount, FollowListViewModel.Kind)
     case collections(UserAccount)
     case reviews(UserAccount)
@@ -260,30 +264,20 @@ struct ProfileBanner: View {
 }
 
 /// Мягкий верх экрана: вместо резкой границы под заголовком контент плавно уходит в размытие.
+/// Размытие прозрачное, без белой «дымки»: это настоящий блюр без цветной подложки, затухающий книзу.
 struct SoftTopEdge: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbarBackground(.hidden, for: .navigationBar)
-            .modifier(MaterialTopFade())
-            .modifier(NativeSoftScrollEdge())
-    }
-}
-
-/// До iOS 26 верх размывается своей подложкой; на iOS 26+ это делает сам системный край прокрутки (без белой дымки).
-private struct MaterialTopFade: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-        } else {
-            content.overlay(alignment: .top) {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
+            .modifier(HideSystemTopEdge())
+            .overlay(alignment: .top) {
+                ClearBlurView()
                     .mask(
                         LinearGradient(
                             stops: [
                                 .init(color: .black, location: 0),
-                                .init(color: .black.opacity(0.7), location: 0.35),
-                                .init(color: .black.opacity(0.25), location: 0.7),
+                                .init(color: .black.opacity(0.75), location: 0.35),
+                                .init(color: .black.opacity(0.3), location: 0.7),
                                 .init(color: .clear, location: 1),
                             ], startPoint: .top, endPoint: .bottom)
                     )
@@ -291,18 +285,38 @@ private struct MaterialTopFade: ViewModifier {
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)
             }
+    }
+}
+
+/// На iOS 26 системный край прокрутки светлой темой даёт белую дымку — вместо него своё прозрачное размытие.
+private struct HideSystemTopEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            content
         }
     }
 }
 
-/// На iOS 26+ системный край прокрутки тоже делаем мягким.
-private struct NativeSoftScrollEdge: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
-        }
+/// Размытие без цветной подложки: блюр включён лишь частично (как кадр анимации), поэтому почти не светлит и не темнит.
+private struct ClearBlurView: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIVisualEffectView {
+        let view = UIVisualEffectView(effect: nil)
+        let animator = UIViewPropertyAnimator(duration: 1, curve: .linear) { view.effect = UIBlurEffect(style: .regular) }
+        animator.pausesOnCompletion = true
+        animator.fractionComplete = 0.2
+        context.coordinator.animator = animator
+        return view
+    }
+
+    func updateUIView(_ view: UIVisualEffectView, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        var animator: UIViewPropertyAnimator?
+        deinit { animator?.stopAnimation(true) }
     }
 }
 
@@ -361,6 +375,7 @@ enum GlowPoster {
 /// Раскладка «слева направо с переносом»: элементы идут рядами, как слова в тексте.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    var centered = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
@@ -372,7 +387,7 @@ struct FlowLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for row in arrange(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
+            var x = bounds.minX + (centered ? max(0, (bounds.width - row.width) / 2) : 0)
             for index in row.indices {
                 let size = subviews[index].sizeThatFits(.unspecified)
                 subviews[index].place(at: CGPoint(x: x, y: bounds.minY + row.y), proposal: ProposedViewSize(size))
@@ -426,8 +441,19 @@ private struct CircleBackdrop: ViewModifier {
 final class ToastCenter {
     static let shared = ToastCenter()
     var message: String?
+    private var dismissal: Task<Void, Never>?
 
-    func show(_ text: String) { message = text }
+    /// Каждый показ перезапускает таймер: при серии сохранений подряд подсказка не залипает и исчезает через 2 секунды
+    /// после последнего.
+    func show(_ text: String) {
+        message = text
+        dismissal?.cancel()
+        dismissal = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.snappy) { self?.message = nil }
+        }
+    }
 }
 
 struct ToastHost: View {
@@ -444,11 +470,6 @@ struct ToastHost: View {
                     .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityAddTraits(.updatesFrequently)
-                    .task(id: message) {
-                        try? await Task.sleep(for: .seconds(2))
-                        guard !Task.isCancelled else { return }
-                        withAnimation(.snappy) { center.message = nil }
-                    }
             }
         }
         .animation(.snappy, value: center.message)

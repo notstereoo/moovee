@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 enum CollectionError: LocalizedError, Equatable {
-    case notOwner, emptyTitle, saveFailed, pinLimitReached, systemCollection
+    case notOwner, emptyTitle, saveFailed, pinLimitReached, systemCollection, itemLimitReached
 
     var errorDescription: String? {
         switch self {
@@ -10,6 +10,8 @@ enum CollectionError: LocalizedError, Equatable {
         case .systemCollection: String(localized: "This built-in collection can't be changed or deleted.")
         case .emptyTitle: String(localized: "Enter a collection title.")
         case .saveFailed: String(localized: "Could not save changes. Please try again.")
+        case .itemLimitReached:
+            String(localized: "A collection can hold up to \(CollectionRules.maxItems) movies.")
         case .pinLimitReached:
             String(localized: "You can pin up to \(CollectionRules.profileLimit) collections. Unpin one first.")
         }
@@ -149,6 +151,7 @@ final class LocalCollectionRepository: CollectionRepository {
     func add(_ movie: Movie, to c: MovieCollection, as user: UserAccount) throws {
         try authorize(c, user)
         guard !c.items.contains(where: { $0.movieID == movie.id }) else { return }
+        if !c.isSystem, c.items.count >= CollectionRules.maxItems { throw CollectionError.itemLimitReached }
         let item = CollectionItem(movie: movie)
         item.position = (c.items.map(\.position).max() ?? -1) + 1
         context.insert(item)

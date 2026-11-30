@@ -95,19 +95,34 @@ enum TMDBImage {
     }
 }
 
+/// Клиент каталога TMDB. Два режима:
+/// - через прокси (Supabase Edge Function): ключ хранится на сервере, его можно заменить без обновления приложения;
+/// - напрямую со своим ключом (запасной вариант для разработки).
 struct TMDBClient: MovieCatalog {
     let apiKey: String
+    /// Адрес прокси без завершающего «/», например `https://xxxx.supabase.co/functions/v1/tmdb`.
+    let proxyURL: URL?
     var session: URLSession = .shared
 
-    init(
-        apiKey: String = (Bundle.main.object(forInfoDictionaryKey: "TMDBAPIKey") as? String) ?? "",
-        session: URLSession = .shared
-    ) {
+    /// Настройки из Info.plist (значения приходят из `Config/Secrets.xcconfig`).
+    init() {
+        let info = Bundle.main
+        let key = (info.object(forInfoDictionaryKey: "TMDBAPIKey") as? String) ?? ""
+        let proxy = (info.object(forInfoDictionaryKey: "TMDBProxyURL") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = proxy.flatMap { $0.hasPrefix("https://") ? URL(string: $0) : nil }
+        self.init(apiKey: key, proxyURL: url)
+    }
+
+    init(apiKey: String, proxyURL: URL? = nil, session: URLSession = .shared) {
         self.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.proxyURL = proxyURL
         self.session = session
     }
 
-    var isConfigured: Bool { !apiKey.isEmpty && !apiKey.hasPrefix("$(") && apiKey != "ВАШ_КЛЮЧ" }
+    var isConfigured: Bool {
+        proxyURL != nil || (!apiKey.isEmpty && !apiKey.hasPrefix("$(") && apiKey != "ВАШ_КЛЮЧ")
+    }
 
     static let decoder: JSONDecoder = {
         let d = JSONDecoder()
@@ -221,12 +236,14 @@ struct TMDBClient: MovieCatalog {
         _ path: String, _ items: [URLQueryItem] = [], decoder: JSONDecoder = TMDBClient.decoder
     ) async throws -> T {
         guard isConfigured else { throw TMDBError.missingKey }
-        guard var comps = URLComponents(string: "https://api.themoviedb.org/3\(path)") else {
+        let base = proxyURL?.absoluteString ?? "https://api.themoviedb.org/3"
+        guard var comps = URLComponents(string: "\(base)\(path)") else {
             throw TMDBError.badResponse
         }
         var query = items + [URLQueryItem(name: "language", value: "en-US")]
-        let useBearer = apiKey.hasPrefix("eyJ")  // v4 Read Access Token — JWT
-        if !useBearer { query.append(URLQueryItem(name: "api_key", value: apiKey)) }
+        // Через прокси ключ подставляет сервер; напрямую — свой ключ (v3 в запросе или v4-токен в заголовке).
+        let useBearer = proxyURL == nil && apiKey.hasPrefix("eyJ")
+        if proxyURL == nil && !useBearer { query.append(URLQueryItem(name: "api_key", value: apiKey)) }
         comps.queryItems = query
         guard let url = comps.url else { throw TMDBError.badResponse }
 

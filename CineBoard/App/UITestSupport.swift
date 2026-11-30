@@ -55,7 +55,9 @@
             DemoSeeder.seedIfNeeded(context)
             EditorialSeeder.seedIfNeeded(context)
             let deps = AppDependencies.local(context: context, secrets: InMemorySecretStore())
-            try deps.session.register(username: "timofey", password: "password123")
+            // `-claude-test`: отдельный локальный тестовый аккаунт Claude (в памяти, без облака).
+            let isClaude = ProcessInfo.processInfo.arguments.contains("-claude-test")
+            try deps.session.register(username: isClaude ? "claude_test" : "timofey", password: "password123")
             let me = try XCTUnwrapLike(deps.session.currentUser)
 
             let avatar = gradientImage(size: CGSize(width: 512, height: 512), colors: [.systemOrange, .systemRed])
@@ -105,6 +107,38 @@
             for m in [movie(496243, "Parasite", "2019"), movie(244786, "Whiplash", "2014"), movie(129, "Spirited Away", "2001")] {
                 try deps.favorites.add(m, as: me)
             }
+            func title(_ id: Int, _ name: String, _ year: String, _ poster: String) -> Movie {
+                Movie(
+                    id: id, title: name, overview: nil, posterPath: poster, backdropPath: nil, releaseDate: year,
+                    voteAverage: nil, runtime: nil, genres: nil)
+            }
+            for m in [
+                title(27205, "Inception", "2010", "/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg"),
+                title(157336, "Interstellar", "2014", "/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg"),
+                title(-1396, "Breaking Bad", "2008", "/anFx9aTOOYqgS3v7x3R84Kz67ly.jpg"),
+                title(-95396, "Severance", "2022", "/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg"),
+            ] { try? deps.favorites.add(m, as: me) }
+            let later = deps.collections.watchLater(of: me)
+            for m in [
+                title(335984, "Blade Runner 2049", "2017", "/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"),
+                title(155, "The Dark Knight", "2008", "/qJ2tW6WMUDux911r6m7haRef0WH.jpg"),
+                title(680, "Pulp Fiction", "1994", "/d5iIlFn5s0ImszYzBPb8JPIfbXD.jpg"),
+            ] { try? deps.collections.add(m, to: later, as: me) }
+            let actors: [(Int, String, String)] = [
+                (6193, "Leonardo DiCaprio", "/wo2hJpn04vbtmh0B9utCFdsQhxM.jpg"),
+                (1245, "Scarlett Johansson", "/2I2xAQmL87k5YswCnc4vHjpXxE0.jpg"),
+                (17419, "Bryan Cranston", "/7Jahy5LZX2Fo8fGJltMreAI49hC.jpg"),
+                (2524, "Tom Hardy", "/d81K0RH8UX7tZj49tZaQhZ9ewH.jpg"),
+                (1136406, "Tom Holland", "/xKBAaPIa1c7tzZD3Y0MhBLv4hPE.jpg"),
+            ]
+            for a in actors { try? deps.people.setFavorite(true, PersonRef(id: a.0, name: a.1, profilePath: a.2), role: .actor, as: me) }
+            let directors: [(Int, String, String)] = [
+                (525, "Christopher Nolan", "/xuAIuYSmsUzKlUMBFGVZaWsY3DZ.jpg"),
+                (138, "Quentin Tarantino", "/1gjcpAa99FAOWGnrUvHEXXsRs7o.jpg"),
+                (1032, "Martin Scorsese", "/g3DjfKsgZQWZiw30I20hZVk1oMX.jpg"),
+                (7467, "David Fincher", "/tpEczFclQZeKAiCeKZZ0adRvtfz.jpg"),
+            ]
+            for d in directors { try? deps.people.setFavorite(true, PersonRef(id: d.0, name: d.1, profilePath: d.2), role: .director, as: me) }
             _ = try deps.reviews.save(
                 movie: movie(496243, "Parasite", "2019"), rating: 9, text: "Go in knowing nothing. Worth every hype.",
                 as: me)

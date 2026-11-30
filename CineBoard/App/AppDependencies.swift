@@ -10,33 +10,42 @@ final class AppDependencies {
     let reviews: any ReviewRepository
     let favorites: any FavoritesRepository
     let social: any SocialRepository
+    let people: any PeopleRepository
+    let posts: any PostRepository
     let catalog: any MovieCatalog
 
     init(
         session: AppSession, collections: any CollectionRepository, reviews: any ReviewRepository,
-        favorites: any FavoritesRepository, social: any SocialRepository, catalog: any MovieCatalog
+        favorites: any FavoritesRepository, social: any SocialRepository, people: any PeopleRepository,
+        posts: any PostRepository, catalog: any MovieCatalog
     ) {
         self.session = session
         self.collections = collections
         self.reviews = reviews
         self.favorites = favorites
         self.social = social
+        self.people = people
+        self.posts = posts
         self.catalog = catalog
     }
 
     /// Локальная конфигурация поверх SwiftData.
     static func local(
         context: ModelContext, catalog: any MovieCatalog = CachingCatalog.standard(),
-        secrets: any SecretStore = KeychainSecretStore.standard, legacyDefaults: UserDefaults? = nil
+        secrets: any SecretStore = KeychainSecretStore.standard, legacyDefaults: UserDefaults? = nil,
+        cloud: SupabaseBackend? = nil
     ) -> AppDependencies {
         let auth = LocalAuthProvider(context: context, secrets: secrets)
         auth.migrateLegacyCredentials()
+        let localPosts = LocalPostRepository(context: context)
         return AppDependencies(
-            session: AppSession(auth: auth, secrets: secrets, legacyDefaults: legacyDefaults),
+            session: AppSession(auth: auth, secrets: secrets, legacyDefaults: legacyDefaults, cloud: cloud),
             collections: LocalCollectionRepository(context: context),
             reviews: LocalReviewRepository(context: context),
-            favorites: LocalFavoritesRepository(context: context),
+            favorites: cloud.map { CloudFavoritesRepository(client: $0.client) } ?? LocalFavoritesRepository(context: context),
             social: LocalSocialRepository(context: context),
+            people: cloud.map { CloudPeopleRepository(client: $0.client) } ?? LocalPeopleRepository(context: context),
+            posts: cloud.map { CloudPostRepository(client: $0.client, local: localPosts) } ?? localPosts,
             catalog: catalog)
     }
 
@@ -78,7 +87,7 @@ final class AppDependencies {
     }
 
     func makePersonViewModel(ref: PersonRef) -> PersonViewModel {
-        PersonViewModel(ref: ref, catalog: catalog)
+        PersonViewModel(ref: ref, catalog: catalog, people: people, session: session)
     }
 
     func makeSaveViewModel(movie: Movie) -> SaveToCollectionViewModel {
@@ -91,13 +100,17 @@ final class AppDependencies {
     }
 
     func makeReviewEditorViewModel(movie: Movie) -> ReviewEditorViewModel {
-        ReviewEditorViewModel(movie: movie, reviews: reviews, session: session)
+        ReviewEditorViewModel(movie: movie, reviews: reviews, posts: posts, session: session)
+    }
+
+    func makePostsFeedViewModel() -> PostsFeedViewModel {
+        PostsFeedViewModel(posts: posts, social: social, session: session)
     }
 
     func makeProfileViewModel(user: UserAccount) -> ProfileViewModel {
         ProfileViewModel(
             user: user, collections: collections, reviews: reviews, favorites: favorites, social: social,
-            session: session)
+            people: people, session: session)
     }
 
     func makeProfileEditorViewModel() -> ProfileEditorViewModel { ProfileEditorViewModel(session: session) }

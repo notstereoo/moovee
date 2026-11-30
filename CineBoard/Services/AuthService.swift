@@ -197,6 +197,55 @@ struct LocalAuthProvider: AuthProvider {
         throttle.reset(for: name)
     }
 
+    // MARK: Облачный профиль
+
+    func adoptCloudProfile(_ profile: CloudProfile, avatar: Data?) throws -> UserAccount {
+        let id = profile.id
+        let name = Self.normalized(profile.username)
+        let user: UserAccount
+        if let existing = self.user(id: id) {
+            user = existing
+        } else {
+            // Старый локальный пользователь с таким же никнеймом (демо или до перехода в облако): уступаем имя.
+            if let clash = try findUser(named: name), clash.id != id {
+                clash.username = "\(name)_\(clash.id.uuidString.prefix(4).lowercased())"
+            }
+            user = UserAccount(username: name)
+            user.id = id
+            context.insert(user)
+        }
+        user.username = name
+        user.displayName = profile.displayName
+        user.bio = profile.bio
+        user.isProfilePrivate = profile.isPrivate
+        user.savedThemes = profile.savedThemes
+        user.favoritesThemeID = profile.favoritesThemeID
+        if let type = profile.bannerMediaType, let tmdb = profile.bannerTmdbID {
+            user.bannerMovieID = type == "tv" ? -tmdb : tmdb
+            user.bannerBackdrop = profile.bannerBackdrop
+            user.bannerPoster = profile.bannerPoster
+            user.bannerTitle = profile.bannerTitle
+        } else {
+            user.bannerMovieID = 0
+            user.bannerBackdrop = ""
+            user.bannerPoster = ""
+            user.bannerTitle = ""
+        }
+        if profile.avatarPath == nil {
+            user.avatarData = nil
+        } else if let avatar {
+            user.avatarData = avatar
+        }
+        try save()
+        return user
+    }
+
+    func discardLocalCopy(of user: UserAccount) {
+        SocialCleanup.removeData(of: user, in: context)
+        context.delete(user)
+        try? context.save()
+    }
+
     // MARK: Внутреннее
 
     private func ensureNotLocked(_ name: String) throws {
@@ -243,18 +292,100 @@ final class AppSession {
     private(set) var currentUser: UserAccount?
     @ObservationIgnored private let auth: any AuthProvider
     @ObservationIgnored private let secrets: any SecretStore
+    /// Supabase; `nil` — чисто локальный режим (тесты, превью, ключи не заданы).
+    @ObservationIgnored private let cloud: SupabaseBackend?
     private static let sessionKey = "session.userID"
     private static let legacyDefaultsKey = "session.userID"
 
     /// `legacyDefaults` — откуда забрать сессию, сохранённую старой версией (и удалить оттуда).
-    init(auth: any AuthProvider, secrets: any SecretStore, legacyDefaults: UserDefaults? = nil) {
+    init(
+        auth: any AuthProvider, secrets: any SecretStore, legacyDefaults: UserDefaults? = nil,
+        cloud: SupabaseBackend? = nil
+    ) {
         self.auth = auth
         self.secrets = secrets
+        self.cloud = cloud
         if let legacy = legacyDefaults?.string(forKey: Self.legacyDefaultsKey) {
             if secrets.data(for: Self.sessionKey) == nil { try? secrets.set(Data(legacy.utf8), for: Self.sessionKey) }
             legacyDefaults?.removeObject(forKey: Self.legacyDefaultsKey)
         }
         restore()
+    }
+
+    var isCloud: Bool { cloud != nil }
+
+    // MARK: Облако
+
+    func cloudRegister(email: String, username: String, password: String) async throws {
+        guard let cloud else { throw CloudAuthError.notConfigured }
+        let id = try await cloud.signUp(
+            email: email.trimmingCharacters(in: .whitespaces).lowercased(), password: password, username: username)
+        try await finishCloudSignIn(id: id, cloud: cloud)
+    }
+
+    func cloudLogin(email: String, password: String) async throws {
+        guard let cloud else { throw CloudAuthError.notConfigured }
+        let id = try await cloud.signIn(email: email.trimmingCharacters(in: .whitespaces).lowercased(), password: password)
+        try await finishCloudSignIn(id: id, cloud: cloud)
+    }
+
+    /// Подтягивает профиль и аватар с сервера и делает пользователя текущим.
+    private func finishCloudSignIn(id: UUID, cloud: SupabaseBackend) async throws {
+        do {
+            let user = try await loadCloudUser(id: id, cloud: cloud)
+            try start(user)
+        } catch let error as CloudAuthError { throw error } catch let error as AuthError { throw error } catch {
+            throw CloudAuthError.network
+        }
+    }
+
+    private func loadCloudUser(id: UUID, cloud: SupabaseBackend) async throws -> UserAccount {
+        let profile = try await cloud.fetchProfile(id: id)
+        var avatar: Data?
+        if let path = profile.avatarPath { avatar = try? await cloud.downloadAvatar(path: path) }
+        return try auth.adoptCloudProfile(profile, avatar: avatar)
+    }
+
+    /// При запуске: если облачной сессии больше нет — выходим; иначе тихо обновляем профиль с сервера.
+    func refreshFromCloud() async {
+        guard let cloud, let user = currentUser else { return }
+        guard cloud.hasStoredSession else {
+            logout()
+            return
+        }
+        if let fresh = try? await loadCloudUser(id: user.id, cloud: cloud) { currentUser = fresh }
+    }
+
+    /// Отправляет текущий профиль на сервер. Вызывается после локальной правки; ошибка показывается тостом.
+    private func pushProfile(avatar: ImageChange = .keep) {
+        guard let cloud, let user = currentUser else { return }
+        let id = user.id
+        var update = CloudProfileUpdate(
+            displayName: user.displayName, bio: user.bio, isPrivate: user.isProfilePrivate,
+            savedThemes: user.savedThemes, favoritesThemeID: user.favoritesThemeID,
+            bannerMediaType: user.bannerMovieID == 0 ? nil : (user.bannerMovieID < 0 ? "tv" : "movie"),
+            bannerTmdbID: user.bannerMovieID == 0 ? nil : abs(user.bannerMovieID),
+            bannerBackdrop: user.bannerBackdrop, bannerPoster: user.bannerPoster, bannerTitle: user.bannerTitle,
+            avatarPath: user.avatarData == nil ? nil : "\(id.uuidString.lowercased())/avatar.jpg")
+        let avatarData: Data? = { if case .set(let d) = avatar { return d } else { return nil } }()
+        let removeAvatar: Bool = { if case .remove = avatar { return true } else { return false } }()
+        Task {
+            do {
+                if let avatarData { update.avatarPath = try await cloud.uploadAvatar(avatarData, userID: id) }
+                try await cloud.updateProfile(id: id, update)
+                if removeAvatar { await cloud.removeAvatar(path: "\(id.uuidString.lowercased())/avatar.jpg") }
+            } catch {
+                ToastCenter.shared.show(String(localized: "Could not save to the cloud. Check your connection."))
+            }
+        }
+    }
+
+    /// Удаление облачного аккаунта: пароль проверяет сервер, затем стираем локальную копию и выходим.
+    func deleteCloudAccount(password: String) async throws {
+        guard let cloud, let user = currentUser else { return }
+        try await cloud.deleteAccount(password: password)
+        auth.discardLocalCopy(of: user)
+        logout()
     }
 
     func register(username: String, password: String) throws {
@@ -268,21 +399,25 @@ final class AppSession {
     func logout() {
         secrets.remove(Self.sessionKey)
         currentUser = nil
+        if let cloud { Task { try? await cloud.signOut() } }
     }
 
     func updateBio(_ bio: String) throws {
         guard let user = currentUser else { return }
         try auth.updateBio(bio, for: user)
+        pushProfile()
     }
 
     func setProfilePrivate(_ isPrivate: Bool) throws {
         guard let user = currentUser else { return }
         try auth.setProfilePrivate(isPrivate, for: user)
+        pushProfile()
     }
 
     func updateProfile(_ edit: ProfileEdit) throws {
         guard let user = currentUser else { return }
         try auth.updateProfile(edit, for: user)
+        pushProfile(avatar: edit.avatar)
     }
 
     /// Ставит кадр фильма в шапку профиля, не меняя остальные поля.
@@ -291,11 +426,21 @@ final class AppSession {
         try auth.updateProfile(
             ProfileEdit(displayName: user.displayName, bio: user.bio, isPrivate: user.isProfilePrivate, poster: .set(choice)),
             for: user)
+        pushProfile()
     }
 
     func setSavedThemes(_ codes: [String]) throws {
         guard let user = currentUser else { return }
         try auth.setSavedThemes(codes, for: user)
+        pushProfile()
+    }
+
+    /// Цвет карточки избранного: сохраняется локально и в облаке.
+    func setFavoritesTheme(_ id: String) throws {
+        guard let user = currentUser else { return }
+        user.favoritesThemeID = id
+        try user.modelContext?.save()
+        pushProfile()
     }
 
     /// Необратимо удаляет аккаунт и все данные пользователя, затем выходит.

@@ -2,11 +2,12 @@ import Foundation
 import SwiftData
 
 enum FavoritesError: LocalizedError, Equatable {
-    case limitReached, saveFailed
+    case limitReached, seriesLimitReached, saveFailed
 
     var errorDescription: String? {
         switch self {
         case .limitReached: String(localized: "You can have at most \(FavoritesRules.limit) favorite movies. Remove one to add a new one.")
+        case .seriesLimitReached: String(localized: "You can have at most \(FavoritesRules.limit) favorite series. Remove one to add a new one.")
         case .saveFailed: String(localized: "Could not save changes. Please try again.")
         }
     }
@@ -29,7 +30,10 @@ final class LocalFavoritesRepository: FavoritesRepository {
 
     func add(_ movie: Movie, as user: UserAccount) throws {
         guard !isFavorite(movieID: movie.id, of: user) else { return }
-        guard user.favorites.count < FavoritesRules.limit else { throw FavoritesError.limitReached }
+        let sameKind = user.favorites.filter { ($0.movieID < 0) == movie.isSeries }.count
+        guard sameKind < FavoritesRules.limit else {
+            throw movie.isSeries ? FavoritesError.seriesLimitReached : FavoritesError.limitReached
+        }
         let item = FavoriteMovie(movie: movie, position: (user.favorites.map(\.position).max() ?? -1) + 1)
         context.insert(item)
         item.user = user

@@ -16,6 +16,12 @@
     "@%@" : {
 
     },
+    "@%@ · %@" : {
+
+    },
+    "/10" : {
+
+    },
     "#%lld" : {
 
     },
@@ -25,8 +31,15 @@
     "%@'s collections" : {
 
     },
-    "%@'s favorites" : {
-
+    "%@'s favorite %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@'s favorite %2$@"
+          }
+        }
+      }
     },
     "%@'s reviews" : {
 
@@ -46,10 +59,19 @@
     "%lld of 10" : {
 
     },
+    "%lld series" : {
+
+    },
     "%lld. %@" : {
 
     },
+    "1 series" : {
+
+    },
     "90–120 min" : {
+
+    },
+    "A collection can hold up to %lld movies." : {
 
     },
     "A few words about your taste" : {
@@ -94,7 +116,13 @@
     "Added to Watched" : {
 
     },
+    "Age rating %@" : {
+
+    },
     "All options" : {
+
+    },
+    "An account with this email already exists." : {
 
     },
     "Anime" : {
@@ -148,6 +176,9 @@
     "Cancel" : {
 
     },
+    "Caption" : {
+
+    },
     "Cast" : {
 
     },
@@ -187,10 +218,16 @@
     "Close trailer" : {
 
     },
+    "Cloud sync is not configured." : {
+
+    },
     "Collapse description" : {
 
     },
     "Collection actions" : {
+
+    },
+    "Collection published" : {
 
     },
     "Collection saved" : {
@@ -200,6 +237,12 @@
 
     },
     "Collections" : {
+
+    },
+    "Collections with this title" : {
+
+    },
+    "Collections you save from other people will appear here." : {
 
     },
     "Color" : {
@@ -220,6 +263,9 @@
     "Could not load this row." : {
 
     },
+    "Could not reach the server. Check your connection and try again." : {
+
+    },
     "Could not read the catalog response. Please try later." : {
 
     },
@@ -233,6 +279,9 @@
 
     },
     "Could not save the review. Please try again." : {
+
+    },
+    "Could not save to the cloud. Check your connection." : {
 
     },
     "Create account" : {
@@ -271,10 +320,16 @@
     "Delete collection \"%@\"?" : {
 
     },
+    "Delete post" : {
+
+    },
     "Delete review" : {
 
     },
     "Delete review?" : {
+
+    },
+    "Delete this post?" : {
 
     },
     "Demo profile" : {
@@ -307,7 +362,13 @@
     "Editorial" : {
 
     },
+    "Email" : {
+
+    },
     "Enter a collection title." : {
+
+    },
+    "Enter a valid email address." : {
 
     },
     "Error" : {
@@ -316,13 +377,31 @@
     "Expand description" : {
 
     },
+    "Favorite actors" : {
+
+    },
+    "Favorite directors" : {
+
+    },
+    "Favorite films" : {
+
+    },
     "Favorite movies" : {
+
+    },
+    "Favorite series" : {
+
+    },
+    "Favorites" : {
 
     },
     "Feed" : {
 
     },
     "Filters" : {
+
+    },
+    "Filters movies by genre" : {
 
     },
     "Find a movie, a series, an actor or a director in the TMDB catalog." : {
@@ -334,6 +413,9 @@
     "Follow" : {
 
     },
+    "Follow people to see the collections and reviews they publish. Discover shows posts from everyone." : {
+
+    },
     "Followers" : {
 
     },
@@ -341,6 +423,9 @@
 
     },
     "Friends" : {
+
+    },
+    "Friends and other people will see your review in their feed." : {
 
     },
     "From" : {
@@ -365,6 +450,9 @@
 
     },
     "Less" : {
+
+    },
+    "Like" : {
 
     },
     "Loading" : {
@@ -427,13 +515,13 @@
     "Movies you save for later" : {
 
     },
+    "Movies you save for later will appear here." : {
+
+    },
     "My collections" : {
 
     },
     "My colors" : {
-
-    },
-    "My favorites" : {
 
     },
     "My review" : {
@@ -469,10 +557,19 @@
     "No connection to the catalog. Showing saved data." : {
 
     },
+    "No connection. Check your internet and try again." : {
+
+    },
     "No description available." : {
 
     },
-    "No favorite movies yet" : {
+    "No favorite actors yet" : {
+
+    },
+    "No favorite directors yet" : {
+
+    },
+    "No favorites yet" : {
 
     },
     "No followers yet" : {
@@ -481,7 +578,16 @@
     "No internet connection. Check your network and try again." : {
 
     },
+    "No movies with these genres" : {
+
+    },
     "No movies yet" : {
+
+    },
+    "No posts to discover" : {
+
+    },
+    "No posts yet." : {
 
     },
     "No reviews yet" : {
@@ -494,6 +600,9 @@
 
     },
     "No saved collections" : {
+
+    },
+    "No saved collections yet." : {
 
     },
     "Nobody found" : {
@@ -526,10 +635,16 @@
     "OK" : {
 
     },
+    "Only public collections can be published." : {
+
+    },
     "Open author profile %@" : {
 
     },
     "Open still %lld" : {
+
+    },
+    "Opens the movie" : {
 
     },
     "Order and pin" : {
@@ -586,7 +701,13 @@
     "Popular" : {
 
     },
+    "Post actions" : {
+
+    },
     "Poster: %@" : {
+
+    },
+    "Posts" : {
 
     },
     "Preview" : {
@@ -625,10 +746,31 @@
     "Public collection" : {
 
     },
+    "Publish" : {
+
+    },
+    "Publish collection" : {
+
+    },
+    "Publish to feed" : {
+
+    },
+    "Published a collection" : {
+
+    },
+    "Published collections and reviews from other people will show up here." : {
+
+    },
+    "Pulse" : {
+
+    },
     "Rate" : {
 
     },
     "Rate movies and write reviews on their pages." : {
+
+    },
+    "Rated %lld of 10" : {
 
     },
     "Rating" : {
@@ -685,6 +827,9 @@
     "Review" : {
 
     },
+    "Review published" : {
+
+    },
     "Reviews" : {
 
     },
@@ -709,9 +854,6 @@
     "Saved" : {
 
     },
-    "Saved collections" : {
-
-    },
     "Saved to %@" : {
 
     },
@@ -724,7 +866,7 @@
     "Saves" : {
 
     },
-    "Search" : {
+    "Say something about this collection (optional)" : {
 
     },
     "Search any movie or series" : {
@@ -761,6 +903,12 @@
 
     },
     "Show all %lld" : {
+
+    },
+    "Show compact list" : {
+
+    },
+    "Show large rows" : {
 
     },
     "Show less" : {
@@ -802,22 +950,31 @@
     "Streaming data by JustWatch" : {
 
     },
+    "Tap a selected genre again to remove it from the filter." : {
+
+    },
     "Tap the bookmark on other people's collections to keep them here." : {
 
     },
-    "Tap the heart on a movie page to add it here." : {
+    "Tap the heart on a director's page to add them here." : {
+
+    },
+    "Tap the heart on a movie or an actor's page to add it here." : {
+
+    },
+    "Tap the heart on an actor's page to add them here." : {
 
     },
     "The author made this collection private." : {
+
+    },
+    "The caption is too long." : {
 
     },
     "The catalog has temporarily limited requests. Wait a moment and try again." : {
 
     },
     "The catalog is temporarily unavailable (code %lld). Please try later." : {
-
-    },
-    "The list is empty" : {
 
     },
     "The picture from the movie you choose appears at the top of your profile." : {
@@ -844,6 +1001,9 @@
     "This collection is not available." : {
 
     },
+    "This collection is private. Publishing makes it public so everyone can see it." : {
+
+    },
     "This is how your profile will look." : {
 
     },
@@ -857,6 +1017,12 @@
 
     },
     "This user has hidden their collections, favorite movies and reviews." : {
+
+    },
+    "This user hasn't picked any favorite actors yet." : {
+
+    },
+    "This user hasn't picked any favorite directors yet." : {
 
     },
     "This user hasn't picked any favorites yet." : {
@@ -895,6 +1061,9 @@
     "Top rated of all time" : {
 
     },
+    "Touch and hold to reorder" : {
+
+    },
     "Trending now" : {
 
     },
@@ -920,6 +1089,9 @@
 
     },
     "Unfollow" : {
+
+    },
+    "Unlike" : {
 
     },
     "Unpin" : {
@@ -967,13 +1139,25 @@
     "Where to watch" : {
 
     },
+    "Wrong email or password." : {
+
+    },
     "Wrong username or password." : {
 
     },
     "Year" : {
 
     },
+    "You can have at most %lld favorite actors. Remove one to add a new one." : {
+
+    },
+    "You can have at most %lld favorite directors. Remove one to add a new one." : {
+
+    },
     "You can have at most %lld favorite movies. Remove one to add a new one." : {
+
+    },
+    "You can have at most %lld favorite series. Remove one to add a new one." : {
 
     },
     "You can only edit your own collections." : {
@@ -988,6 +1172,15 @@
     "You can't follow yourself." : {
 
     },
+    "Your account is stored in the cloud." : {
+
+    },
+    "Your account, profile, collections, reviews and favorites will be permanently deleted. This cannot be undone." : {
+
+    },
+    "Your followers will see this post, and it can show up in recommendations." : {
+
+    },
     "Your gradient" : {
 
     },
@@ -995,6 +1188,9 @@
 
     },
     "Your rating" : {
+
+    },
+    "Your reviews, ratings and discussions will appear here. Rate a movie to get started." : {
 
     },
     "Zoom" : {

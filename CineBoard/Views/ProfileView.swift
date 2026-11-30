@@ -21,10 +21,24 @@ struct ProfileView: View {
     }
 }
 
+private enum ProfileSection: String, CaseIterable, Identifiable {
+    case posts, collections, saved, watchLater
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .posts: "Posts"
+        case .collections: "Collections"
+        case .saved: "Saved"
+        case .watchLater: "Watch later"
+        }
+    }
+}
+
 private struct ProfileContent: View {
     @Bindable var model: ProfileViewModel
     @Environment(AppSession.self) private var session
     @State private var showSettings = false
+    @State private var section: ProfileSection = .collections
 
     private var user: UserAccount { model.user }
     /// Пока постер не выбран, пустого места сверху нет — сразу аватар.
@@ -46,8 +60,8 @@ private struct ProfileContent: View {
                 if hasBanner { banner }
                 VStack(alignment: .leading, spacing: 14) {
                     header
-                    bio
                     statsRow
+                    bio
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
@@ -129,26 +143,27 @@ private struct ProfileContent: View {
         }
     }
 
-    /// Подписчики, подписки и сохранения — три рамки одной ширины, числа и подписи по центру.
+    /// Подписчики, подписки и сохранения — крошечные овалы, как жанры у фильма; под аватаркой, по левому краю.
     private var statsRow: some View {
-        HStack(spacing: 10) {
-            NavigationLink(value: ProfileRoute.followList(user, .followers)) { statTile(model.followersCount, "Followers") }
+        HStack(spacing: 6) {
+            NavigationLink(value: ProfileRoute.followList(user, .followers)) { statPill(model.followersCount, "Followers") }
                 .buttonStyle(.plain)
-            NavigationLink(value: ProfileRoute.followList(user, .following)) { statTile(model.followingCount, "Following") }
+            NavigationLink(value: ProfileRoute.followList(user, .following)) { statPill(model.followingCount, "Following") }
                 .buttonStyle(.plain)
-            statTile(model.totalSaves, "Saves")
+            statPill(model.totalSaves, "Saves")
+            Spacer(minLength: 0)
         }
     }
 
-    private func statTile(_ value: Int, _ title: LocalizedStringKey) -> some View {
-        VStack(spacing: 2) {
-            Text("\(value)").font(.title3.bold())
-            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+    private func statPill(_ value: Int, _ title: LocalizedStringKey) -> some View {
+        HStack(spacing: 4) {
+            Text("\(value)").font(.caption.weight(.bold))
+            Text(title).font(.caption).foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary.opacity(0.18), lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .lineLimit(1)
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .overlay(Capsule().stroke(Color.primary.opacity(0.25), lineWidth: 1))
+        .contentShape(Capsule())
         .accessibilityElement(children: .combine)
     }
 
@@ -178,97 +193,101 @@ private struct ProfileContent: View {
 
     @ViewBuilder
     private var homeContent: some View {
-        favoritesButton
-        if let later = model.watchLater { WatchLaterBlock(collection: later) }
-        if let seen = model.watched { WatchedBlock(collection: seen) }
-        collectionsSection
-        reviewsSection
-        if model.isMe { savedSection }
+        FavoritesCollectionCard(user: user, movies: model.favorites, people: model.favoritePeople, isMe: model.isMe)
+        sectionPicker
+        switch activeSection {
+        case .posts: postsSection
+        case .collections: collectionsSection
+        case .saved: savedSection
+        case .watchLater: watchLaterSection
+        }
     }
 
-    private var favoritesButton: some View {
-        let list = model.favorites
-        return NavigationLink(value: ProfileRoute.favorites(user)) {
-            HStack(spacing: 12) {
-                Image(systemName: "heart.fill").font(.title3).foregroundStyle(.pink)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Favorite movies").font(.headline)
-                    Text(favoritesSubtitle(list)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+    /// «Watch later» личный — у чужого профиля его нет.
+    private var sections: [ProfileSection] {
+        ProfileSection.allCases.filter { model.isMe || $0 != .watchLater }
+    }
+
+    private var activeSection: ProfileSection { sections.contains(section) ? section : .collections }
+
+    /// Переключатель разделов: четыре (у чужого профиля три) «таблетки», выбранная залита.
+    private var sectionPicker: some View {
+        HStack(spacing: 6) {
+            ForEach(sections) { item in
+                let on = item == activeSection
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { section = item }
+                } label: {
+                    Text(item.title)
+                        .font(.footnote.weight(on ? .bold : .medium))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .foregroundStyle(on ? Color(.systemBackground) : .primary)
+                        .background(on ? Color.primary : Color.primary.opacity(0.08), in: Capsule())
                 }
-                Spacer(minLength: 8)
-                HStack(spacing: -14) {
-                    ForEach(Array(list.prefix(3).enumerated()), id: \.element.id) { index, fav in
-                        PosterImage(path: fav.posterPath, title: fav.title, size: .w185, ratio: 1.0)
-                            .frame(width: 34)
-                            .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2))
-                            .clipShape(Circle())
-                            .zIndex(Double(3 - index))
-                    }
-                }
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.primary.opacity(0.1)))
         }
-        .buttonStyle(.plain)
     }
 
-    private func favoritesSubtitle(_ list: [FavoriteMovie]) -> String {
-        if list.isEmpty {
-            return model.isMe
-                ? String(localized: "Add movies with the heart on a movie page")
-                : String(localized: "Nothing here yet")
+    /// Пока здесь отзывы и оценки; позже появятся обсуждения и опубликованные подборки.
+    private var postsSection: some View {
+        let list = model.reviews
+        return VStack(alignment: .leading, spacing: 12) {
+            if list.isEmpty {
+                sectionHint(
+                    model.isMe
+                        ? "Your reviews, ratings and discussions will appear here. Rate a movie to get started."
+                        : "No posts yet.")
+            } else {
+                LazyVStack(spacing: 12) { ForEach(list) { ReviewRow(review: $0, showMovie: true) } }
+            }
         }
-        return list.prefix(3).map(\.title).joined(separator: ", ") + (list.count > 3 ? "…" : "")
     }
 
     private var collectionsSection: some View {
-        let featured = model.featuredCollections
-        return VStack(alignment: .leading, spacing: 16) {
-            SectionLink(title: model.isMe ? "My collections" : "Collections", route: .collections(user))
-            if featured.isEmpty {
-                Text(
+        let list = model.collections
+        return VStack(alignment: .leading, spacing: 18) {
+            if model.isMe, let seen = model.watched { WatchedBlock(collection: seen) }
+            if list.isEmpty {
+                sectionHint(
                     model.isMe
                         ? "Create your first collection on the Collections tab."
-                        : "This user hasn't shared anything yet."
-                )
-                .foregroundStyle(.secondary).font(.subheadline)
+                        : "This user hasn't shared anything yet.")
             } else {
-                ShowcaseList(model: model, collections: featured)
+                ShowcaseList(model: model, collections: list)
             }
         }
     }
 
-    private var reviewsSection: some View {
-        let list = model.featuredReviews
-        return VStack(alignment: .leading, spacing: 12) {
-            SectionLink(title: model.isMe ? "My reviews" : "Reviews", route: .reviews(user))
-            if list.isEmpty {
-                Text(model.isMe ? "Rate movies and write reviews on their pages." : "No reviews yet.")
-                    .foregroundStyle(.secondary).font(.subheadline)
-            } else {
-                ForEach(list) { ReviewRow(review: $0, showMovie: true) }
-            }
-        }
-    }
-
-    // MARK: Сохранённые
-
-    /// Чужие подборки, сохранённые себе; блок показывается, только если они есть.
-    @ViewBuilder
     private var savedSection: some View {
         let list = model.savedCollections
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Saved collections").font(.headline).accessibilityAddTraits(.isHeader)
-                LazyVStack(spacing: 16) {
-                    ForEach(list) { SavedCollectionRow(collection: $0) }
+        return VStack(alignment: .leading, spacing: 12) {
+            if list.isEmpty {
+                sectionHint(model.isMe ? "Collections you save from other people will appear here." : "No saved collections yet.")
+            } else {
+                ShowcaseList(model: model, collections: list)
+            }
+        }
+    }
+
+    private var watchLaterSection: some View {
+        let items = model.watchLaterItems
+        return VStack(alignment: .leading, spacing: 12) {
+            if items.isEmpty {
+                sectionHint("Movies you save for later will appear here.")
+            } else {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(items) { CompactMovieRow(movie: Movie(item: $0)) }
                 }
             }
         }
+    }
+
+    private func sectionHint(_ text: LocalizedStringKey) -> some View {
+        Text(text).foregroundStyle(.secondary).font(.subheadline).padding(.top, 4)
     }
 
     private var closedNotice: some View {
@@ -313,13 +332,16 @@ struct DeleteAccountView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var password = ""
     @State private var errorMessage: String?
+    @State private var isBusy = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     Text(
-                        "Your profile, collections, reviews and favorites will be permanently deleted from this device. This cannot be undone."
+                        session.isCloud
+                            ? "Your account, profile, collections, reviews and favorites will be permanently deleted. This cannot be undone."
+                            : "Your profile, collections, reviews and favorites will be permanently deleted from this device. This cannot be undone."
                     )
                 }
                 Section("Confirm with your password") {
@@ -327,12 +349,23 @@ struct DeleteAccountView: View {
                 }
                 Section {
                     Button("Delete account and all data", role: .destructive) {
+                        if session.isCloud {
+                            isBusy = true
+                            Task {
+                                defer { isBusy = false }
+                                do {
+                                    try await session.deleteCloudAccount(password: password)
+                                    dismiss()
+                                } catch { errorMessage = userMessage(for: error) }
+                            }
+                            return
+                        }
                         do {
                             try session.deleteAccount(password: password)
                             dismiss()
                         } catch { errorMessage = userMessage(for: error) }
                     }
-                    .disabled(password.isEmpty)
+                    .disabled(password.isEmpty || isBusy)
                 }
             }
             .navigationTitle("Delete account")

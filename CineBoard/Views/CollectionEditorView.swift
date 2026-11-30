@@ -50,7 +50,7 @@ private struct CollectionEditorContent: View {
 }
 
 /// Выбор цвета карточки: предпросмотр, свои сохранённые цвета, готовые темы и свой градиент.
-private struct ThemeSection: View {
+struct ThemeSection: View {
     @Bindable var model: CollectionEditorViewModel
     private let columns = [GridItem(.adaptive(minimum: 54), spacing: 12)]
 

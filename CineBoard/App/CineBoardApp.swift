@@ -29,7 +29,7 @@ struct CineBoardApp: App {
             DemoSeeder.seedIfNeeded(container.mainContext)
             EditorialSeeder.seedIfNeeded(container.mainContext)
             self.container = container
-            _dependencies = State(initialValue: .local(context: container.mainContext, legacyDefaults: .standard))
+            _dependencies = State(initialValue: .local(context: container.mainContext, legacyDefaults: .standard, cloud: SupabaseBackend.makeIfConfigured()))
         } catch {
             fatalError("Could not open local storage: \(error)")
         }

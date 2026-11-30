@@ -153,7 +153,7 @@ struct DetailHeader: View {
     var body: some View {
         if backdropPath != nil || trailerKey != nil {
             Color.clear
-                .aspectRatio(16 / 9, contentMode: .fit)
+                .aspectRatio(1.2, contentMode: .fit)
                 .overlay {
                     GeometryReader { geo in
                         let pulled = max(0, geo.frame(in: .named(Self.scrollSpace)).minY)
@@ -164,7 +164,7 @@ struct DetailHeader: View {
                                 Color(.secondarySystemBackground)
                             }
                             if let trailerKey, autoplay {
-                                YouTubePlayerView(videoKey: trailerKey, muted: muted, zoom: 1.65) { state in
+                                YouTubePlayerView(videoKey: trailerKey, muted: muted, zoom: 1.45) { state in
                                     // Видео показываем, когда оно уже играет несколько секунд: к этому времени плеер YouTube прячет свои кнопки.
                                     if state == 1 {
                                         guard !playing, revealTask == nil else { return }
@@ -247,7 +247,7 @@ struct TrailerOverlay: View {
                 Color.black.ignoresSafeArea()
                 VStack(spacing: 14) {
                     YouTubePlayerView(videoKey: video.key, muted: false, controls: true, loop: false)
-                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .aspectRatio(1.2, contentMode: .fit)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if !landscape {
                         VStack(spacing: 4) {

@@ -34,10 +34,14 @@ private struct MovieDetailContent: View {
                     backdropPath: shown.backdropPath, trailerKey: trailer?.key, muted: $muted,
                     onOpenTrailer: openTrailer)
                 headerBlock
-                    .padding(.top, hasHeader ? -48 : 0)
+                    .padding(.top, hasHeader ? -135 : 0)
                     .padding(.horizontal)
                 actionRow
-                    .padding(.top, 10)
+                    .padding(.top, 6)
+                    .padding(.horizontal)
+                ratingBoxes
+                    .padding(.horizontal)
+                genreChips
                     .padding(.horizontal)
 
                 VStack(alignment: .leading, spacing: 16) {
@@ -58,6 +62,7 @@ private struct MovieDetailContent: View {
                     if let franchise = model.franchise, franchise.parts.count > 1 {
                         TitleStrip(title: franchise.name, movies: franchise.parts, highlightID: shown.id)
                     }
+                    TitleCollectionsSection(movie: shown)
                     if let extras = model.extras {
                         TitleStrip(title: shown.isSeries ? String(localized: "Similar series") : String(localized: "Similar movies"), movies: extras.similar)
                         TitleStrip(title: String(localized: "Recommended for you"), movies: extras.recommendations)
@@ -71,7 +76,12 @@ private struct MovieDetailContent: View {
             .padding(.bottom)
         }
         .coordinateSpace(name: DetailHeader.scrollSpace)
-        .preferredColorScheme(.dark)
+        // Страница фильма всегда тёмная. Не `preferredColorScheme`: он переопределяет тему всего окна и после ухода
+        // со страницы иногда «залипает», из-за чего смена светлой/тёмной темы в приложении не срабатывает.
+        .environment(\.colorScheme, .dark)
+        .background(Color(.systemBackground).environment(\.colorScheme, .dark).ignoresSafeArea())
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .tabBar)
         .ignoresSafeArea(edges: hasHeader ? .top : [])
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationTitle(hasHeader ? "" : shown.title)
@@ -103,35 +113,86 @@ private struct MovieDetailContent: View {
     // MARK: Блоки
 
     private var headerBlock: some View {
-        HStack(alignment: .top, spacing: 18) {
-            PosterImage(path: shown.posterPath, title: shown.title, size: .w500).frame(width: 140)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(shown.title).font(.title2.bold())
-                if shown.isSeries {
-                    Label("Series", systemImage: "tv").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                }
-                if let line = factsLine { Text(line).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
-                CommunityRatingLabel(rating: model.communityRating)
-                if let r = shown.voteAverage, r > 0 {
-                    Label("TMDB \(String(format: "%.1f", r))", systemImage: "star.fill")
-                        .font(.subheadline).foregroundStyle(.orange)
-                }
-                if let g = shown.genres, !g.isEmpty {
-                    Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+        VStack(spacing: 12) {
+            PosterImage(path: shown.posterPath, title: shown.title, size: .w500)
+                .frame(width: 205)
+                .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
+            Text(shown.title).font(.title.bold()).multilineTextAlignment(.center)
+            if shown.isSeries {
+                Label("Series", systemImage: "tv").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            factsRow
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Рейтинги в рамках под кнопками: пользователей CineBoard и TMDB.
+    private var ratingBoxes: some View {
+        HStack(spacing: 12) {
+            ratingBox(
+                icon: "person.2.fill", tint: .white,
+                value: model.communityRating.map { String(format: "%.1f", $0.average) } ?? "—",
+                caption: model.communityRating.map { "CineBoard · \(ratingsText($0.count))" } ?? "CineBoard · no ratings")
+            if let r = shown.voteAverage, r > 0 {
+                ratingBox(icon: "star.fill", tint: .orange, value: String(format: "%.1f", r), caption: "TMDB")
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func ratingBox(icon: String, tint: Color, value: String, caption: String) -> some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.subheadline).foregroundStyle(tint)
+                Text(value).font(.title3.weight(.bold))
+            }
+            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(minWidth: 110)
+        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.25), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var genreChips: some View {
+        if let g = shown.genres, !g.isEmpty {
+            FlowLayout(spacing: 6, centered: true) {
+                ForEach(g, id: \.name) { genre in
+                    Text(genre.name)
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 9).padding(.vertical, 4)
+                        .overlay(Capsule().stroke(Color.white.opacity(0.35), lineWidth: 1))
                 }
             }
+            .frame(maxWidth: .infinity)
         }
     }
 
-    /// Год · возраст · длительность в одну строку; возраст с плюсом («12+»).
-    private var factsLine: String? {
-        var parts: [String] = []
-        if let y = shown.year { parts.append(y) }
-        if let cert = model.extras?.certification, !cert.isEmpty {
-            parts.append(cert.allSatisfy(\.isNumber) ? cert + "+" : cert)
+    /// Год · возраст (в белой рамке, с плюсом: «12+») · длительность в одну строку.
+    @ViewBuilder
+    private var factsRow: some View {
+        let cert = model.extras?.certification.flatMap { $0.isEmpty ? nil : ($0.allSatisfy(\.isNumber) ? $0 + "+" : $0) }
+        let runtime = shown.runtime.flatMap { $0 > 0 ? (shown.isSeries ? "\($0) min/ep" : "\($0) min") : nil }
+        if shown.year != nil || cert != nil || runtime != nil {
+            HStack(spacing: 6) {
+                if let y = shown.year { Text(y) }
+                if let cert {
+                    if shown.year != nil { Text("·") }
+                    Text(cert)
+                        .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.white.opacity(0.8), lineWidth: 1))
+                        .accessibilityLabel("Age rating \(cert)")
+                }
+                if let runtime {
+                    if shown.year != nil || cert != nil { Text("·") }
+                    Text(runtime)
+                }
+            }
+            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
         }
-        if let rt = shown.runtime, rt > 0 { parts.append(shown.isSeries ? "\(rt) min/ep" : "\(rt) min") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// Четыре круглые стеклянные кнопки по центру под обложкой и информацией: просмотрено, сохранить, избранное, оценить.

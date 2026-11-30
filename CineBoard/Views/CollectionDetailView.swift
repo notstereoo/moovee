@@ -12,6 +12,7 @@ private struct CollectionDetailContent: View {
     @Bindable var model: CollectionDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var showEdit = false
+    @State private var showPublish = false
     @State private var editMode: EditMode = .inactive
     @State private var confirmDelete = false
     @State private var movieToSave: Movie?
@@ -48,17 +49,34 @@ private struct CollectionDetailContent: View {
                 )
                 .listRowSeparator(.hidden).listRowBackground(Color.clear).moveDisabled(true)
             } else if model.movies.isEmpty {
-                ContentUnavailableView.search(text: model.query).listRowSeparator(.hidden).listRowBackground(Color.clear).moveDisabled(true)
+                Group {
+                    if model.selectedGenres.isEmpty {
+                        ContentUnavailableView.search(text: model.query)
+                    } else {
+                        ContentUnavailableView(
+                            "No movies with these genres", systemImage: "line.3.horizontal.decrease.circle",
+                            description: Text("Tap a selected genre again to remove it from the filter."))
+                    }
+                }
+                .listRowSeparator(.hidden).listRowBackground(Color.clear).moveDisabled(true)
             } else {
                 ForEach(Array(model.movies.enumerated()), id: \.element.id) { index, movie in
-                    MovieRow(
-                        movie: movie, rating: model.communityRating(of: movie.id), reordering: editMode.isEditing,
-                        mirrored: index % 2 == 1, rank: collection.editorialKey.isEmpty ? nil : index + 1,
-                        onSave: { movieToSave = movie }
-                    )
+                    Group {
+                        if model.isCompact {
+                            CompactMovieRow(movie: movie, inList: true, linked: !editMode.isEditing)
+                        } else {
+                            MovieRow(
+                                movie: movie, rating: model.communityRating(of: movie.id), reordering: editMode.isEditing,
+                                mirrored: index % 2 == 1, rank: collection.editorialKey.isEmpty ? nil : index + 1,
+                                onSave: { movieToSave = movie }
+                            )
+                        }
+                    }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: model.isCompact ? 6 : 10, leading: 16, bottom: model.isCompact ? 6 : 10, trailing: 16))
                     .contextMenu {
                         ForEach(ownerActions(for: movie)) { a in
                             Button(role: a.isDestructive ? .destructive : nil) {
@@ -89,6 +107,14 @@ private struct CollectionDetailContent: View {
         .toolbar {
             if !collection.items.isEmpty && !editMode.isEditing {
                 ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        withAnimation(.snappy) { model.isCompact.toggle() }
+                    } label: {
+                        Image(systemName: model.isCompact ? "rectangle.grid.1x2" : "list.bullet")
+                    }
+                    .accessibilityLabel(model.isCompact ? "Show large rows" : "Show compact list")
+                }
+                ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Picker("Sort", selection: $model.sort) {
                             ForEach(CollectionSort.allCases) { Label($0.title, systemImage: $0.systemImage).tag($0) }
@@ -107,6 +133,9 @@ private struct CollectionDetailContent: View {
             } else if model.isOwner {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        if !collection.isSystem && !collection.items.isEmpty {
+                            Button("Publish to feed", systemImage: "paperplane") { showPublish = true }
+                        }
                         if !collection.isSystem { Button("Edit", systemImage: "pencil") { showEdit = true } }
                         if collection.items.count > 1 {
                             Button("Reorder movies", systemImage: "arrow.up.and.down.text.horizontal") {
@@ -126,6 +155,7 @@ private struct CollectionDetailContent: View {
             }
         }
         .sheet(isPresented: $showEdit) { CollectionEditorView(collection: collection) }
+        .sheet(isPresented: $showPublish) { PublishCollectionSheet(collection: collection) }
         .sheet(item: $movieToSave) { SaveToCollectionSheet(movie: $0) }
         .confirmationDialog(
             "Delete collection \"\(collection.title)\"?", isPresented: $confirmDelete, titleVisibility: .visible
@@ -186,10 +216,20 @@ private struct CollectionDetailContent: View {
             if !genres.isEmpty {
                 FlowLayout(spacing: 8) {
                     ForEach(genres, id: \.self) { genre in
-                        Text(genre)
-                            .font(.footnote.weight(.medium))
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .overlay(Capsule().stroke(Color.primary.opacity(0.28), lineWidth: 1))
+                        let on = model.selectedGenres.contains(genre)
+                        Button {
+                            withAnimation(.snappy) { model.toggleGenre(genre) }
+                        } label: {
+                            Text(genre)
+                                .font(.footnote.weight(on ? .bold : .medium))
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(on ? Color.primary.opacity(0.18) : .clear, in: Capsule())
+                                .overlay(Capsule().stroke(Color.primary.opacity(on ? 0.7 : 0.28), lineWidth: on ? 1.5 : 1))
+                        }
+                        .buttonStyle(.plain)
+                        .sensoryFeedback(.selection, trigger: on)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityHint("Filters movies by genre")
                     }
                 }
                 .padding(.top, 4)
