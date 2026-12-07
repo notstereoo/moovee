@@ -66,7 +66,7 @@ private struct CommentsContent: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(comment.authorName).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(comment.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
+                    Text(PostRules.ageText(of: comment.createdAt))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Text(comment.text).font(.subheadline).fixedSize(horizontal: false, vertical: true)

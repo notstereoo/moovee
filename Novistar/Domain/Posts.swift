@@ -82,6 +82,12 @@ enum FeedMode: String, CaseIterable, Identifiable {
 }
 
 enum PostRules {
+    /// «2 hr ago»; для только что созданного — «now» вместо «in 0 sec».
+    static func ageText(of date: Date, now: Date = .now) -> String {
+        guard now.timeIntervalSince(date) >= 60 else { return String(localized: "now") }
+        return date.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
+    }
+
     static let maxCaptionLength = 280
     static let feedLimit = 60
     static let maxCommentLength = 500

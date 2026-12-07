@@ -1,36 +1,11 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-
-    },
-    "  %lld characters left" : {
-
-    },
-    "·" : {
-
-    },
-    "“%@”" : {
-
-    },
-    "@%@" : {
-
-    },
-    "@%@ · %@" : {
-
-    },
-    "/10" : {
-
-    },
-    "#%lld" : {
-
-    },
-    "%@ · %@" : {
-
-    },
-    "%@'s collections" : {
-
-    },
+    "" : {},
+    "  %lld characters left" : {},
+    "#%lld" : {},
+    "%@ · %@" : {},
+    "%@'s collections" : {},
     "%@'s favorite %@" : {
       "localizations" : {
         "en" : {
@@ -41,1146 +16,409 @@
         }
       }
     },
-    "%@'s reviews" : {
-
-    },
-    "%lld" : {
-
-    },
-    "%lld / %lld" : {
-
-    },
-    "%lld characters left" : {
-
-    },
-    "%lld of %lld" : {
-
-    },
-    "%lld of 10" : {
-
-    },
-    "%lld series" : {
-
-    },
-    "%lld. %@" : {
-
-    },
-    "1 series" : {
-
-    },
-    "90–120 min" : {
-
-    },
-    "A collection can hold up to %lld movies." : {
-
-    },
-    "A few words about your taste" : {
-
-    },
-    "About" : {
-
-    },
-    "About me" : {
-
-    },
-    "Account" : {
-
-    },
-    "Accounts are stored only on this device." : {
-
-    },
-    "Acting" : {
-
-    },
-    "Actors and crew" : {
-
-    },
-    "Add a bio in Edit profile" : {
-
-    },
-    "Add movies from the feed and search with the plus button." : {
-
-    },
-    "Add movies with the heart on a movie page" : {
-
-    },
-    "Add to favorites" : {
-
-    },
-    "Added" : {
-
-    },
-    "Added to Watch later" : {
-
-    },
-    "Added to Watched" : {
-
-    },
-    "Age rating %@" : {
-
-    },
-    "All options" : {
-
-    },
-    "An account with this email already exists." : {
-
-    },
-    "Anime" : {
-
-    },
-    "Any" : {
-
-    },
-    "Author's order" : {
-
-    },
-    "Banner" : {
-
-    },
-    "Banner crop area" : {
-
-    },
-    "Be the first to rate this title." : {
-
-    },
-    "Behind the camera" : {
-
-    },
-    "Bottom color" : {
-
-    },
-    "Box office" : {
-
-    },
-    "Buy" : {
-
-    },
-    "by %@" : {
-
-    },
-    "By rating" : {
-
-    },
-    "By title" : {
-
-    },
-    "By year" : {
-
-    },
-    "Cache cleared" : {
-
-    },
-    "Cancel" : {
-
-    },
-    "Caption" : {
-
-    },
-    "Cast" : {
-
-    },
-    "Change profile photo" : {
-
-    },
-    "Characters left: %lld" : {
-
-    },
-    "Choose" : {
-
-    },
-    "Choose a rating" : {
-
-    },
-    "Choose poster from a movie…" : {
-
-    },
-    "Clear cache" : {
-
-    },
-    "Clear cached pictures and catalog pages?" : {
-
-    },
-    "Clear image cache" : {
-
-    },
-    "Close" : {
-
-    },
-    "Cloud sync is not configured." : {
-
-    },
-    "Collapse description" : {
-
-    },
-    "Collection actions" : {
-
-    },
-    "Collection published" : {
-
-    },
-    "Collection saved" : {
-
-    },
-    "Collection unavailable" : {
-
-    },
-    "Collections" : {
-
-    },
-    "Collections with this title" : {
-
-    },
-    "Collections you save from other people will appear here." : {
-
-    },
-    "Color" : {
-
-    },
-    "Coming soon" : {
-
-    },
-    "Confirm with your password" : {
-
-    },
-    "Could not load" : {
-
-    },
-    "Could not load more. Retry" : {
-
-    },
-    "Could not load this row." : {
-
-    },
-    "Could not reach the server. Check your connection and try again." : {
-
-    },
-    "Could not read the catalog response. Please try later." : {
-
-    },
-    "Could not read this image." : {
-
-    },
-    "Could not save changes. Please try again." : {
-
-    },
-    "Could not save data on this device. Please try again." : {
-
-    },
-    "Could not save the review. Please try again." : {
-
-    },
-    "Could not save to the cloud. Check your connection." : {
-
-    },
-    "Create account" : {
-
-    },
-    "Create collection" : {
-
-    },
-    "Create your first collection and save movies to it from the feed and search." : {
-
-    },
-    "Create your first collection on the Collections tab." : {
-
-    },
-    "Crew" : {
-
-    },
-    "Custom colors" : {
-
-    },
-    "Delete" : {
-
-    },
-    "Delete account" : {
-
-    },
-    "Delete account and all data" : {
-
-    },
-    "Delete account…" : {
-
-    },
-    "Delete collection" : {
-
-    },
-    "Delete collection \"%@\"?" : {
-
-    },
-    "Delete post" : {
-
-    },
-    "Delete review" : {
-
-    },
-    "Delete review?" : {
-
-    },
-    "Delete this post?" : {
-
-    },
-    "Demo profile" : {
-
-    },
-    "Description" : {
-
-    },
-    "Discover" : {
-
-    },
-    "Done" : {
-
-    },
-    "Drag to reposition. Use the slider to zoom." : {
-
-    },
-    "e.g. \"Movies for a rainy evening\"" : {
-
-    },
-    "Edit" : {
-
-    },
-    "Edit profile" : {
-
-    },
-    "Editing" : {
-
-    },
-    "Editorial" : {
-
-    },
-    "Email" : {
-
-    },
-    "Enter a collection title." : {
-
-    },
-    "Enter a valid email address." : {
-
-    },
-    "Error" : {
-
-    },
-    "Expand description" : {
-
-    },
-    "Favorite actors" : {
-
-    },
-    "Favorite directors" : {
-
-    },
-    "Favorite films" : {
-
-    },
-    "Favorite movies" : {
-
-    },
-    "Favorite series" : {
-
-    },
-    "Favorites" : {
-
-    },
-    "Feed" : {
-
-    },
-    "Filters" : {
-
-    },
-    "Filters movies by genre" : {
-
-    },
-    "Find a movie, a series, an actor or a director in the TMDB catalog." : {
-
-    },
-    "Find movies and build collections" : {
-
-    },
-    "Follow" : {
-
-    },
-    "Follow people to see the collections and reviews they publish. Discover shows posts from everyone." : {
-
-    },
-    "Followers" : {
-
-    },
-    "Following" : {
-
-    },
-    "Friends" : {
-
-    },
-    "Friends and other people will see your review in their feed." : {
-
-    },
-    "From" : {
-
-    },
-    "Genres" : {
-
-    },
-    "Give a rating from 1 to 10." : {
-
-    },
-    "Hidden gems" : {
-
-    },
-    "Home" : {
-
-    },
-    "Language" : {
-
-    },
-    "Length" : {
-
-    },
-    "less" : {
-
-    },
-    "Less" : {
-
-    },
-    "Like" : {
-
-    },
-    "Loading" : {
-
-    },
-    "Loading details…" : {
-
-    },
-    "Log in" : {
-
-    },
-    "Log out" : {
-
-    },
-    "Log out of your account?" : {
-
-    },
-    "Mark \"%@\" as watched" : {
-
-    },
-    "Mine" : {
-
-    },
-    "Minimum rating" : {
-
-    },
-    "Mode" : {
-
-    },
-    "more" : {
-
-    },
-    "More" : {
-
-    },
-    "Move and zoom — the circle is what will be visible." : {
-
-    },
-    "Move and zoom — the frame is what will be visible on your profile." : {
-
-    },
-    "Movie data by TMDB" : {
-
-    },
-    "Movie data provided by TMDB. This app uses the TMDB API but is not endorsed or certified by TMDB." : {
-
-    },
-    "Movie title" : {
-
-    },
-    "Movies" : {
-
-    },
-    "Movies in the catalog are unaffected, but the collection will be gone for good." : {
-
-    },
-    "Movies you have already seen" : {
-
-    },
-    "Movies you save for later" : {
-
-    },
-    "Movies you save for later will appear here." : {
-
-    },
-    "My collections" : {
-
-    },
-    "My colors" : {
-
-    },
-    "My review" : {
-
-    },
-    "My reviews" : {
-
-    },
-    "Name" : {
-
-    },
-    "Name, @username, actor" : {
-
-    },
-    "New collection" : {
-
-    },
-    "New releases" : {
-
-    },
-    "New series" : {
-
-    },
-    "Newest" : {
-
-    },
-    "Newest first" : {
-
-    },
-    "No collections yet" : {
-
-    },
-    "No connection to the catalog. Showing saved data." : {
-
-    },
-    "No connection. Check your internet and try again." : {
-
-    },
-    "No description available." : {
-
-    },
-    "No favorite actors yet" : {
-
-    },
-    "No favorite directors yet" : {
-
-    },
-    "No favorites yet" : {
-
-    },
-    "No followers yet" : {
-
-    },
-    "No internet connection. Check your network and try again." : {
-
-    },
-    "No movies with these genres" : {
-
-    },
-    "No movies yet" : {
-
-    },
-    "No Novistar ratings yet" : {
-
-    },
-    "No posts to discover" : {
-
-    },
-    "No posts yet." : {
-
-    },
-    "No reviews yet" : {
-
-    },
-    "No reviews yet." : {
-
-    },
-    "No reviews yet. Be the first!" : {
-
-    },
-    "No saved collections" : {
-
-    },
-    "No saved collections yet." : {
-
-    },
-    "Nobody found" : {
-
-    },
-    "Not added" : {
-
-    },
-    "Not following anyone yet" : {
-
-    },
-    "not selected" : {
-
-    },
-    "Nothing found" : {
-
-    },
-    "Nothing here yet" : {
-
-    },
-    "Nothing here yet." : {
-
-    },
-    "Nothing pinned — your newest %lld collections are shown." : {
-
-    },
-    "Nothing to show yet" : {
-
-    },
-    "Novistar" : {
-
-    },
-    "Novistar %@ · %@" : {
-
-    },
-    "OK" : {
-
-    },
-    "Only public collections can be published." : {
-
-    },
-    "Open author profile %@" : {
-
-    },
-    "Open still %lld" : {
-
-    },
-    "Opens the movie" : {
-
-    },
-    "Order and pin" : {
-
-    },
-    "Original language" : {
-
-    },
-    "Other collections" : {
-
-    },
-    "Other users will see it on your profile." : {
-
-    },
-    "Other users won't see your collections, favorite movies and review list. Reviews on movie pages remain visible to everyone." : {
-
-    },
-    "Other users' public collections will appear here." : {
-
-    },
-    "Over 2 hours" : {
-
-    },
-    "Password" : {
-
-    },
-    "Password (8+ characters)" : {
-
-    },
-    "Password must be at least 8 characters." : {
-
-    },
-    "People" : {
-
-    },
-    "Photo" : {
-
-    },
-    "Pick a picture" : {
-
-    },
-    "Pick several to narrow the results down." : {
-
-    },
-    "Pin to profile" : {
-
-    },
-    "Popular" : {
-
-    },
-    "Post actions" : {
-
-    },
-    "Poster: %@" : {
-
-    },
-    "Posts" : {
-
-    },
-    "Preview" : {
-
-    },
-    "Private" : {
-
-    },
-    "Private profile" : {
-
-    },
-    "Profile" : {
-
-    },
-    "Profile collections" : {
-
-    },
-    "Profile photo" : {
-
-    },
-    "Profile photo crop area" : {
-
-    },
-    "Profile poster" : {
-
-    },
-    "Profile poster updated" : {
-
-    },
-    "Profile unavailable" : {
-
-    },
-    "Public" : {
-
-    },
-    "Public collection" : {
-
-    },
-    "Publish" : {
-
-    },
-    "Publish collection" : {
-
-    },
-    "Publish to feed" : {
-
-    },
-    "Published a collection" : {
-
-    },
-    "Published collections and reviews from other people will show up here." : {
-
-    },
-    "Rate" : {
-
-    },
-    "Rate movies and write reviews on their pages." : {
-
-    },
-    "Rated %lld of 10" : {
-
-    },
-    "Rating" : {
-
-    },
-    "Rating %lld of 10" : {
-
-    },
-    "Recommended for you" : {
-
-    },
-    "Remove" : {
-
-    },
-    "Remove from favorites" : {
-
-    },
-    "Remove from saved collections" : {
-
-    },
-    "Remove poster" : {
-
-    },
-    "Remove profile photo" : {
-
-    },
-    "Removed from %@" : {
-
-    },
-    "Removed from saved" : {
-
-    },
-    "Removed from Watched" : {
-
-    },
-    "Removes downloaded pictures and saved catalog pages. Your collections and reviews are not affected." : {
-
-    },
-    "Rent" : {
-
-    },
-    "Reorder movies" : {
-
-    },
-    "Reset filters" : {
-
-    },
-    "Results" : {
-
-    },
-    "Retry" : {
-
-    },
-    "Review" : {
-
-    },
-    "Review published" : {
-
-    },
-    "Reviews" : {
-
-    },
-    "Save" : {
-
-    },
-    "Save \"%@\" to a collection" : {
-
-    },
-    "Save collection" : {
-
-    },
-    "Save movies to your collections or favorites, or search for any movie above." : {
-
-    },
-    "Save to collection" : {
-
-    },
-    "Save to my colors" : {
-
-    },
-    "Saved" : {
-
-    },
-    "Saved to %@" : {
-
-    },
-    "Saved. Change collections" : {
-
-    },
-    "Saved. Change collections for \"%@\"" : {
-
-    },
-    "Saves" : {
-
-    },
-    "Say something about this collection (optional)" : {
-
-    },
-    "Search any movie or series" : {
-
-    },
-    "Search in collection" : {
-
-    },
-    "Search movies, series and people" : {
-
-    },
-    "Seasons" : {
-
-    },
-    "Section" : {
-
-    },
-    "Series" : {
-
-    },
-    "Series collections" : {
-
-    },
-    "Series title" : {
-
-    },
-    "Set as profile poster" : {
-
-    },
-    "Settings" : {
-
-    },
-    "Share" : {
-
-    },
-    "Show" : {
-
-    },
-    "Show all %lld" : {
-
-    },
-    "Show compact list" : {
-
-    },
-    "Show large rows" : {
-
-    },
-    "Show less" : {
-
-    },
-    "Shown on your profile" : {
-
-    },
-    "Shown on your profile. Names don't have to be unique. Your @%@ username can't be changed." : {
-
-    },
-    "Shows all" : {
-
-    },
-    "Sign up" : {
-
-    },
-    "Similar movies" : {
-
-    },
-    "Similar series" : {
-
-    },
-    "Sort" : {
-
-    },
-    "Sort by" : {
-
-    },
-    "Stills" : {
-
-    },
-    "Storage" : {
-
-    },
-    "Stream" : {
-
-    },
-    "Streaming data by JustWatch" : {
-
-    },
-    "Tap a selected genre again to remove it from the filter." : {
-
-    },
-    "Tap the bookmark on other people's collections to keep them here." : {
-
-    },
-    "Tap the heart on a director's page to add them here." : {
-
-    },
-    "Tap the heart on a movie or an actor's page to add it here." : {
-
-    },
-    "Tap the heart on an actor's page to add them here." : {
-
-    },
-    "The author made this collection private." : {
-
-    },
-    "The caption is too long." : {
-
-    },
-    "The catalog has temporarily limited requests. Wait a moment and try again." : {
-
-    },
-    "The catalog is temporarily unavailable (code %lld). Please try later." : {
-
-    },
-    "The picture from the movie you choose appears at the top of your profile." : {
-
-    },
-    "The review is too long: at most %lld characters." : {
-
-    },
-    "The same gradient looks brighter in light mode and calmer in dark mode. Others see your color too." : {
-
-    },
-    "The TMDB key was rejected. Check the value in Config/Secrets.xcconfig." : {
-
-    },
-    "themoviedb.org" : {
-
-    },
-    "This built-in collection can't be changed or deleted." : {
-
-    },
-    "This collection has no movies yet." : {
-
-    },
-    "This collection is not available." : {
-
-    },
-    "This collection is private. Publishing makes it public so everyone can see it." : {
-
-    },
-    "This is how your profile will look." : {
-
-    },
-    "This is your own collection — it is already on your profile." : {
-
-    },
-    "This profile is private" : {
-
-    },
-    "This title has no picture to use." : {
-
-    },
-    "This user has hidden their collections, favorite movies and reviews." : {
-
-    },
-    "This user hasn't picked any favorite actors yet." : {
-
-    },
-    "This user hasn't picked any favorite directors yet." : {
-
-    },
-    "This user hasn't picked any favorites yet." : {
-
-    },
-    "This user hasn't shared anything yet." : {
-
-    },
-    "This username is taken. Choose another one." : {
-
-    },
-    "Title" : {
-
-    },
-    "TMDB %@" : {
-
-    },
-    "TMDB key is not set. Add it to Config/Secrets.xcconfig (see README)." : {
-
-    },
-    "To" : {
-
-    },
-    "Too many attempts. Try again in %lld min." : {
-
-    },
-    "Too many attempts. Try again in %lld s." : {
-
-    },
-    "Top color" : {
-
-    },
-    "Top rated" : {
-
-    },
-    "Top rated of all time" : {
-
-    },
-    "Touch and hold to reorder" : {
-
-    },
-    "Trending now" : {
-
-    },
-    "Try changing your query or check the spelling." : {
-
-    },
-    "Try changing your query." : {
-
-    },
-    "Type" : {
-
-    },
-    "Under 90 min" : {
-
-    },
-    "Under 90 minutes" : {
-
-    },
-    "Unfollow" : {
-
-    },
-    "Unlike" : {
-
-    },
-    "Unpin" : {
-
-    },
-    "Up to %lld. Drag to change the order." : {
-
-    },
-    "Use this poster" : {
-
-    },
-    "Username" : {
-
-    },
-    "Username: 3–20 characters, Latin letters, digits and \"_\"." : {
-
-    },
-    "Users" : {
-
-    },
-    "Version" : {
-
-    },
-    "Visible only to you." : {
-
-    },
-    "Watch later" : {
-
-    },
-    "Watched" : {
-
-    },
-    "Watched. Tap to remove \"%@\" from Watched" : {
-
-    },
-    "What do you think about the movie? (optional)" : {
-
-    },
-    "What is this collection about" : {
-
-    },
-    "Where to watch" : {
-
-    },
-    "Wrong email or password." : {
-
-    },
-    "Wrong username or password." : {
-
-    },
-    "Year" : {
-
-    },
-    "You can have at most %lld favorite actors. Remove one to add a new one." : {
-
-    },
-    "You can have at most %lld favorite directors. Remove one to add a new one." : {
-
-    },
-    "You can have at most %lld favorite movies. Remove one to add a new one." : {
-
-    },
-    "You can have at most %lld favorite series. Remove one to add a new one." : {
-
-    },
-    "You can only edit your own collections." : {
-
-    },
-    "You can only edit your own reviews." : {
-
-    },
-    "You can pin up to %lld collections. Unpin one first." : {
-
-    },
-    "You can't follow yourself." : {
-
-    },
-    "Your account is stored in the cloud." : {
-
-    },
-    "Your account, profile, collections, reviews and favorites will be permanently deleted. This cannot be undone." : {
-
-    },
-    "Your followers will see this post, and it can show up in recommendations." : {
-
-    },
-    "Your gradient" : {
-
-    },
-    "Your profile, collections, reviews and favorites will be permanently deleted from this device. This cannot be undone." : {
-
-    },
-    "Your rating" : {
-
-    },
-    "Your reviews, ratings and discussions will appear here. Rate a movie to get started." : {
-
-    },
-    "Zoom" : {
-
-    }
+    "%@'s reviews" : {},
+    "%lld" : {},
+    "%lld / %lld" : {},
+    "%lld characters left" : {},
+    "%lld of %lld" : {},
+    "%lld of 10" : {},
+    "%lld series" : {},
+    "%lld. %@" : {},
+    "/10" : {},
+    "1 series" : {},
+    "90–120 min" : {},
+    "@%@" : {},
+    "@%@ · %@" : {},
+    "A collection can hold up to %lld movies." : {},
+    "A few words about your taste" : {},
+    "About" : {},
+    "About me" : {},
+    "Account" : {},
+    "Accounts are stored only on this device." : {},
+    "Acting" : {},
+    "Actors and crew" : {},
+    "Add a bio in Edit profile" : {},
+    "Add a comment" : {},
+    "Add movies from the feed and search with the plus button." : {},
+    "Add movies with the heart on a movie page" : {},
+    "Add to favorites" : {},
+    "Added" : {},
+    "Added to Watch later" : {},
+    "Added to Watched" : {},
+    "Age rating %@" : {},
+    "All options" : {},
+    "An account with this email already exists." : {},
+    "Anime" : {},
+    "Any" : {},
+    "Author's order" : {},
+    "Banner" : {},
+    "Banner crop area" : {},
+    "Be the first to comment." : {},
+    "Be the first to rate this title." : {},
+    "Behind the camera" : {},
+    "Bottom color" : {},
+    "Box office" : {},
+    "Buy" : {},
+    "By rating" : {},
+    "By title" : {},
+    "By year" : {},
+    "Cache cleared" : {},
+    "Cancel" : {},
+    "Caption" : {},
+    "Cast" : {},
+    "Change profile photo" : {},
+    "Characters left: %lld" : {},
+    "Choose" : {},
+    "Choose a rating" : {},
+    "Choose poster from a movie…" : {},
+    "Clear cache" : {},
+    "Clear cached pictures and catalog pages?" : {},
+    "Clear image cache" : {},
+    "Close" : {},
+    "Cloud sync is not configured." : {},
+    "Collapse description" : {},
+    "Collection actions" : {},
+    "Collection published" : {},
+    "Collection saved" : {},
+    "Collection unavailable" : {},
+    "Collections" : {},
+    "Collections with this title" : {},
+    "Collections you save from other people will appear here." : {},
+    "Color" : {},
+    "Coming soon" : {},
+    "Comments" : {},
+    "Confirm with your password" : {},
+    "Could not load" : {},
+    "Could not load more. Retry" : {},
+    "Could not load this row." : {},
+    "Could not reach the server. Check your connection and try again." : {},
+    "Could not read the catalog response. Please try later." : {},
+    "Could not read this image." : {},
+    "Could not save changes. Please try again." : {},
+    "Could not save data on this device. Please try again." : {},
+    "Could not save the review. Please try again." : {},
+    "Could not save to the cloud. Check your connection." : {},
+    "Create account" : {},
+    "Create collection" : {},
+    "Create your first collection and save movies to it from the feed and search." : {},
+    "Create your first collection on the Collections tab." : {},
+    "Crew" : {},
+    "Custom colors" : {},
+    "Delete" : {},
+    "Delete account" : {},
+    "Delete account and all data" : {},
+    "Delete account…" : {},
+    "Delete collection" : {},
+    "Delete collection \"%@\"?" : {},
+    "Delete post" : {},
+    "Delete review" : {},
+    "Delete review?" : {},
+    "Delete this post?" : {},
+    "Demo profile" : {},
+    "Description" : {},
+    "Discover" : {},
+    "Done" : {},
+    "Drag to reposition. Use the slider to zoom." : {},
+    "Edit" : {},
+    "Edit profile" : {},
+    "Editing" : {},
+    "Editorial" : {},
+    "Email" : {},
+    "Enter a collection title." : {},
+    "Enter a valid email address." : {},
+    "Error" : {},
+    "Expand description" : {},
+    "Favorite actors" : {},
+    "Favorite directors" : {},
+    "Favorite films" : {},
+    "Favorite movies" : {},
+    "Favorite series" : {},
+    "Favorites" : {},
+    "Feed" : {},
+    "Filters" : {},
+    "Filters movies by genre" : {},
+    "Find a movie, a series, an actor or a director in the TMDB catalog." : {},
+    "Find movies and build collections" : {},
+    "Follow" : {},
+    "Follow people to see the collections and reviews they publish. Discover shows posts from everyone." : {},
+    "Followers" : {},
+    "Following" : {},
+    "Friends" : {},
+    "Friends and other people will see your review in their feed." : {},
+    "From" : {},
+    "Genres" : {},
+    "Give a rating from 1 to 10." : {},
+    "Harassment or hate" : {},
+    "Hidden gems" : {},
+    "Home" : {},
+    "Inappropriate content" : {},
+    "Language" : {},
+    "Length" : {},
+    "Less" : {},
+    "Like" : {},
+    "Loading" : {},
+    "Loading details…" : {},
+    "Log in" : {},
+    "Log out" : {},
+    "Log out of your account?" : {},
+    "Mark \"%@\" as watched" : {},
+    "Mine" : {},
+    "Minimum rating" : {},
+    "Mode" : {},
+    "More" : {},
+    "Move and zoom — the circle is what will be visible." : {},
+    "Move and zoom — the frame is what will be visible on your profile." : {},
+    "Movie data by TMDB" : {},
+    "Movie data provided by TMDB. This app uses the TMDB API but is not endorsed or certified by TMDB." : {},
+    "Movie title" : {},
+    "Movies" : {},
+    "Movies in the catalog are unaffected, but the collection will be gone for good." : {},
+    "Movies you have already seen" : {},
+    "Movies you save for later" : {},
+    "Movies you save for later will appear here." : {},
+    "My collections" : {},
+    "My colors" : {},
+    "My review" : {},
+    "My reviews" : {},
+    "Name" : {},
+    "Name, @username, actor" : {},
+    "New collection" : {},
+    "New releases" : {},
+    "New series" : {},
+    "Newest" : {},
+    "Newest first" : {},
+    "No Novistar ratings yet" : {},
+    "No collections yet" : {},
+    "No comments yet" : {},
+    "No connection to the catalog. Showing saved data." : {},
+    "No connection. Check your internet and try again." : {},
+    "No description available." : {},
+    "No favorite actors yet" : {},
+    "No favorite directors yet" : {},
+    "No favorites yet" : {},
+    "No followers yet" : {},
+    "No internet connection. Check your network and try again." : {},
+    "No movies with these genres" : {},
+    "No movies yet" : {},
+    "No posts to discover" : {},
+    "No posts yet." : {},
+    "No reviews yet" : {},
+    "No reviews yet." : {},
+    "No reviews yet. Be the first!" : {},
+    "No saved collections" : {},
+    "No saved collections yet." : {},
+    "Nobody found" : {},
+    "Not added" : {},
+    "Not following anyone yet" : {},
+    "Nothing found" : {},
+    "Nothing here yet" : {},
+    "Nothing here yet." : {},
+    "Nothing pinned — your newest %lld collections are shown." : {},
+    "Nothing to show yet" : {},
+    "Novistar" : {},
+    "Novistar %@ · %@" : {},
+    "OK" : {},
+    "Only public collections can be published." : {},
+    "Open author profile %@" : {},
+    "Open still %lld" : {},
+    "Opens the movie" : {},
+    "Order and pin" : {},
+    "Original language" : {},
+    "Other collections" : {},
+    "Other users will see it on your profile." : {},
+    "Other users won't see your collections, favorite movies and review list. Reviews on movie pages remain visible to everyone." : {},
+    "Other users' public collections will appear here." : {},
+    "Over 2 hours" : {},
+    "Password" : {},
+    "Password (8+ characters)" : {},
+    "Password must be at least 8 characters." : {},
+    "People" : {},
+    "Photo" : {},
+    "Pick a picture" : {},
+    "Pick several to narrow the results down." : {},
+    "Pin to profile" : {},
+    "Popular" : {},
+    "Post actions" : {},
+    "Poster: %@" : {},
+    "Posts" : {},
+    "Preview" : {},
+    "Private" : {},
+    "Private profile" : {},
+    "Profile" : {},
+    "Profile collections" : {},
+    "Profile photo" : {},
+    "Profile photo crop area" : {},
+    "Profile poster" : {},
+    "Profile poster updated" : {},
+    "Profile unavailable" : {},
+    "Public" : {},
+    "Public collection" : {},
+    "Publish" : {},
+    "Publish collection" : {},
+    "Publish to feed" : {},
+    "Published a collection" : {},
+    "Published collections and reviews from other people will show up here." : {},
+    "Rate" : {},
+    "Rate movies and write reviews on their pages." : {},
+    "Rated %lld of 10" : {},
+    "Rating" : {},
+    "Rating %lld of 10" : {},
+    "Recommended for you" : {},
+    "Remove" : {},
+    "Remove from favorites" : {},
+    "Remove from saved collections" : {},
+    "Remove poster" : {},
+    "Remove profile photo" : {},
+    "Removed from %@" : {},
+    "Removed from Watched" : {},
+    "Removed from saved" : {},
+    "Removes downloaded pictures and saved catalog pages. Your collections and reviews are not affected." : {},
+    "Rent" : {},
+    "Reorder movies" : {},
+    "Report" : {},
+    "Reset filters" : {},
+    "Results" : {},
+    "Retry" : {},
+    "Review" : {},
+    "Review published" : {},
+    "Reviews" : {},
+    "Save" : {},
+    "Save \"%@\" to a collection" : {},
+    "Save collection" : {},
+    "Save movies to your collections or favorites, or search for any movie above." : {},
+    "Save to collection" : {},
+    "Save to my colors" : {},
+    "Saved" : {},
+    "Saved to %@" : {},
+    "Saved. Change collections" : {},
+    "Saved. Change collections for \"%@\"" : {},
+    "Saves" : {},
+    "Say something about this collection (optional)" : {},
+    "Search any movie or series" : {},
+    "Search in collection" : {},
+    "Search movies, series and people" : {},
+    "Seasons" : {},
+    "Section" : {},
+    "Send comment" : {},
+    "Series" : {},
+    "Series collections" : {},
+    "Series title" : {},
+    "Set as profile poster" : {},
+    "Settings" : {},
+    "Share" : {},
+    "Sharing posts is coming soon" : {},
+    "Show" : {},
+    "Show all %lld" : {},
+    "Show compact list" : {},
+    "Show large rows" : {},
+    "Show less" : {},
+    "Shown on your profile" : {},
+    "Shown on your profile. Names don't have to be unique. Your @%@ username can't be changed." : {},
+    "Shows all" : {},
+    "Sign up" : {},
+    "Similar movies" : {},
+    "Similar series" : {},
+    "Something else" : {},
+    "Sort" : {},
+    "Sort by" : {},
+    "Spam" : {},
+    "Spoiler" : {},
+    "Stills" : {},
+    "Storage" : {},
+    "Stream" : {},
+    "Streaming data by JustWatch" : {},
+    "TMDB %@" : {},
+    "TMDB key is not set. Add it to Config/Secrets.xcconfig (see README)." : {},
+    "Tap a selected genre again to remove it from the filter." : {},
+    "Tap the bookmark on other people's collections to keep them here." : {},
+    "Tap the heart on a director's page to add them here." : {},
+    "Tap the heart on a movie or an actor's page to add it here." : {},
+    "Tap the heart on an actor's page to add them here." : {},
+    "Thanks. Your report was sent." : {},
+    "The TMDB key was rejected. Check the value in Config/Secrets.xcconfig." : {},
+    "The author made this collection private." : {},
+    "The caption is too long." : {},
+    "The catalog has temporarily limited requests. Wait a moment and try again." : {},
+    "The catalog is temporarily unavailable (code %lld). Please try later." : {},
+    "The comment is too long." : {},
+    "The picture from the movie you choose appears at the top of your profile." : {},
+    "The review is too long: at most %lld characters." : {},
+    "The same gradient looks brighter in light mode and calmer in dark mode. Others see your color too." : {},
+    "The server could not complete this. Please try again later." : {},
+    "This built-in collection can't be changed or deleted." : {},
+    "This collection has no movies yet." : {},
+    "This collection is not available." : {},
+    "This collection is private. Publishing makes it public so everyone can see it." : {},
+    "This is how your profile will look." : {},
+    "This is your own collection — it is already on your profile." : {},
+    "This profile is private" : {},
+    "This title has no picture to use." : {},
+    "This user has hidden their collections, favorite movies and reviews." : {},
+    "This user hasn't picked any favorite actors yet." : {},
+    "This user hasn't picked any favorite directors yet." : {},
+    "This user hasn't picked any favorites yet." : {},
+    "This user hasn't shared anything yet." : {},
+    "This username is taken. Choose another one." : {},
+    "Title" : {},
+    "To" : {},
+    "Too many attempts. Try again in %lld min." : {},
+    "Too many attempts. Try again in %lld s." : {},
+    "Top color" : {},
+    "Top rated" : {},
+    "Top rated of all time" : {},
+    "Touch and hold to reorder" : {},
+    "Trending now" : {},
+    "Try changing your query or check the spelling." : {},
+    "Try changing your query." : {},
+    "Type" : {},
+    "Under 90 min" : {},
+    "Under 90 minutes" : {},
+    "Unfollow" : {},
+    "Unlike" : {},
+    "Unpin" : {},
+    "Up to %lld. Drag to change the order." : {},
+    "Use this poster" : {},
+    "Username" : {},
+    "Username: 3–20 characters, Latin letters, digits and \"_\"." : {},
+    "Users" : {},
+    "Version" : {},
+    "Visible only to you." : {},
+    "Watch later" : {},
+    "Watched" : {},
+    "Watched. Tap to remove \"%@\" from Watched" : {},
+    "What do you think about the movie? (optional)" : {},
+    "What is this collection about" : {},
+    "Where to watch" : {},
+    "Why are you reporting this post?" : {},
+    "Write something first." : {},
+    "Wrong email or password." : {},
+    "Wrong username or password." : {},
+    "Year" : {},
+    "You can have at most %lld favorite actors. Remove one to add a new one." : {},
+    "You can have at most %lld favorite directors. Remove one to add a new one." : {},
+    "You can have at most %lld favorite movies. Remove one to add a new one." : {},
+    "You can have at most %lld favorite series. Remove one to add a new one." : {},
+    "You can only edit your own collections." : {},
+    "You can only edit your own reviews." : {},
+    "You can pin up to %lld collections. Unpin one first." : {},
+    "You can't follow yourself." : {},
+    "Your account is stored in the cloud." : {},
+    "Your account, profile, collections, reviews and favorites will be permanently deleted. This cannot be undone." : {},
+    "Your followers will see this post, and it can show up in recommendations." : {},
+    "Your gradient" : {},
+    "Your profile, collections, reviews and favorites will be permanently deleted from this device. This cannot be undone." : {},
+    "Your rating" : {},
+    "Your reviews, ratings and discussions will appear here. Rate a movie to get started." : {},
+    "Zoom" : {},
+    "by %@" : {},
+    "e.g. \"Movies for a rainy evening\"" : {},
+    "less" : {},
+    "more" : {},
+    "not selected" : {},
+    "now" : {},
+    "themoviedb.org" : {},
+    "·" : {},
+    "“%@”" : {}
   },
   "version" : "1.0"
 }

@@ -133,7 +133,7 @@ private struct PostRow: View {
                     Button("Report", systemImage: "flag", role: .destructive) { chooseReason = true }
                 }
             } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Color.secondary)
                     .frame(width: 34, height: 34).contentShape(Rectangle())
             }
             .accessibilityLabel("Post actions")
@@ -146,7 +146,7 @@ private struct PostRow: View {
             AvatarView(name: post.authorName, imageData: author?.avatarData, size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(post.authorName).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text("@\(post.authorUsername) · \(post.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
+                Text("@\(post.authorUsername) · \(PostRules.ageText(of: post.createdAt))")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
