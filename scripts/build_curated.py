@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Собирает редакционные подборки (CineBoard/Resources/curated.json) из каталога TMDB.
+"""Собирает редакционные подборки (Novistar/Resources/curated.json) из каталога TMDB.
 
 Ключ берётся из Config/Secrets.xcconfig и никуда не печатается. Запуск: python3 scripts/build_curated.py
 Списки фиксируются в файле, поэтому подборки одинаковы у всех и работают без сети.
@@ -99,6 +99,6 @@ for d in DEFS:
     c = build(d)
     print(f"{c['id']:18} {len(c['items']):2}  " + ", ".join(i["title"] for i in c["items"][:4]), file=sys.stderr)
     result.append(c)
-path = os.path.join(ROOT, "CineBoard/Resources/curated.json")
+path = os.path.join(ROOT, "Novistar/Resources/curated.json")
 json.dump({"version": 1, "collections": result}, open(path, "w"), ensure_ascii=False, indent=1)
 print("saved", path, file=sys.stderr)

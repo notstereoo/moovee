@@ -1,0 +1,280 @@
+import Foundation
+import SwiftData
+import Supabase
+
+/// Найденный пользователь в поиске.
+struct UserHit: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let username: String
+    let name: String
+}
+
+/// Чужие профили с сервера. Экраны приложения работают с SwiftData, поэтому открытые профили, их открытые
+/// подборки, оценки, отзывы и подписки копируются в локальную базу (кэш; источник правды — сервер).
+/// Свой аккаунт этим слоем не перезаписывается.
+@MainActor @Observable
+final class RemoteDirectory {
+    private(set) var revision = 0
+    @ObservationIgnored private let client: SupabaseClient
+    @ObservationIgnored private let context: ModelContext
+    @ObservationIgnored private var lastSync: [UUID: Date] = [:]
+
+    init(client: SupabaseClient, context: ModelContext) {
+        self.client = client
+        self.context = context
+    }
+
+    private var myID: UUID? { client.auth.currentUser?.id }
+
+    // MARK: Поиск
+
+    private struct HitRow: Decodable {
+        let id: UUID
+        let username: String
+        let displayName: String
+        enum CodingKeys: String, CodingKey { case id, username, displayName = "display_name" }
+    }
+
+    /// По имени и никнейму; запрос с «@» ищет только по никнейму.
+    func search(_ text: String) async throws -> [UserHit] {
+        let byUsername = text.hasPrefix("@")
+        // Символы, ломающие синтаксис фильтра PostgREST, убираем.
+        let q = String(text.drop { $0 == "@" }.filter { !",()*%\\\"".contains($0) })
+            .trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return [] }
+        var query = client.from("profiles").select("id, username, display_name")
+        query = byUsername
+            ? query.ilike("username", pattern: "%\(q)%")
+            : query.or("username.ilike.*\(q)*,display_name.ilike.*\(q)*")
+        let rows: [HitRow] = try await query.order("username").limit(20).execute().value
+        return rows.filter { $0.id != myID }.map {
+            UserHit(id: $0.id, username: $0.username, name: $0.displayName.isEmpty ? $0.username : $0.displayName)
+        }
+    }
+
+    // MARK: Профиль целиком
+
+    private struct MediaRow: Decodable {
+        let title: String
+        let year: String?
+        let posterPath: String?
+        let runtime: Int?
+        let genres: String?
+        enum CodingKeys: String, CodingKey { case title, year, runtime, genres, posterPath = "poster_path" }
+    }
+
+    private struct ItemRow: Decodable {
+        let id: UUID
+        let mediaType: String
+        let tmdbID: Int
+        let addedAt: Date
+        let position: Int
+        let media: MediaRow
+        enum CodingKeys: String, CodingKey {
+            case id, position, media
+            case mediaType = "media_type", tmdbID = "tmdb_id", addedAt = "added_at"
+        }
+    }
+
+    private struct CollectionRow: Decodable {
+        let id: UUID
+        let title: String
+        let details: String
+        let coverPosterPath: String?
+        let themeID: String
+        let pinPosition: Int
+        let createdAt: Date
+        let items: [ItemRow]
+        enum CodingKeys: String, CodingKey {
+            case id, title, details, items = "collection_items"
+            case coverPosterPath = "cover_poster_path", themeID = "theme_id"
+            case pinPosition = "pin_position", createdAt = "created_at"
+        }
+    }
+
+    private struct RatingRow: Decodable {
+        let mediaType: String
+        let tmdbID: Int
+        let rating: Int
+        let createdAt: Date
+        let media: MediaRow
+        enum CodingKeys: String, CodingKey {
+            case rating, media
+            case mediaType = "media_type", tmdbID = "tmdb_id", createdAt = "created_at"
+        }
+    }
+
+    private struct ReviewRow: Decodable {
+        let id: UUID
+        let mediaType: String
+        let tmdbID: Int
+        let body: String
+        enum CodingKeys: String, CodingKey { case id, body, mediaType = "media_type", tmdbID = "tmdb_id" }
+    }
+
+    private struct FollowRow: Decodable {
+        let followerID: UUID
+        let followeeID: UUID
+        enum CodingKeys: String, CodingKey { case followerID = "follower_id", followeeID = "followee_id" }
+    }
+
+    /// Копирует чужой профиль в локальную базу. Повторы чаще чем раз в 30 секунд пропускаются.
+    @discardableResult
+    func sync(userID: UUID) async throws -> UserAccount? {
+        if userID == myID { return user(userID) }
+        if let last = lastSync[userID], Date().timeIntervalSince(last) < 30 { return user(userID) }
+        let profile: CloudProfile = try await client.from("profiles").select().eq("id", value: userID).single()
+            .execute().value
+        let collections: [CollectionRow] = try await client.from("collections")
+            .select("*, collection_items(id, media_type, tmdb_id, added_at, position, media(title, year, poster_path, runtime, genres))")
+            .eq("owner_id", value: userID).eq("is_public", value: true).execute().value
+        let ratings: [RatingRow] = try await client.from("ratings")
+            .select("media_type, tmdb_id, rating, created_at, media(title, year, poster_path, runtime, genres)")
+            .eq("user_id", value: userID).execute().value
+        let reviews: [ReviewRow] = try await client.from("reviews").select("id, media_type, tmdb_id, body")
+            .eq("author_id", value: userID).execute().value
+        let follows: [FollowRow] = try await client.from("follows").select("follower_id, followee_id")
+            .or("follower_id.eq.\(userID.uuidString),followee_id.eq.\(userID.uuidString)").execute().value
+        let avatar: Data? = if let path = profile.avatarPath {
+            try? await client.storage.from("avatars").download(path: path)
+        } else { nil }
+
+        let account = upsert(profile)
+        if let avatar { account.avatarData = avatar }
+        apply(collections, to: account)
+        apply(ratings, reviews: reviews, to: account)
+        try await mirrorProfiles(Set(follows.flatMap { [$0.followerID, $0.followeeID] }))
+        replaceFollows(follows, where: { $0.followerID == userID || $0.followeeID == userID })
+        try context.save()
+        lastSync[userID] = .now
+        revision += 1
+        return account
+    }
+
+    /// Мои подписки с сервера (после входа и если запись подписки не удалась).
+    func syncMyFollows(me: UUID) async {
+        do {
+            let follows: [FollowRow] = try await client.from("follows").select("follower_id, followee_id")
+                .eq("follower_id", value: me).execute().value
+            try await mirrorProfiles(Set(follows.map(\.followeeID)))
+            replaceFollows(follows, where: { $0.followerID == me })
+            try context.save()
+            revision += 1
+        } catch {
+            // Нет сети: остаются прежние подписки.
+        }
+    }
+
+    // MARK: Внутреннее
+
+    private func user(_ id: UUID) -> UserAccount? {
+        (try? context.fetch(FetchDescriptor<UserAccount>(predicate: #Predicate { $0.id == id })))?.first
+    }
+
+    /// Только имя и никнейм тех, кого ещё нет на устройстве, — для списков подписок.
+    private func mirrorProfiles(_ ids: Set<UUID>) async throws {
+        let missing = ids.filter { $0 != myID && user($0) == nil }
+        guard !missing.isEmpty else { return }
+        let profiles: [CloudProfile] = try await client.from("profiles").select()
+            .in("id", values: Array(missing)).execute().value
+        profiles.forEach { _ = upsert($0) }
+    }
+
+    private func upsert(_ profile: CloudProfile) -> UserAccount {
+        let name = profile.username.lowercased()
+        let account: UserAccount
+        if let existing = user(profile.id) {
+            account = existing
+        } else {
+            // Никнейм на устройстве уникален: старый тёзка уступает имя.
+            let clash = (try? context.fetch(FetchDescriptor<UserAccount>(predicate: #Predicate { $0.username == name })))?.first
+            if let clash { clash.username = "\(name)_\(clash.id.uuidString.prefix(4).lowercased())" }
+            account = UserAccount(username: name)
+            account.id = profile.id
+            context.insert(account)
+        }
+        account.username = name
+        account.displayName = profile.displayName
+        account.bio = profile.bio
+        account.isProfilePrivate = profile.isPrivate
+        account.favoritesThemeID = profile.favoritesThemeID
+        if let type = profile.bannerMediaType, let tmdb = profile.bannerTmdbID {
+            account.bannerMovieID = type == "tv" ? -tmdb : tmdb
+        } else {
+            account.bannerMovieID = 0
+        }
+        account.bannerBackdrop = profile.bannerBackdrop
+        account.bannerPoster = profile.bannerPoster
+        account.bannerTitle = profile.bannerTitle
+        return account
+    }
+
+    private static func movie(type: String, tmdbID: Int, _ m: MediaRow) -> Movie {
+        let genres = (m.genres ?? "").split(separator: "|").map { Movie.Genre(id: 0, name: String($0)) }
+        return Movie(
+            id: type == "tv" ? -tmdbID : tmdbID, title: m.title, overview: nil, posterPath: m.posterPath,
+            backdropPath: nil, releaseDate: m.year, voteAverage: nil, runtime: m.runtime,
+            genres: genres.isEmpty ? nil : genres)
+    }
+
+    private func apply(_ rows: [CollectionRow], to account: UserAccount) {
+        let keep = Set(rows.map(\.id))
+        for old in account.collections where !old.isSystem && !keep.contains(old.id) {
+            SocialCleanup.removeData(ofCollection: old.id, in: context)
+            context.delete(old)
+        }
+        for row in rows {
+            let id = row.id
+            let found = (try? context.fetch(FetchDescriptor<MovieCollection>(predicate: #Predicate { $0.id == id })))?.first
+            let collection = found ?? MovieCollection(title: row.title, details: row.details, isPublic: true)
+            if found == nil {
+                collection.id = row.id
+                context.insert(collection)
+                collection.owner = account
+            }
+            collection.title = row.title
+            collection.details = row.details
+            collection.isPublic = true
+            collection.coverPosterPath = row.coverPosterPath
+            collection.themeID = row.themeID
+            collection.pinPosition = row.pinPosition
+            collection.createdAt = row.createdAt
+            let wanted = Set(row.items.map(\.id))
+            for item in collection.items where !wanted.contains(item.id) { context.delete(item) }
+            let existing = Set(collection.items.map(\.id))
+            for entry in row.items where !existing.contains(entry.id) {
+                let item = CollectionItem(movie: Self.movie(type: entry.mediaType, tmdbID: entry.tmdbID, entry.media))
+                item.id = entry.id
+                item.addedAt = entry.addedAt
+                item.position = entry.position
+                context.insert(item)
+                item.collection = collection
+            }
+        }
+    }
+
+    private func apply(_ ratings: [RatingRow], reviews: [ReviewRow], to account: UserAccount) {
+        let texts = Dictionary(reviews.map { ("\($0.mediaType)-\($0.tmdbID)", $0) }, uniquingKeysWith: { a, _ in a })
+        account.reviews.forEach(context.delete)
+        for row in ratings {
+            let written = texts["\(row.mediaType)-\(row.tmdbID)"]
+            let review = Review(
+                movie: Self.movie(type: row.mediaType, tmdbID: row.tmdbID, row.media), rating: row.rating,
+                text: written?.body ?? "")
+            if let written { review.id = written.id }
+            review.createdAt = row.createdAt
+            review.updatedAt = row.createdAt
+            context.insert(review)
+            review.author = account
+        }
+    }
+
+    private func replaceFollows(_ rows: [FollowRow], where affected: (Follow) -> Bool) {
+        let local = (try? context.fetch(FetchDescriptor<Follow>())) ?? []
+        local.filter(affected).forEach(context.delete)
+        var seen = Set<String>()
+        for row in rows where seen.insert("\(row.followerID)\(row.followeeID)").inserted {
+            context.insert(Follow(followerID: row.followerID, followeeID: row.followeeID))
+        }
+    }
+}

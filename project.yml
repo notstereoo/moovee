@@ -1,4 +1,4 @@
-name: CineBoard
+name: Novistar
 options:
   bundleIdPrefix: com.example
   developmentLanguage: en
@@ -14,19 +14,24 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.9"
+    DEVELOPMENT_TEAM: D3HRKNGMCK
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 targets:
-  CineBoard:
+  Novistar:
     type: application
     platform: iOS
-    sources: [CineBoard]
+    sources: [Novistar]
     dependencies:
       - package: Supabase
     info:
       path: Config/Info.plist
       properties:
-        CFBundleDisplayName: CineBoard
+        CFBundleDisplayName: Novistar
+        CFBundleURLTypes:
+          - CFBundleURLName: com.example.CineBoard
+            CFBundleURLSchemes: [novistar]
+        ShareLinkBaseURL: "$(SHARE_LINK_BASE_URL)"
         TMDBAPIKey: "$(TMDB_API_KEY)"
         TMDBProxyURL: "$(TMDB_PROXY_URL)"
         SupabaseURL: "$(SUPABASE_URL)"
@@ -37,7 +42,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
     entitlements:
-      path: CineBoard/CineBoard.entitlements
+      path: Novistar/Novistar.entitlements
       properties:
         com.apple.developer.default-data-protection: NSFileProtectionComplete
     settings:
@@ -45,33 +50,33 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.CineBoard
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
-  CineBoardTests:
+  NovistarTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [CineBoardTests]
+    sources: [NovistarTests]
     dependencies:
-      - target: CineBoard
+      - target: Novistar
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.example.CineBoardTests
-  CineBoardUITests:
+  NovistarUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [CineBoardUITests]
+    sources: [NovistarUITests]
     dependencies:
-      - target: CineBoard
+      - target: Novistar
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.example.CineBoardUITests
 schemes:
-  CineBoard:
+  Novistar:
     build:
       targets:
-        CineBoard: all
+        Novistar: all
     run:
       config: Debug
     test:
       config: Debug
-      targets: [CineBoardTests, CineBoardUITests]
+      targets: [NovistarTests, NovistarUITests]

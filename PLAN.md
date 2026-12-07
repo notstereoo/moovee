@@ -1,15 +1,15 @@
-# CineBoard — архитектура и рабочий план
+# Novistar — архитектура и рабочий план
 
 > Черновик. Статус: **работаем локально**. Бэкенд и соцчасть (этап 3) отложены до отдельного решения — сначала разберёмся с безопасностью данных. Пункты с ❓ — открытые решения.
 
 ## 0. Продукт
 
-CineBoard — «Pinterest для фильмов», социальная сеть о кино.
+Novistar — «Pinterest для фильмов», социальная сеть о кино.
 - **Профиль**: имя, bio, любимые фильмы (топ), публичные подборки.
 - **Подборки**: тематические, публичные или приватные, с обложкой.
 - **Оценки и отзывы**: пользователь ставит фильму оценку и пишет отзыв; у фильма виден рейтинг сообщества и отзывы других.
 - **Соцсвязи**: подписки, лента, лайки (этап 3, после выбора бэкенда).
-- Каталог фильмов — TMDB (как источник данных, не как «мнение сообщества»: оценки TMDB и оценки пользователей CineBoard показываем раздельно).
+- Каталог фильмов — TMDB (как источник данных, не как «мнение сообщества»: оценки TMDB и оценки пользователей Novistar показываем раздельно).
 
 ## 1. Что есть сейчас (as-is)
 
@@ -40,7 +40,7 @@ Views (SwiftUI)  →  ViewModels (@Observable, @MainActor)  →  Services/Reposi
 - **Domain**: чистые структуры/протоколы (`Movie`, `CollectionRepository`, `AuthProvider`, `MovieCatalog`). Не знают про SwiftUI и SwiftData.
 - **Data**: реализации протоколов. Сегодняшний `CollectionService` → `LocalCollectionRepository`; `AppSession` делится на `AuthProvider` (локальный/серверный) и `SessionStore`.
 - **Presentation**: по ViewModel на экран (Feed, Search, Collections, CollectionDetail, MovieDetail, Profile). Навигация — `NavigationStack` + enum `Route`, табы — `AppRouter`.
-- **DI**: контейнер зависимостей в `CineBoardApp`, передаётся через `Environment` (как уже сделано с `\.catalog`); в тестах/превью подменяются моки.
+- **DI**: контейнер зависимостей в `NovistarApp`, передаётся через `Environment` (как уже сделано с `\.catalog`); в тестах/превью подменяются моки.
 - **Кэш**: `URLCache` для изображений + простой дисковый кэш ответов TMDB (trending, details).
 - Структура папок: `App/ Domain/ Data/ Features/<Feature>/{View,ViewModel} DesignSystem/`.
 
@@ -66,7 +66,7 @@ Views (SwiftUI)  →  ViewModels (@Observable, @MainActor)  →  Services/Reposi
 
 ### Этап 0 — Фундамент (≈ 1–2 дня)
 - [ ] Зафиксировать цели продукта и ответы на вопросы §3
-- [x] Закоммитить текущие правки `CineBoardApp.swift`, проверить сборку и тесты (сборка ок, 11 тестов зелёные)
+- [x] Закоммитить текущие правки `NovistarApp.swift`, проверить сборку и тесты (сборка ок, 11 тестов зелёные)
 - [x] Настроить CI (сборка + тесты) и swift-format (`.swift-format`, `.github/workflows/ci.yml`)
 - [ ] Отдельная схема Debug/Release, секреты только через `Secrets.xcconfig`
 
@@ -90,7 +90,7 @@ Views (SwiftUI)  →  ViewModels (@Observable, @MainActor)  →  Services/Reposi
 - [x] Валидация и лимиты текста отзыва, пустые/длинные тексты
 - [x] Сортировка, поиск внутри подборки, перестановка фильмов
 - [x] Доступность (Dynamic Type проверен на крупнейшем шрифте), тёмная тема, String Catalog (`Localizable.xcstrings`, `scripts/sync_strings.py`; перевод на EN и plural-формы — позже)
-- [x] UI-тесты основных сценариев (`CineBoardUITests`, режим `-uitest`)
+- [x] UI-тесты основных сценариев (`NovistarUITests`, режим `-uitest`)
 
 ### Этап 2б — Безопасность данных локально ✅
 - [x] Хэш пароля и соль — из SwiftData в Keychain; id сессии — из `UserDefaults` в Keychain (с переносом старых данных)

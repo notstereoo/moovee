@@ -3,5 +3,7 @@ TMDB_API_KEY =
 TMDB_PROXY_URL =
 SUPABASE_URL =
 SUPABASE_PUBLISHABLE_KEY =
+// Веб-адрес для ссылок «Поделиться» (функция supabase/functions/open). Пусто — ссылка вида novistar://movie/603.
+SHARE_LINK_BASE_URL =
 // Локальные секреты, файл не коммитится (см. .gitignore).
 #include? "Secrets.xcconfig"

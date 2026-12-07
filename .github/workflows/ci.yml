@@ -15,9 +15,9 @@ jobs:
       - name: Generate project
         run: xcodegen generate
       - name: Lint
-        run: xcrun swift-format lint --recursive --configuration .swift-format CineBoard CineBoardTests
+        run: xcrun swift-format lint --recursive --configuration .swift-format Novistar NovistarTests
       - name: Build and test
         run: |
           DEST=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+' | sed 's/ *$//')
-          xcodebuild test -project CineBoard.xcodeproj -scheme CineBoard \
+          xcodebuild test -project Novistar.xcodeproj -scheme Novistar \
             -destination "platform=iOS Simulator,name=$DEST" CODE_SIGNING_ALLOWED=NO

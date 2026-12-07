@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Добавляет в CineBoard/Resources/Localizable.xcstrings ключи, найденные компилятором.
+"""Добавляет в Novistar/Resources/Localizable.xcstrings ключи, найденные компилятором.
 
 Сначала соберите проект (xcodebuild build), затем:
     python3 scripts/sync_strings.py [путь/к/DerivedData]
@@ -12,11 +12,11 @@ import os
 import sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-catalog_path = os.path.join(root, "CineBoard", "Resources", "Localizable.xcstrings")
+catalog_path = os.path.join(root, "Novistar", "Resources", "Localizable.xcstrings")
 derived = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/Library/Developer/Xcode/DerivedData")
 
 keys = set()
-for path in glob.glob(os.path.join(derived, "**", "CineBoard.build", "**", "*.stringsdata"), recursive=True):
+for path in glob.glob(os.path.join(derived, "**", "Novistar.build", "**", "*.stringsdata"), recursive=True):
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     for entry in data.get("tables", {}).get("Localizable", []):

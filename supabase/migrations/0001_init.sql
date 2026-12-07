@@ -1,4 +1,4 @@
--- CineBoard: ядро схемы. Выполнить целиком в Supabase → SQL Editor, затем 0002_social.sql.
+-- Novistar: ядро схемы. Выполнить целиком в Supabase → SQL Editor, затем 0002_social.sql.
 --
 -- Идентификаторы пользовательских сущностей (uuid) совпадают с локальными id в SwiftData.
 -- Фильмы и сериалы: media_type ('movie' | 'tv') + tmdb_id. В приложении сериал имеет отрицательный id (−tmdb_id),
