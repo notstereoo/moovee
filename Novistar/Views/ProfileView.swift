@@ -22,14 +22,12 @@ struct ProfileView: View {
 }
 
 private enum ProfileSection: String, CaseIterable, Identifiable {
-    case posts, collections, saved, watchLater
+    case posts, collections
     var id: String { rawValue }
     var title: LocalizedStringKey {
         switch self {
         case .posts: "Posts"
         case .collections: "Collections"
-        case .saved: "Saved"
-        case .watchLater: "Watch later"
         }
     }
 }
@@ -200,26 +198,17 @@ private struct ProfileContent: View {
     private var homeContent: some View {
         FavoritesCollectionCard(user: user, movies: model.favorites, people: model.favoritePeople, isMe: model.isMe)
         sectionPicker
-        switch activeSection {
+        switch section {
         case .posts: postsSection
         case .collections: collectionsSection
-        case .saved: savedSection
-        case .watchLater: watchLaterSection
         }
     }
 
-    /// «Watch later» личный — у чужого профиля его нет.
-    private var sections: [ProfileSection] {
-        ProfileSection.allCases.filter { model.isMe || $0 != .watchLater }
-    }
-
-    private var activeSection: ProfileSection { sections.contains(section) ? section : .collections }
-
-    /// Переключатель разделов: четыре (у чужого профиля три) «таблетки», выбранная залита.
+    /// Переключатель разделов: две «таблетки», выбранная залита.
     private var sectionPicker: some View {
         HStack(spacing: 6) {
-            ForEach(sections) { item in
-                let on = item == activeSection
+            ForEach(ProfileSection.allCases) { item in
+                let on = item == section
                 Button {
                     withAnimation(.snappy(duration: 0.25)) { section = item }
                 } label: {
@@ -237,19 +226,12 @@ private struct ProfileContent: View {
         }
     }
 
-    /// Пока здесь отзывы и оценки; позже появятся обсуждения и опубликованные подборки.
+    /// Публикации из ленты и оценки с отзывами; позже добавятся обсуждения.
     private var postsSection: some View {
-        let list = model.reviews
-        return VStack(alignment: .leading, spacing: 12) {
-            if list.isEmpty {
-                sectionHint(
-                    model.isMe
-                        ? "Your reviews, ratings and discussions will appear here. Rate a movie to get started."
-                        : "No posts yet.")
-            } else {
-                LazyVStack(spacing: 12) { ForEach(list) { ReviewRow(review: $0, showMovie: true) } }
-            }
-        }
+        // Строки постов сами задают поля, поэтому раздел выходит за общий отступ профиля.
+        ProfilePostsSection(user: user, reviews: model.reviews, isMe: model.isMe)
+            .padding(.horizontal, -16)
+            .id(user.id)
     }
 
     private var collectionsSection: some View {
@@ -267,30 +249,6 @@ private struct ProfileContent: View {
         }
     }
 
-    private var savedSection: some View {
-        let list = model.savedCollections
-        return VStack(alignment: .leading, spacing: 12) {
-            if list.isEmpty {
-                sectionHint(model.isMe ? "Collections you save from other people will appear here." : "No saved collections yet.")
-            } else {
-                ShowcaseList(model: model, collections: list)
-            }
-        }
-    }
-
-    private var watchLaterSection: some View {
-        let items = model.watchLaterItems
-        return VStack(alignment: .leading, spacing: 12) {
-            if items.isEmpty {
-                sectionHint("Movies you save for later will appear here.")
-            } else {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(items) { CompactMovieRow(movie: Movie(item: $0)) }
-                }
-            }
-        }
-    }
-
     private func sectionHint(_ text: LocalizedStringKey) -> some View {
         Text(text).foregroundStyle(.secondary).font(.subheadline).padding(.top, 4)
     }
@@ -299,35 +257,6 @@ private struct ProfileContent: View {
         ContentUnavailableView(
             "This profile is private", systemImage: "lock.fill",
             description: Text("This user has hidden their collections, favorite movies and reviews."))
-    }
-}
-
-/// Строка сохранённой подборки: обложка слева, справа название, автор, число фильмов и описание.
-private struct SavedCollectionRow: View {
-    let collection: MovieCollection
-
-    var body: some View {
-        NavigationLink(value: collection) {
-            HStack(alignment: .top, spacing: 14) {
-                PosterImage(path: collection.coverPath, title: collection.title, size: .w342, ratio: 1.35)
-                    .frame(width: 96)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(collection.title).font(.headline).lineLimit(2)
-                    if let owner = collection.owner {
-                        Text("by \(owner.shownName)").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Text(filmsText(collection.items.count)).font(.caption).foregroundStyle(.secondary)
-                    if !collection.details.isEmpty {
-                        Text(collection.details).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
-                            .padding(.top, 2)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
     }
 }
 

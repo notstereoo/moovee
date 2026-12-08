@@ -73,6 +73,21 @@ final class CloudPostRepository: PostRepository {
                     .order("created_at", ascending: false).limit(PostRules.feedLimit * 3).execute().value
                 rows = Array(all.filter { !following.contains($0.authorID) }.prefix(PostRules.feedLimit))
             }
+            return try await decorate(rows, for: user)
+        } catch { throw Self.map(error) }
+    }
+
+    func posts(by authorID: UUID, for viewer: UserAccount) async throws -> [FeedPost] {
+        do {
+            let rows: [Row] = try await client.from("posts").select("*, profiles!posts_author_id_fkey(username, display_name)")
+                .eq("author_id", value: authorID).order("created_at", ascending: false).limit(PostRules.feedLimit)
+                .execute().value
+            return try await decorate(rows, for: viewer)
+        } catch { throw Self.map(error) }
+    }
+
+    /// Добавляет к строкам лайки и число комментариев.
+    private func decorate(_ rows: [Row], for user: UserAccount) async throws -> [FeedPost] {
             guard !rows.isEmpty else { return [] }
             let likes: [LikeRow] = try await client.from("post_likes").select("user_id, post_id")
                 .in("post_id", values: rows.map(\.id)).execute().value
@@ -94,7 +109,6 @@ final class CloudPostRepository: PostRepository {
                     review: r.payload.review, likeCount: counts[r.id] ?? 0, isLiked: mine.contains(r.id),
                     commentCount: commentCounts[r.id] ?? 0)
             }
-        } catch { throw Self.map(error) }
     }
 
     // MARK: Комментарии и жалобы

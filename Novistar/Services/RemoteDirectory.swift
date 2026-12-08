@@ -52,6 +52,30 @@ final class RemoteDirectory {
         }
     }
 
+    private struct OwnerRow: Decodable {
+        let ownerID: UUID
+        enum CodingKeys: String, CodingKey { case ownerID = "owner_id" }
+    }
+
+    private struct ItemOwnerRow: Decodable {
+        let collections: OwnerRow
+    }
+
+    /// Авторы открытых подборок, где запрос есть в названии, описании, названии фильма или жанре.
+    func collectionOwners(matching text: String) async throws -> [UUID] {
+        let q = String(text.drop { $0 == "#" }.filter { !",()*%\\\"".contains($0) }).trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return [] }
+        let direct: [OwnerRow] = try await client.from("collections").select("owner_id").eq("is_public", value: true)
+            .or("title.ilike.*\(q)*,details.ilike.*\(q)*").limit(50).execute().value
+        let byFilm: [ItemOwnerRow] = try await client.from("collection_items")
+            .select("collections!inner(owner_id), media!inner(title)")
+            .eq("collections.is_public", value: true)
+            .or("title.ilike.*\(q)*,genres.ilike.*\(q)*", referencedTable: "media")
+            .limit(200).execute().value
+        var seen = Set<UUID>()
+        return (direct.map(\.ownerID) + byFilm.map(\.collections.ownerID)).filter { $0 != myID && seen.insert($0).inserted }
+    }
+
     // MARK: Профиль целиком
 
     private struct MediaRow: Decodable {

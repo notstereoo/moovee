@@ -6,6 +6,8 @@ final class PostsFeedViewModel {
     enum Phase: Equatable { case loading, loaded, failed(String) }
 
     var mode: FeedMode = .following
+    /// Если задан, показываются только посты этого человека (раздел Posts в профиле).
+    var authorID: UUID?
     private(set) var posts: [FeedPost] = []
     private(set) var phase: Phase = .loading
     var errorMessage: String?
@@ -30,7 +32,12 @@ final class PostsFeedViewModel {
         let following = Set(social.following(of: me).map(\.id))
         let requested = mode
         do {
-            let list = try await repository.feed(requested, following: following, for: me)
+            let list: [FeedPost] =
+                if let authorID {
+                    try await repository.posts(by: authorID, for: me)
+                } else {
+                    try await repository.feed(requested, following: following, for: me)
+                }
             guard requested == mode, !Task.isCancelled else { return }
             posts = list
             phase = .loaded

@@ -73,15 +73,113 @@ private struct PostsFeedContent: View {
     }
 }
 
+// MARK: - Посты в профиле
+
+/// Раздел Posts профиля: всё выглядит как посты общей ленты, включая ещё не опубликованные оценки.
+struct ProfilePostsSection: View {
+    let user: UserAccount
+    let reviews: [Review]
+    let isMe: Bool
+
+    var body: some View {
+        ViewModelHost(make: {
+            let model = $0.makePostsFeedViewModel()
+            model.authorID = user.id
+            return model
+        }) { Content(model: $0, user: user, reviews: reviews, isMe: isMe) }
+    }
+
+    private struct Content: View {
+        @Bindable var model: PostsFeedViewModel
+        let user: UserAccount
+        let reviews: [Review]
+        let isMe: Bool
+        @State private var commented: FeedPost?
+        @Environment(AppDependencies.self) private var dependencies
+        @Environment(AppSession.self) private var session
+
+        /// Опубликованные посты и остальные оценки в виде таких же постов; опубликованное не повторяется.
+        private var entries: [(post: FeedPost, review: Review?)] {
+            let published = Set(model.posts.compactMap { $0.review?.movieID })
+            let rest = reviews.filter { !published.contains($0.movieID) }.map { review in
+                (
+                    post: FeedPost(
+                        id: review.id, authorID: user.id, authorUsername: user.username, authorName: user.shownName,
+                        kind: .review, caption: "", createdAt: review.createdAt, collection: nil,
+                        review: ReviewSnapshot(review), likeCount: 0, isLiked: false, commentCount: 0),
+                    review: Optional(review))
+            }
+            return (model.posts.map { (post: $0, review: Review?.none) } + rest)
+                .sorted { $0.post.createdAt > $1.post.createdAt }
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 0) {
+                if entries.isEmpty {
+                    if model.phase == .loading {
+                        ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
+                    } else {
+                        Text(isMe ? "Your reviews, ratings and published collections will appear here." : "No posts yet.")
+                            .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16)
+                    }
+                }
+                if case .failed(let message) = model.phase {
+                    Text(message).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+                }
+                LazyVStack(spacing: 0) {
+                    ForEach(entries, id: \.post.id) { entry in
+                        row(entry.post, unpublished: entry.review)
+                        Divider()
+                    }
+                }
+            }
+            .task(id: model.revisionKey) { await model.load() }
+            .errorAlert($model.errorMessage)
+            .sheet(item: $commented) { CommentsSheet(post: $0) }
+        }
+
+        private func row(_ post: FeedPost, unpublished review: Review?) -> some View {
+            let notYet = {
+                ToastCenter.shared.show(
+                    isMe
+                        ? String(localized: "Publish it to the feed to get likes and comments")
+                        : String(localized: "This rating isn't published to the feed"))
+            }
+            return PostRow(
+                post: post, isMine: post.authorID == model.currentUserID,
+                onLike: { if review == nil { model.toggleLike(post) } else { notYet() } },
+                onComments: { if review == nil { commented = post } else { notYet() } },
+                onReport: { model.report(post, reason: $0) }, onDelete: { model.delete(post) },
+                onPublish: review.flatMap { review in isMe ? { publish(review) } : nil },
+                isUnpublished: review != nil)
+        }
+
+        private func publish(_ review: Review) {
+            guard let me = session.currentUser else { return }
+            Task {
+                do {
+                    try await dependencies.posts.publish(review: review, caption: "", as: me)
+                    ToastCenter.shared.show(String(localized: "Review published"))
+                } catch {
+                    model.errorMessage = userMessage(for: error)
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Пост
 
-private struct PostRow: View {
+struct PostRow: View {
     let post: FeedPost
     let isMine: Bool
     var onLike: () -> Void
     var onComments: () -> Void
     var onReport: (ReportReason) -> Void
     var onDelete: () -> Void
+    /// Задано у оценки, которой ещё нет в ленте: выглядит как пост, а в меню есть «Publish to feed».
+    var onPublish: (() -> Void)? = nil
+    var isUnpublished = false
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
     @State private var confirmDelete = false
@@ -127,7 +225,9 @@ private struct PostRow: View {
                 Button("Share", systemImage: "square.and.arrow.up") {
                     ToastCenter.shared.show(String(localized: "Sharing posts is coming soon"))
                 }
-                if isMine {
+                if isUnpublished {
+                    if let onPublish { Button("Publish to feed", systemImage: "paperplane", action: onPublish) }
+                } else if isMine {
                     Button("Delete post", systemImage: "trash", role: .destructive) { confirmDelete = true }
                 } else {
                     Button("Report", systemImage: "flag", role: .destructive) { chooseReason = true }
@@ -264,7 +364,7 @@ private struct PostCollectionCard: View {
 
 // MARK: - Карточка отзыва в посте
 
-private struct PostReviewCard: View {
+struct PostReviewCard: View {
     let snapshot: ReviewSnapshot
 
     var body: some View {

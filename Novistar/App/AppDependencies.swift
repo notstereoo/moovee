@@ -15,6 +15,8 @@ final class AppDependencies {
     let catalog: any MovieCatalog
     /// Чужие профили с сервера; `nil` в локальном режиме.
     let directory: RemoteDirectory?
+    /// История поиска — общая для Home и вкладки Search.
+    let recentSearches = RecentSearchStore()
 
     init(
         session: AppSession, collections: any CollectionRepository, reviews: any ReviewRepository,

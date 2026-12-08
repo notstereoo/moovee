@@ -32,6 +32,7 @@ struct MainTabView: View {
             PostsTab().tabItem { Label("Feed", systemImage: "person.2.wave.2") }
             CollectionsView().tabItem { Label("Collections", systemImage: "rectangle.stack") }
             ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }
+            SearchTab().tabItem { Label("Search", systemImage: "magnifyingglass") }
         }
         .overlay(alignment: .bottom) { ToastHost() }
         // Системные подборки создаём сразу после входа, а не на лету при открытии экранов.

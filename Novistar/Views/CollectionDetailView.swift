@@ -198,7 +198,9 @@ private struct CollectionDetailContent: View {
 
             if !collection.details.isEmpty { Text(collection.details).padding(.top, 2) }
 
-            if let owner = collection.owner, !collection.isSystem {
+            if !collection.editorialKey.isEmpty {
+                Text("Collection by Novistar").font(.callout.weight(.semibold)).padding(.top, 4)
+            } else if let owner = collection.owner, !collection.isSystem {
                 HStack(spacing: 8) {
                     AvatarView(user: owner, size: 30)
                     Text(owner.shownName).font(.callout.weight(.semibold))
@@ -276,6 +278,8 @@ private struct MovieRow: View {
                 if !reordering { actionButtons }
             }
         }
+        // Высота строки всегда равна высоте обложки — ряды идут ровно при любом тексте.
+        .frame(height: GlowPoster.width * 1.5)
         // Невидимая ссылка под строкой: открывает фильм без стрелки-шеврона, которую List рисует у NavigationLink.
         .background {
             if !reordering { NavigationLink(value: movie) { EmptyView() }.opacity(0) }
@@ -302,13 +306,13 @@ private struct MovieRow: View {
             if let rank {
                 Text("#\(rank)").font(.title3.weight(.heavy)).foregroundStyle(.secondary)
             }
-            Text(movie.title).font(.headline).lineLimit(3)
+            Text(movie.title).font(.headline).lineLimit(2)
             if let line = yearAndRuntime { Text(line).font(.subheadline).foregroundStyle(.secondary) }
             if let g = movie.genres, !g.isEmpty {
                 Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(1)
             }
-            ratings
+            ratings.lineLimit(1).minimumScaleFactor(0.6)
         }
         .multilineTextAlignment(mirrored ? .trailing : .leading)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mirrored ? .topTrailing : .topLeading)

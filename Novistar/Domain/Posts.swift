@@ -123,6 +123,8 @@ protocol PostRepository: AnyObject {
 
     /// Посты новые сверху. `following` — id людей, на которых подписан `user`.
     func feed(_ mode: FeedMode, following: Set<UUID>, for user: UserAccount) async throws -> [FeedPost]
+    /// Посты одного человека, новые сверху (для его профиля).
+    func posts(by authorID: UUID, for viewer: UserAccount) async throws -> [FeedPost]
     func publish(collection: MovieCollection, caption: String, as user: UserAccount) async throws
     func publish(review: Review, caption: String, as user: UserAccount) async throws
     func setLiked(_ liked: Bool, post: FeedPost, as user: UserAccount) async throws

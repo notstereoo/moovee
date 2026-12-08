@@ -326,7 +326,7 @@ struct TitleStrip: View {
                                                     .stroke(Color.accentColor, lineWidth: 3)
                                             }
                                         }
-                                    Text(movie.title).font(.caption.weight(.semibold)).lineLimit(2)
+                                    Text(movie.title).font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
                                     if let y = movie.year { Text(y).font(.caption2).foregroundStyle(.secondary) }
                                 }
                                 .frame(width: 104, alignment: .leading)
@@ -354,7 +354,7 @@ struct MovieGridView: View {
 
     var body: some View {
         ScrollView {
-            MovieMasonry(movies: route.movies, onSave: { movieToSave = $0 })
+            MovieGrid(movies: route.movies, onSave: { movieToSave = $0 })
             TMDBAttribution()
         }
         .navigationTitle(route.title)

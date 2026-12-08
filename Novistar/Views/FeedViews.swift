@@ -48,7 +48,7 @@ struct FeedView: View {
             .accessibilityHidden(isSearching)
             .overlay {
                 // Поиск поверх ленты: лента под ним остаётся на месте.
-                if isSearching { SearchResultsView(query: query, scope: scope) }
+                if isSearching { SearchContent(query: query, scope: scope, path: $path) }
             }
             .navigationBarTitleDisplayMode(.inline)
             .softTopEdge()
@@ -60,6 +60,7 @@ struct FeedView: View {
                 Text("Movies").tag(SearchScope.movies)
                 Text("Series").tag(SearchScope.series)
                 Text("People").tag(SearchScope.people)
+                Text("Collections").tag(SearchScope.collections)
             }
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -162,7 +163,7 @@ private struct FeedRow: View {
             }
             NavigationLink(value: movie) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(movie.title).font(.caption.weight(.semibold)).lineLimit(2)
+                    Text(movie.title).font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
                     if let y = movie.year { Text(y).font(.caption2).foregroundStyle(.secondary) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

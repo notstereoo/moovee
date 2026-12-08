@@ -26,13 +26,9 @@ struct NovistarApp: App {
                 }
             #endif
             let container = try AppSchema.makeContainer()
-            // С настроенным сервером локальных аккаунтов нет; демо-профили — только для сборки без ключей.
+            // Локальных и демо-аккаунтов в приложении нет: аккаунты живут только на сервере.
             let cloud = SupabaseBackend.makeIfConfigured()
-            if cloud != nil {
-                LocalAccountsCleanup.run(container.mainContext)
-            } else {
-                DemoSeeder.seedIfNeeded(container.mainContext)
-            }
+            if cloud != nil { LocalAccountsCleanup.run(container.mainContext) }
             EditorialSeeder.seedIfNeeded(container.mainContext)
             self.container = container
             _dependencies = State(initialValue: .local(context: container.mainContext, legacyDefaults: .standard, cloud: cloud))

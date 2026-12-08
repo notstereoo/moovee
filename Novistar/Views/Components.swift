@@ -141,18 +141,13 @@ enum ProfileColors {
 struct SkeletonGrid: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dim = false
-    private let ratios: [CGFloat] = [1.5, 1.65, 1.35]
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ForEach(0..<2, id: \.self) { col in
-                VStack(spacing: 14) {
-                    ForEach(0..<3, id: \.self) { row in
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(.secondarySystemBackground))
-                            .aspectRatio(1 / ratios[(col + row * 2) % 3], contentMode: .fit)
-                    }
-                }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 16) {
+            ForEach(0..<9, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(.secondarySystemBackground))
+                    .aspectRatio(1 / 1.5, contentMode: .fit)
             }
         }
         .padding(.horizontal, 12)

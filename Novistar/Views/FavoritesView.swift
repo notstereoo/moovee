@@ -179,6 +179,7 @@ private struct FavoriteMovieRow: View {
         HStack(alignment: .center, spacing: 16) {
             if mirrored { info; poster } else { poster; info }
         }
+        .frame(height: GlowPoster.width * 1.5)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .task(id: fav.movieID) {
@@ -195,16 +196,16 @@ private struct FavoriteMovieRow: View {
 
     private var info: some View {
         VStack(alignment: mirrored ? .trailing : .leading, spacing: 6) {
-            Text(fav.title).font(.headline).lineLimit(3)
+            Text(fav.title).font(.headline).lineLimit(2)
             if let line = yearAndRuntime { Text(line).font(.subheadline).foregroundStyle(.secondary) }
             if let g = movie.genres, !g.isEmpty {
-                Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             if let r = movie.voteAverage, r > 0 {
                 Label("TMDB \(String(format: "%.1f", r))", systemImage: "star.fill")
                     .font(.subheadline).foregroundStyle(.orange)
             }
-            if let rating { CommunityRatingLabel(rating: rating) }
+            if let rating { CommunityRatingLabel(rating: rating).lineLimit(1).minimumScaleFactor(0.6) }
         }
         .multilineTextAlignment(mirrored ? .trailing : .leading)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mirrored ? .topTrailing : .topLeading)

@@ -55,9 +55,7 @@
             DemoSeeder.seedIfNeeded(context)
             EditorialSeeder.seedIfNeeded(context)
             let deps = AppDependencies.local(context: context, secrets: InMemorySecretStore())
-            // `-claude-test`: отдельный локальный тестовый аккаунт Claude (в памяти, без облака).
-            let isClaude = ProcessInfo.processInfo.arguments.contains("-claude-test")
-            try deps.session.register(username: isClaude ? "claude_test" : "timofey", password: "password123")
+            try deps.session.register(username: "timofey", password: "password123")
             let me = try XCTUnwrapLike(deps.session.currentUser)
 
             let avatar = gradientImage(size: CGSize(width: 512, height: 512), colors: [.systemOrange, .systemRed])

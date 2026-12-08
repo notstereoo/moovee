@@ -12,6 +12,20 @@ final class LocalPostRepository: PostRepository {
     // MARK: Чтение
 
     func feed(_ mode: FeedMode, following: Set<UUID>, for user: UserAccount) async throws -> [FeedPost] {
+        read(for: user) { authorID in
+            let isMine = authorID == user.id
+            switch mode {
+            case .following: return isMine || following.contains(authorID)
+            case .discover: return !isMine && !following.contains(authorID)
+            }
+        }
+    }
+
+    func posts(by authorID: UUID, for viewer: UserAccount) async throws -> [FeedPost] {
+        read(for: viewer) { $0 == authorID }
+    }
+
+    private func read(for user: UserAccount, include: (UUID) -> Bool) -> [FeedPost] {
         var descriptor = FetchDescriptor<PostRecord>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = 400
         let records = (try? context.fetch(descriptor)) ?? []
@@ -22,11 +36,7 @@ final class LocalPostRepository: PostRepository {
         let commentCounts = Dictionary(grouping: comments, by: \.postID).mapValues(\.count)
         var result: [FeedPost] = []
         for r in records {
-            let isMine = r.authorID == user.id
-            switch mode {
-            case .following: guard isMine || following.contains(r.authorID) else { continue }
-            case .discover: guard !isMine && !following.contains(r.authorID) else { continue }
-            }
+            guard include(r.authorID) else { continue }
             guard let author = author(id: r.authorID), author.isContentVisible(to: user) else { continue }
             guard var post = makePost(r, author: author, likes: likeCounts[r.id] ?? 0, liked: mine.contains(r.id)) else { continue }
             post.commentCount = commentCounts[r.id] ?? 0

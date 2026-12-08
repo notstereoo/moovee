@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-// MARK: - «Pinterest»-сетка
+// MARK: - Сетка фильмов
 
 struct CardAction: Identifiable {
     let id = UUID()
@@ -11,59 +11,43 @@ struct CardAction: Identifiable {
     let handler: () -> Void
 }
 
-struct MovieMasonry: View {
+/// Ровная сетка по три в ряд: обложки одного размера, под каждой всегда две строки названия и строка с годом,
+/// поэтому ряды не «скачут».
+struct MovieGrid: View {
     let movies: [Movie]
     var onSave: ((Movie) -> Void)?
     var onAppearCard: ((Movie) -> Void)?
+    /// Если задано, нажатие вызывает это действие (поиск запоминает открытое), иначе обычный переход.
+    var onOpen: ((Movie) -> Void)?
     var actions: (Movie) -> [CardAction] = { _ in [] }
 
-    /// Детерминированные разные пропорции карточек создают «рваный» ритм сетки.
-    static func ratio(for movie: Movie) -> CGFloat { [1.5, 1.35, 1.65][abs(movie.id) % 3] }
-
-    private var columns: [[Movie]] {
-        var cols: [[Movie]] = [[], []]
-        var heights: [CGFloat] = [0, 0]
-        for m in movies {
-            let i = heights[0] <= heights[1] ? 0 : 1
-            cols[i].append(m)
-            heights[i] += Self.ratio(for: m) + 0.3
-        }
-        return cols
-    }
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3)
 
     var body: some View {
-        let cols = columns
-        HStack(alignment: .top, spacing: 12) {
-            ForEach(0..<2, id: \.self) { i in
-                LazyVStack(spacing: 14) {
-                    ForEach(cols[i]) { card($0) }
-                }
-            }
+        LazyVGrid(columns: columns, spacing: 16) {
+            ForEach(movies) { card($0) }
         }
         .padding(.horizontal, 12)
     }
 
     @ViewBuilder
+    private func open(_ movie: Movie, @ViewBuilder label: () -> some View) -> some View {
+        if let onOpen {
+            Button { onOpen(movie) } label: { label() }.buttonStyle(.plain)
+        } else {
+            NavigationLink(value: movie) { label() }.buttonStyle(.plain)
+        }
+    }
+
     private func card(_ movie: Movie) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .topTrailing) {
-                NavigationLink(value: movie) {
-                    PosterImage(path: movie.posterPath, title: movie.title, size: .w342, ratio: Self.ratio(for: movie))
-                }
-                .buttonStyle(.plain)
-
+                open(movie) { PosterImage(path: movie.posterPath, title: movie.title, size: .w342) }
                 if let onSave {
-                    SaveMovieButton(movie: movie) { onSave(movie) }.padding(8)
+                    SaveMovieButton(movie: movie, size: 28, glass: false) { onSave(movie) }.padding(5)
                 }
             }
-            NavigationLink(value: movie) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(movie.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    if let meta = meta(movie) { Text(meta).font(.caption).foregroundStyle(.secondary) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .buttonStyle(.plain)
+            open(movie) { caption(movie) }
         }
         .onAppear { onAppearCard?(movie) }
         .contextMenu {
@@ -77,11 +61,29 @@ struct MovieMasonry: View {
         }
     }
 
-    private func meta(_ m: Movie) -> String? {
+    /// Подпись всегда занимает место под две строки названия и год, а год идёт сразу под названием.
+    private func caption(_ movie: Movie) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(" ").font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
+            Text(" ").font(.caption2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .hidden()
+        .overlay(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(movie.title).font(.caption.weight(.semibold)).lineLimit(2)
+                Text(meta(movie)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .multilineTextAlignment(.leading)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func meta(_ m: Movie) -> String {
         var parts: [String] = []
         if let y = m.year { parts.append(y) }
         if let r = m.voteAverage, r > 0 { parts.append("★ " + String(format: "%.1f", r)) }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? " " : parts.joined(separator: " · ")
     }
 }
 
@@ -104,6 +106,7 @@ struct MovieListContent: View {
     let model: MovieListModel
     var emptyTitle: String
     var emptyMessage: String
+    var onOpen: ((Movie) -> Void)? = nil
     @State private var movieToSave: Movie?
 
     var body: some View {
@@ -118,10 +121,11 @@ struct MovieListContent: View {
                     .top, 60)
             case .loaded:
                 if model.isShowingCached { OfflineBanner() }
-                MovieMasonry(
+                MovieGrid(
                     movies: model.movies,
                     onSave: { movieToSave = $0 },
-                    onAppearCard: { m in Task { await model.loadMoreIfNeeded(current: m) } })
+                    onAppearCard: { m in Task { await model.loadMoreIfNeeded(current: m) } },
+                    onOpen: onOpen)
                 footer
             }
         }
@@ -151,14 +155,15 @@ enum MediaKind: String, CaseIterable, Identifiable {
 // MARK: - Поиск
 
 enum SearchScope: String, CaseIterable, Identifiable {
-    case movies, series, people
+    case movies, series, people, collections
     var id: String { rawValue }
 
     var prompt: LocalizedStringKey {
         switch self {
         case .movies: "Movie title"
         case .series: "Series title"
-        case .people: "Name, @username, actor"
+        case .people: "Actor, or @username"
+        case .collections: "Title, genre, film or tag"
         }
     }
 }
@@ -167,6 +172,11 @@ enum SearchScope: String, CaseIterable, Identifiable {
 struct SearchResultsView: View {
     let query: String
     let scope: SearchScope
+    /// Если задано, фильмы и люди показываются строками, а открытие идёт через это действие (вкладка поиска
+    /// запоминает открытое). Без него — прежний вид внутри Home.
+    var onOpen: ((RecentSearch) -> Void)? = nil
+    @State private var collections: [MovieCollection] = []
+    @State private var collectionsLoaded = false
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
     @Environment(\.modelContext) private var modelContext
@@ -186,11 +196,15 @@ struct SearchResultsView: View {
             if trimmed.isEmpty {
                 ContentUnavailableView(
                     "Search movies, series and people", systemImage: "magnifyingglass",
-                    description: Text("Find a movie, a series, an actor or a director in the TMDB catalog."))
+                    description: Text("Find a movie, a series, an actor, a collection, or a user by @username."))
+            } else if scope == .collections {
+                collectionResults
             } else if scope != .people, let model {
                 MovieListContent(
                     model: model, emptyTitle: "Nothing found",
-                    emptyMessage: "Try changing your query or check the spelling.")
+                    emptyMessage: "Try changing your query or check the spelling.",
+                    onOpen: onOpen.map { open in { open(.title($0)) } })
+                    .scrollDismissesKeyboard(.immediately)
             } else if scope == .people {
                 peopleResults
             } else {
@@ -203,10 +217,19 @@ struct SearchResultsView: View {
         .background(Color(.systemBackground))
         .task(id: "\(trimmed)|\(scope.rawValue)|\(retry)") {
             let q = trimmed
-            guard !q.isEmpty else { model = nil; people = []; users = []; peopleState = .idle; return }
+            guard !q.isEmpty else {
+                model = nil; people = []; users = []; peopleState = .idle; collections = []; collectionsLoaded = false
+                return
+            }
             try? await Task.sleep(for: .milliseconds(400))  // debounce
             guard !Task.isCancelled else { return }
             switch scope {
+            case .collections:
+                collectionsLoaded = false
+                let found = await findCollections(q)
+                guard !Task.isCancelled else { return }
+                collections = found
+                collectionsLoaded = true
             case .movies, .series:
                 let m = dependencies.makeSearchModel(query: q, series: scope == .series)
                 model = m
@@ -230,27 +253,66 @@ struct SearchResultsView: View {
         }
     }
 
-    /// Пользователи приложения по имени или никнейму: на сервере, а без него — на устройстве.
+    /// Пользователи приложения по «@никнейму»: на сервере, а без него — на устройстве.
     private func findUsers(_ text: String) async -> [UserHit] {
+        // Пользователи ищутся только по никнейму с «@».
+        guard text.hasPrefix("@"), text.count > 1 else { return [] }
         if let directory = dependencies.directory { return (try? await directory.search(text)) ?? [] }
         let q = String(text.drop { $0 == "@" })
         let all = (try? modelContext.fetch(FetchDescriptor<UserAccount>())) ?? []
         return all.filter {
             $0.username != EditorialSeeder.username && $0.id != session.currentUser?.id
-                && ($0.username.localizedCaseInsensitiveContains(q)
-                    || (!text.hasPrefix("@") && $0.shownName.localizedCaseInsensitiveContains(q)))
+                && $0.username.localizedCaseInsensitiveContains(q)
         }.map { UserHit(id: $0.id, username: $0.username, name: $0.shownName) }
     }
 
-    private func userRow(_ hit: UserHit) -> some View {
-        NavigationLink(value: UserRoute(id: hit.id)) {
-            HStack(spacing: 12) {
-                AvatarView(name: hit.name, size: 52)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(hit.name).font(.body.weight(.medium))
-                    Text("@\(hit.username)").font(.caption).foregroundStyle(.secondary)
-                }
+    /// Свои, редакционные и открытые чужие подборки; авторы подходящих сначала подгружаются с сервера.
+    private func findCollections(_ text: String) async -> [MovieCollection] {
+        if let directory = dependencies.directory {
+            let owners = (try? await directory.collectionOwners(matching: text)) ?? []
+            for id in owners.prefix(15) { _ = try? await directory.sync(userID: id) }
+        }
+        var all = dependencies.collections.publicCollections(excluding: nil)
+        if let me = session.currentUser { all += dependencies.collections.collections(ownedBy: me) }
+        var seen = Set<UUID>()
+        return all.filter { !$0.isSystem && seen.insert($0.id).inserted }
+            .compactMap { c -> (rank: Int, collection: MovieCollection)? in
+                CollectionSearch.rank(
+                    query: text, title: c.title,
+                    genres: c.items.flatMap { $0.genres.split(separator: "|").map(String.init) },
+                    filmTitles: c.items.map(\.title), details: c.details
+                ).map { ($0, c) }
             }
+            .sorted { ($0.rank, $0.collection.title) < ($1.rank, $1.collection.title) }
+            .map(\.collection)
+    }
+
+    @ViewBuilder
+    private var collectionResults: some View {
+        if !collectionsLoaded {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if collections.isEmpty {
+            ContentUnavailableView(
+                "Nothing found", systemImage: "rectangle.stack",
+                description: Text("Try a title, a genre, a film or a word from the description."))
+        } else {
+            ScrollView { SocialCollectionCards(collections: collections).padding(16) }
+                .scrollDismissesKeyboard(.immediately)
+        }
+    }
+
+    private func userRow(_ hit: UserHit) -> some View {
+        openRow(.user(id: hit.id, username: hit.username, name: hit.name), link: UserRoute(id: hit.id)) {
+            SearchPersonRow(name: hit.name, detail: "@\(hit.username)") { AvatarView(name: hit.name, size: 52) }
+        }
+    }
+
+    @ViewBuilder
+    private func openRow(_ item: RecentSearch, link: some Hashable, @ViewBuilder label: () -> some View) -> some View {
+        if let onOpen {
+            Button { onOpen(item) } label: { label() }.buttonStyle(.plain)
+        } else {
+            NavigationLink(value: link) { label() }
         }
     }
 
@@ -274,15 +336,9 @@ struct SearchResultsView: View {
                     if !people.isEmpty {
                         Section("Actors and crew") {
                             ForEach(people) { person in
-                                NavigationLink(value: person.ref) {
-                                    HStack(spacing: 12) {
+                                openRow(.person(person.ref), link: person.ref) {
+                                    SearchPersonRow(name: person.name, detail: person.knownForDepartment) {
                                         PersonAvatar(path: person.profilePath, name: person.name, size: 52)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(person.name).font(.body.weight(.medium))
-                                            if let dept = person.knownForDepartment, !dept.isEmpty {
-                                                Text(dept).font(.caption).foregroundStyle(.secondary)
-                                            }
-                                        }
                                     }
                                 }
                             }

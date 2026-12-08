@@ -113,11 +113,7 @@ final class ProfileViewModel {
         return social.savedCollections(of: user).filter { $0.isVisible(to: session.currentUser) }
     }
 
-    /// Фильмы из «Watch later» (только владелец), новые сверху.
-    var watchLaterItems: [CollectionItem] {
-        _ = collectionRepository.revision
-        return watchLater?.items(sortedBy: .added) ?? []
-    }
+
 
     // MARK: Соцсвязи
 

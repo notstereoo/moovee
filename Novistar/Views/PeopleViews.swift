@@ -272,9 +272,9 @@ private struct PersonContent: View {
                         NavigationLink(value: credit.movie) {
                             VStack(alignment: .leading, spacing: 4) {
                                 PosterImage(path: credit.posterPath, title: credit.title, size: .w342)
-                                Text(credit.title).font(.caption.weight(.semibold)).lineLimit(2)
+                                Text(credit.title).font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
                                 Text([credit.year, subtitle(credit)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
