@@ -1,0 +1,76 @@
+export type MediaType = "movie" | "tv";
+
+export type Profile = {
+  id: string;
+  username: string;
+  display_name: string;
+  bio: string;
+  is_private: boolean;
+  avatar_path: string | null;
+  banner_backdrop: string;
+  banner_poster: string;
+  banner_title: string;
+};
+
+export type Movie = {
+  id: number;
+  title: string;
+  overview: string | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  releaseDate: string | null;
+  voteAverage: number | null;
+  runtime: number | null;
+  genres: { id: number; name: string }[] | null;
+};
+
+export type MoviePage = {
+  page: number;
+  results: Movie[];
+  totalPages: number;
+};
+
+export type Collection = {
+  id: string;
+  owner_id: string;
+  title: string;
+  details: string;
+  is_public: boolean;
+  cover_poster_path: string | null;
+  theme_id: string;
+  pin_position: number;
+  is_watch_later: boolean;
+  is_watched: boolean;
+  created_at: string;
+};
+
+export type CollectionItem = {
+  id: string;
+  collection_id: string;
+  media_type: MediaType;
+  tmdb_id: number;
+  position: number;
+  media?: {
+    title: string;
+    year: string | null;
+    poster_path: string | null;
+  } | null;
+};
+
+export type Rating = {
+  user_id: string;
+  media_type: MediaType;
+  tmdb_id: number;
+  rating: number;
+};
+
+export type Review = {
+  id: string;
+  author_id: string;
+  media_type: MediaType;
+  tmdb_id: number;
+  body: string;
+  has_spoilers: boolean;
+  created_at: string;
+  profiles?: Pick<Profile, "username" | "display_name" | "avatar_path"> | null;
+};
