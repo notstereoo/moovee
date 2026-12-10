@@ -96,6 +96,14 @@ protocol ReviewRepository: AnyObject {
 
     func save(movie: Movie, rating: Int, text: String, as user: UserAccount) throws -> Review
     func delete(_ review: Review, as user: UserAccount) throws
+    /// Облако: свои оценки подгружаются после входа и отправляются, если не успели уйти.
+    func preload(for user: UserAccount) async
+    func refresh(for user: UserAccount) async
+}
+
+extension ReviewRepository {
+    func preload(for user: UserAccount) async {}
+    func refresh(for user: UserAccount) async {}
 }
 
 /// Любимые фильмы пользователя (топ с порядком и лимитом).

@@ -36,9 +36,9 @@ final class ViewModelTests: XCTestCase {
 
         XCTAssertEqual(model.scope, .mine)
         XCTAssertEqual(model.visible.map(\.title), ["Моя"])
-        model.scope = .discover
-        XCTAssertEqual(model.visible.count, 3)
-        XCTAssertFalse(model.visible.contains { $0.owner?.id == me.id })
+        // Чужие подборки на вкладке больше не показываются (раздел Discover убран): «Saved» пуст.
+        model.scope = .saved
+        XCTAssertTrue(model.visible.isEmpty)
     }
 
     func testCollectionsViewModelIsEmptyWithoutUser() {

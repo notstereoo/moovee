@@ -52,6 +52,13 @@ final class AppDependencies {
             } else {
                 localCollections
             }
+        let localReviews = LocalReviewRepository(context: context)
+        let reviews: any ReviewRepository =
+            if let cloud, let directory {
+                CloudReviewRepository(client: cloud.client, local: localReviews, directory: directory)
+            } else {
+                localReviews
+            }
         let social: any SocialRepository =
             if let cloud, let directory {
                 CloudSocialRepository(client: cloud.client, local: localSocial, directory: directory)
@@ -61,7 +68,7 @@ final class AppDependencies {
         return AppDependencies(
             session: AppSession(auth: auth, secrets: secrets, legacyDefaults: legacyDefaults, cloud: cloud),
             collections: collections,
-            reviews: LocalReviewRepository(context: context),
+            reviews: reviews,
             favorites: cloud.map { CloudFavoritesRepository(client: $0.client) } ?? LocalFavoritesRepository(context: context),
             social: social,
             people: cloud.map { CloudPeopleRepository(client: $0.client) } ?? LocalPeopleRepository(context: context),

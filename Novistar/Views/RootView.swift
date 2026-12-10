@@ -50,7 +50,10 @@ struct MainTabView: View {
         // Подборки других людей и свои с другого устройства: обновляем при возврате в приложение и при открытии вкладки.
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, let me = session.currentUser else { return }
-            Task { await dependencies.collections.refresh(for: me) }
+            Task {
+                await dependencies.collections.refresh(for: me)
+                await dependencies.reviews.refresh(for: me)
+            }
         }
         .onChange(of: tab) { _, new in
             guard new == .collections, let me = session.currentUser else { return }
@@ -66,7 +69,8 @@ struct MainTabView: View {
                 async let favorites: Void = dependencies.favorites.preload(for: me)
                 async let people: Void = dependencies.people.preload(for: me)
                 async let posts: Void = dependencies.posts.preload(for: me)
-                _ = await (collections, favorites, people, posts)
+                async let reviews: Void = dependencies.reviews.preload(for: me)
+                _ = await (collections, favorites, people, posts, reviews)
             }
         }
     }

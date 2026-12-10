@@ -311,7 +311,7 @@ final class RemoteDirectory {
     }
 
     /// Только имя и никнейм тех, кого ещё нет на устройстве, — для списков подписок.
-    private func mirrorProfiles(_ ids: Set<UUID>) async throws {
+    func mirrorProfiles(_ ids: Set<UUID>) async throws {
         let missing = ids.filter { $0 != myID && user($0) == nil }
         guard !missing.isEmpty else { return }
         let profiles: [CloudProfile] = try await client.from("profiles").select()
@@ -412,20 +412,97 @@ final class RemoteDirectory {
         }
     }
 
-    private func apply(_ ratings: [RatingRow], reviews: [ReviewRow], to account: UserAccount) {
+    /// Оценки и отзывы с сервера → локальные `Review`. Существующие обновляются на месте (id не меняется),
+    /// `keeping` — фильмы с ещё не отправленными правками: их не трогаем.
+    private func apply(_ ratings: [RatingRow], reviews: [ReviewRow], to account: UserAccount, keeping: Set<Int> = []) {
         let texts = Dictionary(reviews.map { ("\($0.mediaType)-\($0.tmdbID)", $0) }, uniquingKeysWith: { a, _ in a })
-        account.reviews.forEach(context.delete)
+        var onServer = Set<Int>()
         for row in ratings {
+            let movie = Self.movie(type: row.mediaType, tmdbID: row.tmdbID, row.media)
+            onServer.insert(movie.id)
+            guard !keeping.contains(movie.id) else { continue }
             let written = texts["\(row.mediaType)-\(row.tmdbID)"]
-            let review = Review(
-                movie: Self.movie(type: row.mediaType, tmdbID: row.tmdbID, row.media), rating: row.rating,
-                text: written?.body ?? "")
-            if let written { review.id = written.id }
-            review.createdAt = row.createdAt
-            review.updatedAt = row.createdAt
-            context.insert(review)
-            review.author = account
+            if let existing = account.reviews.first(where: { $0.movieID == movie.id }) {
+                existing.rating = row.rating
+                existing.text = written?.body ?? ""
+                if let written { existing.id = written.id }
+            } else {
+                let review = Review(movie: movie, rating: row.rating, text: written?.body ?? "")
+                if let written { review.id = written.id }
+                review.createdAt = row.createdAt
+                review.updatedAt = row.createdAt
+                context.insert(review)
+                review.author = account
+            }
         }
+        for old in Array(account.reviews) where !onServer.contains(old.movieID) && !keeping.contains(old.movieID) {
+            context.delete(old)
+        }
+    }
+
+    /// Мои оценки и отзывы с сервера (после входа и с другого устройства).
+    func syncMyReviews(me: UserAccount, keeping: Set<Int>) async {
+        do {
+            let ratings: [RatingRow] = try await client.from("ratings")
+                .select("media_type, tmdb_id, rating, created_at, media(title, year, poster_path, runtime, genres)")
+                .eq("user_id", value: me.id).execute().value
+            let reviews: [ReviewRow] = try await client.from("reviews").select("id, media_type, tmdb_id, body")
+                .eq("author_id", value: me.id).execute().value
+            apply(ratings, reviews: reviews, to: me, keeping: keeping)
+            try context.save()
+            revision += 1
+        } catch {
+            // Нет сети: остаётся то, что на устройстве.
+        }
+    }
+
+    private struct MovieReviewRow: Decodable {
+        let id: UUID
+        let authorID: UUID
+        let body: String
+        let createdAt: Date
+        let media: MediaRow
+        enum CodingKeys: String, CodingKey { case id, body, media, authorID = "author_id", createdAt = "created_at" }
+    }
+
+    private struct UserRating: Decodable {
+        let userID: UUID
+        let rating: Int
+        enum CodingKeys: String, CodingKey { case userID = "user_id", rating }
+    }
+
+    /// Отзывы других людей о фильме: копируются на устройство вместе с авторами (для страницы фильма).
+    func mirrorReviews(mediaType: String, tmdbID: Int) async throws {
+        let rows: [MovieReviewRow] = try await client.from("reviews")
+            .select("id, author_id, body, created_at, media(title, year, poster_path, runtime, genres)")
+            .eq("media_type", value: mediaType).eq("tmdb_id", value: tmdbID).order("created_at", ascending: false)
+            .limit(50).execute().value
+        let others = rows.filter { $0.authorID != myID }
+        guard !others.isEmpty else { return }
+        let authors = Set(others.map(\.authorID))
+        let ratings: [UserRating] = try await client.from("ratings").select("user_id, rating")
+            .eq("media_type", value: mediaType).eq("tmdb_id", value: tmdbID)
+            .in("user_id", values: Array(authors)).execute().value
+        let stars = Dictionary(ratings.map { ($0.userID, $0.rating) }, uniquingKeysWith: { a, _ in a })
+        try await mirrorProfiles(authors)
+        for row in others {
+            guard let account = user(row.authorID), let rating = stars[row.authorID] else { continue }
+            let movie = Self.movie(type: mediaType, tmdbID: tmdbID, row.media)
+            if let existing = account.reviews.first(where: { $0.movieID == movie.id }) {
+                existing.rating = rating
+                existing.text = row.body
+                existing.id = row.id
+            } else {
+                let review = Review(movie: movie, rating: rating, text: row.body)
+                review.id = row.id
+                review.createdAt = row.createdAt
+                review.updatedAt = row.createdAt
+                context.insert(review)
+                review.author = account
+            }
+        }
+        try context.save()
+        revision += 1
     }
 
     private func replaceFollows(_ rows: [FollowRow], where affected: (Follow) -> Bool) {
