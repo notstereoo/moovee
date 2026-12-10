@@ -98,6 +98,9 @@
     "Actor, or @username" : {
 
     },
+    "Actors" : {
+
+    },
     "Actors and crew" : {
 
     },
@@ -197,6 +200,12 @@
     "Choose" : {
 
     },
+    "Choose a collection" : {
+
+    },
+    "Choose a movie or series" : {
+
+    },
     "Choose a rating" : {
 
     },
@@ -213,9 +222,6 @@
 
     },
     "Clear image cache" : {
-
-    },
-    "Clear search" : {
 
     },
     "Close" : {
@@ -344,6 +350,9 @@
     "Description" : {
 
     },
+    "Directors" : {
+
+    },
     "Discover" : {
 
     },
@@ -470,6 +479,9 @@
     "Like" : {
 
     },
+    "Likes" : {
+
+    },
     "Loading" : {
 
     },
@@ -551,6 +563,9 @@
     "New collection" : {
 
     },
+    "New post" : {
+
+    },
     "New releases" : {
 
     },
@@ -593,6 +608,9 @@
     "No internet connection. Check your network and try again." : {
 
     },
+    "No movies here yet" : {
+
+    },
     "No movies with these genres" : {
 
     },
@@ -627,6 +645,12 @@
 
     },
     "Not added" : {
+
+    },
+    "Not following any actors yet" : {
+
+    },
+    "Not following any directors yet" : {
 
     },
     "Not following anyone yet" : {
@@ -713,6 +737,9 @@
     "Pick a picture" : {
 
     },
+    "Pick another collection or search for a title." : {
+
+    },
     "Pick several to narrow the results down." : {
 
     },
@@ -723,6 +750,9 @@
 
     },
     "Post actions" : {
+
+    },
+    "Post published" : {
 
     },
     "Poster: %@" : {
@@ -770,6 +800,9 @@
     "Publish" : {
 
     },
+    "Publish a collection" : {
+
+    },
     "Publish collection" : {
 
     },
@@ -786,6 +819,9 @@
 
     },
     "Rate" : {
+
+    },
+    "Rate a movie" : {
 
     },
     "Rate movies and write reviews on their pages." : {
@@ -900,9 +936,6 @@
 
     },
     "Search any movie or series" : {
-
-    },
-    "Search in" : {
 
     },
     "Search in collection" : {
@@ -1190,7 +1223,16 @@
     "Watched. Tap to remove \"%@\" from Watched" : {
 
     },
+    "What are you rating?" : {
+
+    },
+    "What do you think about it? (optional)" : {
+
+    },
     "What do you think about the movie? (optional)" : {
+
+    },
+    "What do you want to say about it?" : {
 
     },
     "What is this collection about" : {
@@ -1200,6 +1242,9 @@
 
     },
     "Why are you reporting this post?" : {
+
+    },
+    "Write a post" : {
 
     },
     "Write something first." : {
@@ -1236,6 +1281,9 @@
 
     },
     "You can't follow yourself." : {
+
+    },
+    "You have no collections yet." : {
 
     },
     "Your account is stored in the cloud." : {

@@ -21,17 +21,38 @@ struct FeedView: View {
     @State private var showFilters = false
     @State private var filter = DiscoverFilter()
     @State private var movieToSave: Movie?
-    @State private var query = ""
-    @State private var isSearching = false
-    @State private var scope: SearchScope = .movies
 
     private var isSeries: Bool { kind == .series }
+
+    private var filterMenu: some View {
+        Menu {
+            Picker("Type", selection: $kind) {
+                Text("Movies").tag(MediaKind.movies)
+                Text("Series").tag(MediaKind.series)
+            }
+            Divider()
+            Button("Filters", systemImage: "slider.horizontal.3") {
+                filter.series = isSeries
+                showFilters = true
+            }
+        } label: {
+            Image(systemName: filter.activeCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                .font(.title2)
+                // Синяя только когда заданы внутренние фильтры (выбор фильмов/сериалов не считается).
+                .foregroundStyle(filter.activeCount > 0 ? Color.accentColor : Color.primary)
+                .frame(width: 44, height: 44)
+                .glassCircle()
+        }
+        .accessibilityLabel("Filters")
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 // Не ленивый стек: ряды и их положение остаются на месте, пока открыто приложение.
                 VStack(alignment: .leading, spacing: 28) {
+                    // Поднято на уровень заголовка «Search» на соседней вкладке.
+                    ScreenTitle(title: "Home").padding(.top, -19)
                     ForEach(FeedSection.sections(series: isSeries)) { section in
                         switch section {
                         case .row(_, let title, let source):
@@ -45,42 +66,8 @@ struct FeedView: View {
                 .padding(.top, 18)
                 .padding(.bottom, 24)
             }
-            .accessibilityHidden(isSearching)
-            .overlay {
-                // Поиск поверх ленты: лента под ним остаётся на месте.
-                if isSearching { SearchContent(query: query, scope: scope, path: $path) }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .softTopEdge()
-            .searchable(
-                text: $query, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .automatic),
-                prompt: scope.prompt
-            )
-            .searchScopes($scope) {
-                Text("Movies").tag(SearchScope.movies)
-                Text("Series").tag(SearchScope.series)
-                Text("People").tag(SearchScope.people)
-                Text("Collections").tag(SearchScope.collections)
-            }
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("Type", selection: $kind) {
-                        Text("Movies").tag(MediaKind.movies)
-                        Text("Series").tag(MediaKind.series)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 210)
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        filter.series = isSeries
-                        showFilters = true
-                    } label: {
-                        Image(systemName: filter.activeCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                    }
-                    .accessibilityLabel("Filters")
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
+            .pinnedButton { filterMenu }
             .sheet(isPresented: $showFilters) {
                 FilterSheet(filter: $filter, series: isSeries) { applied in
                     path.append(ListRoute(title: String(localized: "Results"), source: .discover(applied)))

@@ -1,55 +1,45 @@
 import SwiftUI
 
-/// Пятая кнопка дока: поиск. Клавиатуру открывает сам пользователь нажатием на поле.
+/// Пятая кнопка дока: поиск устроен один в один как на Home — тот же системный `searchable` со шкалой разделов,
+/// тот же крестик и размытие сверху. Отличие одно: вместо переключателя «Movies / Series» в панели стоит заголовок.
 struct SearchTab: View {
     @State private var path = NavigationPath()
     @State private var query = ""
+    @State private var isSearching = false
     @State private var scope: SearchScope = .movies
-    @FocusState private var focused: Bool
+
+    @ToolbarContentBuilder private var titleItem: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) {
+                Text("Search").font(.largeTitle.bold()).fixedSize()
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) {
+                Text("Search").font(.largeTitle.bold()).fixedSize()
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
-            VStack(spacing: 0) {
-                field
-                Picker("Search in", selection: $scope) {
+            SearchContent(query: query, scope: scope, path: $path, opaque: false)
+                .navigationBarTitleDisplayMode(.inline)
+                // Заголовок стоит в пустой панели над строкой поиска и не сдвигает её вниз.
+                .toolbar { titleItem }
+                .softTopEdge()
+                .searchable(
+                    text: $query, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: scope.prompt
+                )
+                .searchScopes($scope) {
                     Text("Movies").tag(SearchScope.movies)
                     Text("Series").tag(SearchScope.series)
                     Text("People").tag(SearchScope.people)
                     Text("Collections").tag(SearchScope.collections)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 4)
-                .zIndex(1)
-                SearchContent(query: query, scope: scope, path: $path) { focused = false }
-            }
-            .toolbar(.hidden, for: .navigationBar)
-            .appDestinations()
+                .appDestinations()
         }
-    }
-
-    private var field: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(scope.prompt, text: $query)
-                .focused($focused)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                }
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(Color(.secondarySystemBackground), in: Capsule())
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
     }
 }
 
@@ -60,6 +50,8 @@ struct SearchContent: View {
     @Binding var path: NavigationPath
     /// Перед переходом: убрать клавиатуру.
     var onWillOpen: () -> Void = {}
+    /// На Home поиск лежит поверх ленты и должен её закрывать; на вкладке Search фона нет — контент виден сквозь док и строку.
+    var opaque = true
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
 
@@ -70,11 +62,11 @@ struct SearchContent: View {
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 history
             } else {
-                SearchResultsView(query: query, scope: scope, onOpen: open)
+                SearchResultsView(query: query, scope: scope, onOpen: open, opaque: opaque)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground), ignoresSafeAreaEdges: .bottom)
+        .background { if opaque { Color(.systemBackground).ignoresSafeArea(edges: .bottom) } }
         .onAppear {
             if let me = session.currentUser { recents.load(for: me.id) }
         }
@@ -95,18 +87,35 @@ struct SearchContent: View {
         if recents.items.isEmpty {
             ContentUnavailableView(
                 "No recent searches", systemImage: "clock",
-                description: Text("Movies, series and people you open from search will appear here."))
+                description: Text("Movies, series and people you open from search will appear here.")
+            )
+            // Привязано к экрану (не к строке поиска и не к клавиатуре), поэтому текст не прыгает при открытии и закрытии поиска.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.top, 220)
+            .ignoresSafeArea(.all, edges: .top)
+            .ignoresSafeArea(.keyboard)
         } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Text("Recently searched").font(.headline)
                         Spacer()
                         Button("Clear") { recents.clear() }.font(.subheadline)
                     }
+                    .padding(.bottom, 10)
                     ForEach(recents.items) { item in
-                        Button { open(item) } label: { row(item) }
-                            .buttonStyle(.plain)
+                        Button { open(item) } label: {
+                            HStack(spacing: 8) {
+                                row(item)
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, 8)
+                        Divider()
                     }
                 }
                 .padding(16)

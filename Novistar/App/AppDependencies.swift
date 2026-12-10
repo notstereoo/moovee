@@ -120,6 +120,10 @@ final class AppDependencies {
         CommentsViewModel(post: post, posts: posts, session: session)
     }
 
+    func makePostComposerViewModel(kind: ComposerKind) -> PostComposerViewModel {
+        PostComposerViewModel(kind: kind, collections: collections, reviews: reviews, posts: posts, session: session)
+    }
+
     func makePostsFeedViewModel() -> PostsFeedViewModel {
         PostsFeedViewModel(posts: posts, social: social, session: session)
     }
@@ -127,13 +131,13 @@ final class AppDependencies {
     func makeProfileViewModel(user: UserAccount) -> ProfileViewModel {
         ProfileViewModel(
             user: user, collections: collections, reviews: reviews, favorites: favorites, social: social,
-            people: people, session: session)
+            people: people, session: session, posts: posts)
     }
 
     func makeProfileEditorViewModel() -> ProfileEditorViewModel { ProfileEditorViewModel(session: session) }
 
     func makeFollowListViewModel(user: UserAccount, kind: FollowListViewModel.Kind) -> FollowListViewModel {
-        FollowListViewModel(user: user, kind: kind, social: social)
+        FollowListViewModel(user: user, kind: kind, social: social, people: people, catalog: catalog, session: session)
     }
 
     func makeEditorViewModel(collection: MovieCollection?) -> CollectionEditorViewModel {

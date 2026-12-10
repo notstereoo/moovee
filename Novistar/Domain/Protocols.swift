@@ -125,6 +125,8 @@ protocol PeopleRepository: AnyObject {
     func favoritePeople(of user: UserAccount, role: PersonRole) -> [PersonRef]
     func isFavorite(personID: Int, role: PersonRole, of user: UserAccount) -> Bool
     func isFollowing(personID: Int, of user: UserAccount) -> Bool
+    /// Люди (актёры, режиссёры), на которых подписан пользователь; новые сверху.
+    func followedPeople(of user: UserAccount) -> [PersonRef]
     func setFavorite(_ value: Bool, _ person: PersonRef, role: PersonRole, as user: UserAccount) throws
     /// Подписка на человека: основа для будущих уведомлений «вышел новый фильм».
     func setFollowing(_ value: Bool, _ person: PersonRef, as user: UserAccount) throws

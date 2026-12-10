@@ -5,7 +5,7 @@ import Foundation
 final class PostsFeedViewModel {
     enum Phase: Equatable { case loading, loaded, failed(String) }
 
-    var mode: FeedMode = .following
+    var mode: FeedMode = .discover
     /// Если задан, показываются только посты этого человека (раздел Posts в профиле).
     var authorID: UUID?
     private(set) var posts: [FeedPost] = []

@@ -13,9 +13,20 @@ private struct PostsFeedContent: View {
     @Bindable var model: PostsFeedViewModel
     /// Окно комментариев открывается отсюда, а не из строки ленты: перезагрузка ленты его не закрывает.
     @State private var commented: FeedPost?
+    @State private var composer: ComposerKind?
 
     var body: some View {
         ScrollView {
+            VStack(spacing: 16) {
+            ScreenTitle(title: "Feed").padding(.top, -1)
+            Picker(
+                "Feed", selection: Binding(get: { model.mode }, set: { model.switchMode(to: $0) })
+            ) {
+                Text("Discover").tag(FeedMode.discover)
+                Text("Following").tag(FeedMode.following)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
             switch model.phase {
             case .loading:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
@@ -37,22 +48,23 @@ private struct PostsFeedContent: View {
                     }
                 }
             }
+            }
         }
         .refreshable { await model.load() }
         .navigationBarTitleDisplayMode(.inline)
-        .softTopEdge()
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker(
-                    "Feed", selection: Binding(get: { model.mode }, set: { model.switchMode(to: $0) })
-                ) {
-                    Text("Following").tag(FeedMode.following)
-                    Text("Discover").tag(FeedMode.discover)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 240)
+        .toolbar(.hidden, for: .navigationBar)
+        .pinnedButton {
+            Menu {
+                Button("Publish a collection", systemImage: "rectangle.stack") { composer = .collection }
+                Button("Write a post", systemImage: "square.and.pencil") { composer = .post }
+                Button("Rate a movie", systemImage: "star") { composer = .review }
+            } label: {
+                Image(systemName: "plus").font(.title2).foregroundStyle(Color.primary)
+                    .frame(width: 44, height: 44).glassCircle()
             }
+            .accessibilityLabel("New post")
         }
+        .sheet(item: $composer) { PostComposerSheet(kind: $0) }
         .task(id: model.revisionKey) { await model.load() }
         .errorAlert($model.errorMessage)
         .sheet(item: $commented) { CommentsSheet(post: $0) }
@@ -186,6 +198,20 @@ struct PostRow: View {
     @State private var chooseReason = false
 
     private var author: UserAccount? { dependencies.posts.author(id: post.authorID) }
+    /// Фильм, о котором пост (тема или оценка).
+    private var movieSubject: MovieSnapshot? {
+        if let topic = post.topic { return topic }
+        return post.review.map {
+            MovieSnapshot(movieID: $0.movieID, title: $0.title, year: $0.year, posterPath: $0.posterPath)
+        }
+    }
+
+    /// Текст поста: подпись; у оценки без подписи — текст самого отзыва. Пустой текст не показывается.
+    private var bodyText: String? {
+        let text = !post.caption.isEmpty ? post.caption : (post.review?.text ?? "")
+        return text.isEmpty ? nil : text
+    }
+
     private var localCollection: MovieCollection? {
         post.collection.flatMap { dependencies.posts.collection(id: $0.collectionID) }
     }
@@ -193,14 +219,17 @@ struct PostRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-            if !post.caption.isEmpty {
-                Text(post.caption).font(.body).fixedSize(horizontal: false, vertical: true)
+            if let movie = movieSubject {
+                PostMovieLine(movie: movie, rating: post.review?.rating)
+            }
+            if let text = bodyText {
+                Text(text).font(.body).fixedSize(horizontal: false, vertical: true)
             }
             content
             footer
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .confirmationDialog("Delete this post?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: onDelete)
@@ -267,12 +296,6 @@ struct PostRow: View {
                     .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 PostCollectionCard(snapshot: c, local: localCollection)
             }
-        } else if let r = post.review {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Rated \(r.rating) of 10", systemImage: "star.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                PostReviewCard(snapshot: r)
-            }
         }
     }
 
@@ -306,6 +329,43 @@ struct PostRow: View {
             .accessibilityLabel("Comments")
             .accessibilityValue("\(post.commentCount)")
             Spacer()
+        }
+    }
+}
+
+// MARK: - Фильм в посте
+
+/// Компактная строка: мелкая обложка, название заголовком и стрелка. У оценки ниже сразу звёзды.
+private struct PostMovieLine: View {
+    let movie: MovieSnapshot
+    let rating: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            NavigationLink(value: movie.movie) {
+                HStack(spacing: 10) {
+                    PosterImage(path: movie.posterPath, title: movie.title, size: .w185)
+                        .frame(width: 30)
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    Text(movie.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the movie")
+            if let rating {
+                HStack(spacing: 1) {
+                    ForEach(ReviewRules.ratingRange, id: \.self) { value in
+                        Image(systemName: value <= rating ? "star.fill" : "star")
+                            .font(.system(size: 12))
+                            .foregroundStyle(value <= rating ? Color.yellow : .secondary.opacity(0.5))
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Rated \(rating) of 10")
+            }
         }
     }
 }

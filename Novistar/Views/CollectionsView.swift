@@ -22,6 +22,7 @@ private struct CollectionsContent: View {
         Group {
             ScrollView {
                 VStack(spacing: 16) {
+                    ScreenTitle(title: "Collections").padding(.top, -1)
                     Picker("Section", selection: $model.scope) {
                         ForEach(CollectionsViewModel.Scope.allCases) { Text($0.title).tag($0) }
                     }
@@ -50,12 +51,13 @@ private struct CollectionsContent: View {
                     }
                 }
             }
-            .navigationTitle("Collections")
-            .softTopEdge()
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("New collection", systemImage: "plus") { showEditor = true }
+            .toolbar(.hidden, for: .navigationBar)
+            .pinnedButton {
+                Button { showEditor = true } label: {
+                    Image(systemName: "plus").font(.title2).foregroundStyle(Color.primary)
+                        .frame(width: 44, height: 44).glassCircle()
                 }
+                .accessibilityLabel("New collection")
             }
             .sheet(isPresented: $showEditor) { CollectionEditorView() }
             .errorAlert($model.errorMessage)

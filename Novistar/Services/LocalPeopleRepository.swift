@@ -43,6 +43,10 @@ final class LocalPeopleRepository: PeopleRepository {
         rows(of: user).contains { $0.personID == personID && $0.isFollowing }
     }
 
+    func followedPeople(of user: UserAccount) -> [PersonRef] {
+        rows(of: user).filter(\.isFollowing).sorted { $0.addedAt > $1.addedAt }.map(\.ref)
+    }
+
     func setFavorite(_ value: Bool, _ person: PersonRef, role: PersonRole, as user: UserAccount) throws {
         if value, !isFavorite(personID: person.id, role: role, of: user),
             rows(of: user).filter({ flag($0, role) }).count >= FavoritesRules.limit

@@ -175,6 +175,7 @@ struct SearchResultsView: View {
     /// Если задано, фильмы и люди показываются строками, а открытие идёт через это действие (вкладка поиска
     /// запоминает открытое). Без него — прежний вид внутри Home.
     var onOpen: ((RecentSearch) -> Void)? = nil
+    var opaque = true
     @State private var collections: [MovieCollection] = []
     @State private var collectionsLoaded = false
     @Environment(AppDependencies.self) private var dependencies
@@ -213,8 +214,8 @@ struct SearchResultsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Зазор под переключателем «Movies / Series / People», чтобы он не наезжал на результаты.
-        .padding(.top, 12)
-        .background(Color(.systemBackground))
+        .contentMargins(.top, 12, for: .scrollContent)
+        .background { if opaque { Color(.systemBackground) } }
         .task(id: "\(trimmed)|\(scope.rawValue)|\(retry)") {
             let q = trimmed
             guard !q.isEmpty else {

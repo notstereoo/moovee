@@ -68,6 +68,8 @@ final class LocalPostRepository: PostRepository {
                 let paths = CollectionSnapshot(live).posterPaths
                 if !paths.isEmpty { post.collection?.posterPaths = paths }
             }
+        case .topic:
+            post.topic = try? decoder.decode(MovieSnapshot.self, from: r.payload)
         case .review:
             post.review = try? decoder.decode(ReviewSnapshot.self, from: r.payload)
             if post.review?.posterPath == nil, let id = post.review?.reviewID {
@@ -75,14 +77,14 @@ final class LocalPostRepository: PostRepository {
                 post.review?.posterPath = found?.posterPath
             }
         }
-        return post.collection == nil && post.review == nil ? nil : post
+        return post.collection == nil && post.review == nil && post.topic == nil ? nil : post
     }
 
     // MARK: Изменения
 
     func publish(collection: MovieCollection, caption: String, as user: UserAccount) async throws {
-        guard collection.owner?.id == user.id, !collection.isSystem else { throw CollectionError.notOwner }
-        guard collection.isPublic else { throw PostError.notPublic }
+        guard collection.owner?.id == user.id else { throw CollectionError.notOwner }
+        guard collection.isPublic || collection.isSystem else { throw PostError.notPublic }
         let text = try Self.clean(caption)
         let data = try JSONEncoder().encode(CollectionSnapshot(collection))
         try upsert(authorID: user.id, kind: .collection, refID: collection.id, caption: text, payload: data)
@@ -93,6 +95,13 @@ final class LocalPostRepository: PostRepository {
         let text = try Self.clean(caption)
         let data = try JSONEncoder().encode(ReviewSnapshot(review))
         try upsert(authorID: user.id, kind: .review, refID: review.id, caption: text, payload: data)
+    }
+
+    func publish(topic movie: Movie, text: String, as user: UserAccount) async throws {
+        let clean = try PostRules.cleanTopicText(text)
+        let data = try JSONEncoder().encode(MovieSnapshot(movie))
+        context.insert(PostRecord(authorID: user.id, kind: .topic, caption: clean, payload: data, refID: UUID()))
+        try save()
     }
 
     func setLiked(_ liked: Bool, post: FeedPost, as user: UserAccount) async throws {

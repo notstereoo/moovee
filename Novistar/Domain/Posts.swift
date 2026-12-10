@@ -3,6 +3,33 @@ import Foundation
 /// Тип поста в социальной ленте.
 enum PostKind: String, Codable, Sendable {
     case collection, review
+    /// Обычный пост про фильм или сериал (без оценки).
+    case topic
+}
+
+/// Фильм или сериал, о котором пост.
+struct MovieSnapshot: Codable, Hashable, Sendable {
+    var movieID: Int
+    var title: String
+    var year: String?
+    var posterPath: String?
+
+    init(_ movie: Movie) {
+        self.init(movieID: movie.id, title: movie.title, year: movie.year, posterPath: movie.posterPath)
+    }
+
+    init(movieID: Int, title: String, year: String?, posterPath: String?) {
+        self.movieID = movieID
+        self.title = title
+        self.year = year
+        self.posterPath = posterPath
+    }
+
+    var movie: Movie {
+        Movie(
+            id: movieID, title: title, overview: nil, posterPath: posterPath, backdropPath: nil,
+            releaseDate: year, voteAverage: nil, runtime: nil, genres: nil)
+    }
 }
 
 /// Снимок подборки на момент публикации: пост не зависит от того, что автор потом изменит у себя.
@@ -43,6 +70,8 @@ struct FeedPost: Identifiable, Hashable, Sendable {
     var createdAt: Date
     var collection: CollectionSnapshot?
     var review: ReviewSnapshot?
+    /// Фильм поста-темы (у оценок фильм лежит внутри `review`).
+    var topic: MovieSnapshot? = nil
     var likeCount: Int
     var isLiked: Bool
     var commentCount: Int = 0
@@ -82,6 +111,14 @@ enum FeedMode: String, CaseIterable, Identifiable {
 }
 
 enum PostRules {
+    /// Текст поста про фильм: не пустой и не длиннее лимита.
+    static func cleanTopicText(_ text: String) throws -> String {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { throw PostError.emptyPost }
+        guard clean.count <= maxCaptionLength else { throw PostError.tooLong }
+        return clean
+    }
+
     /// «2 hr ago»; для только что созданного — «now» вместо «in 0 sec».
     static func ageText(of date: Date, now: Date = .now) -> String {
         guard now.timeIntervalSince(date) >= 60 else { return String(localized: "now") }
@@ -101,7 +138,7 @@ enum PostRules {
 }
 
 enum PostError: LocalizedError {
-    case notPublic, tooLong, offline, emptyComment, commentTooLong, unavailable
+    case notPublic, tooLong, offline, emptyComment, commentTooLong, unavailable, emptyPost
 
     var errorDescription: String? {
         switch self {
@@ -110,6 +147,7 @@ enum PostError: LocalizedError {
         case .offline: String(localized: "Could not reach the server. Check your connection and try again.")
         case .emptyComment: String(localized: "Write something first.")
         case .commentTooLong: String(localized: "The comment is too long.")
+        case .emptyPost: String(localized: "Write something first.")
         case .unavailable: String(localized: "The server could not complete this. Please try again later.")
         }
     }
@@ -127,6 +165,8 @@ protocol PostRepository: AnyObject {
     func posts(by authorID: UUID, for viewer: UserAccount) async throws -> [FeedPost]
     func publish(collection: MovieCollection, caption: String, as user: UserAccount) async throws
     func publish(review: Review, caption: String, as user: UserAccount) async throws
+    /// Пост про фильм или сериал: каждый вызов создаёт новый пост.
+    func publish(topic movie: Movie, text: String, as user: UserAccount) async throws
     func setLiked(_ liked: Bool, post: FeedPost, as user: UserAccount) async throws
     func delete(post: FeedPost, as user: UserAccount) async throws
     /// Комментарии под постом, старые сверху.

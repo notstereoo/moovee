@@ -23,6 +23,7 @@ final class CloudPostRepository: PostRepository {
     private struct Payload: Codable {
         var collection: CollectionSnapshot?
         var review: ReviewSnapshot?
+        var movie: MovieSnapshot?
     }
 
     private struct Row: Decodable {
@@ -99,14 +100,14 @@ final class CloudPostRepository: PostRepository {
             let commentCounts = Dictionary(grouping: commented, by: \.postID).mapValues(\.count)
             return rows.compactMap { r in
                 guard let kind = PostKind(rawValue: r.kind),
-                    r.payload.collection != nil || r.payload.review != nil
+                    r.payload.collection != nil || r.payload.review != nil || r.payload.movie != nil
                 else { return nil }
                 let name = r.profiles?.displayName ?? ""
                 let username = r.profiles?.username ?? "user"
                 return FeedPost(
                     id: r.id, authorID: r.authorID, authorUsername: username, authorName: name.isEmpty ? username : name,
                     kind: kind, caption: r.caption, createdAt: r.createdAt, collection: r.payload.collection,
-                    review: r.payload.review, likeCount: counts[r.id] ?? 0, isLiked: mine.contains(r.id),
+                    review: r.payload.review, topic: r.payload.movie, likeCount: counts[r.id] ?? 0, isLiked: mine.contains(r.id),
                     commentCount: commentCounts[r.id] ?? 0)
             }
     }
@@ -207,8 +208,8 @@ final class CloudPostRepository: PostRepository {
     }
 
     func publish(collection: MovieCollection, caption: String, as user: UserAccount) async throws {
-        guard collection.owner?.id == user.id, !collection.isSystem else { throw CollectionError.notOwner }
-        guard collection.isPublic else { throw PostError.notPublic }
+        guard collection.owner?.id == user.id else { throw CollectionError.notOwner }
+        guard collection.isPublic || collection.isSystem else { throw PostError.notPublic }
         try await upsert(
             NewPost(
                 authorID: user.id, kind: PostKind.collection.rawValue, refID: collection.id, caption: try Self.clean(caption),
@@ -221,6 +222,13 @@ final class CloudPostRepository: PostRepository {
             NewPost(
                 authorID: user.id, kind: PostKind.review.rawValue, refID: review.id, caption: try Self.clean(caption),
                 payload: Payload(review: ReviewSnapshot(review)), createdAt: .now))
+    }
+
+    func publish(topic movie: Movie, text: String, as user: UserAccount) async throws {
+        try await upsert(
+            NewPost(
+                authorID: user.id, kind: PostKind.topic.rawValue, refID: UUID(), caption: try PostRules.cleanTopicText(text),
+                payload: Payload(movie: MovieSnapshot(movie)), createdAt: .now))
     }
 
     func setLiked(_ liked: Bool, post: FeedPost, as user: UserAccount) async throws {

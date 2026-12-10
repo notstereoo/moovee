@@ -37,7 +37,7 @@ private struct ProfileContent: View {
     @Environment(AppSession.self) private var session
     @Environment(AppDependencies.self) private var dependencies
     @State private var showSettings = false
-    @State private var section: ProfileSection = .collections
+    @State private var section: ProfileSection = .posts
 
     private var user: UserAccount { model.user }
     /// Пока постер не выбран, пустого места сверху нет — сразу аватар.
@@ -79,16 +79,16 @@ private struct ProfileContent: View {
         .ignoresSafeArea(edges: hasBanner ? .top : [])
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar {
+        // Свой профиль: панели нет, кнопка настроек стоит там же, где «+» в Collections и фильтр на Home.
+        .toolbar(model.isMe ? .hidden : .automatic, for: .navigationBar)
+        .overlay(alignment: .topTrailing) {
             if model.isMe {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Settings")
-                }
+                HeaderCircleButton(systemImage: "gearshape", label: "Settings") { showSettings = true }
             }
         }
         // Чужой профиль: обновляем копию с сервера.
         .task(id: model.user.id) {
+            await model.loadLikes()
             if !model.isMe { _ = try? await dependencies.directory?.sync(userID: model.user.id) }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
@@ -154,6 +154,7 @@ private struct ProfileContent: View {
             NavigationLink(value: ProfileRoute.followList(user, .following)) { statPill(model.followingCount, "Following") }
                 .buttonStyle(.plain)
             statPill(model.totalSaves, "Saves")
+            statPill(model.totalLikes, "Likes")
             Spacer(minLength: 0)
         }
     }
@@ -237,7 +238,6 @@ private struct ProfileContent: View {
     private var collectionsSection: some View {
         let list = model.collections
         return VStack(alignment: .leading, spacing: 18) {
-            if model.isMe, let seen = model.watched { WatchedBlock(collection: seen) }
             if list.isEmpty {
                 sectionHint(
                     model.isMe

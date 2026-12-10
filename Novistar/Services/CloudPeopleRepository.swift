@@ -11,7 +11,8 @@ final class CloudPeopleRepository: PeopleRepository {
     private struct State {
         var actors: [PersonRef] = []  // новые сверху
         var directors: [PersonRef] = []
-        var following: Set<Int> = []
+        var followed: [PersonRef] = []  // новые сверху
+        var following: Set<Int> { Set(followed.map(\.id)) }
 
         func list(_ role: PersonRole) -> [PersonRef] { role == .actor ? actors : directors }
         mutating func set(_ list: [PersonRef], _ role: PersonRole) {
@@ -41,6 +42,8 @@ final class CloudPeopleRepository: PeopleRepository {
     func isFollowing(personID: Int, of user: UserAccount) -> Bool {
         state(of: user)?.following.contains(personID) ?? false
     }
+
+    func followedPeople(of user: UserAccount) -> [PersonRef] { state(of: user)?.followed ?? [] }
 
     func preload(for user: UserAccount) async { await load(user.id) }
 
@@ -86,7 +89,7 @@ final class CloudPeopleRepository: PeopleRepository {
     func setFollowing(_ value: Bool, _ person: PersonRef, as user: UserAccount) throws {
         var current = state(of: user) ?? State()
         guard current.following.contains(person.id) != value else { return }
-        if value { current.following.insert(person.id) } else { current.following.remove(person.id) }
+        if value { current.followed.insert(person, at: 0) } else { current.followed.removeAll { $0.id == person.id } }
         store[user.id] = current
         revision += 1
         let userID = user.id, client = client
@@ -136,7 +139,8 @@ final class CloudPeopleRepository: PeopleRepository {
 
     private struct FollowResult: Decodable {
         let personID: Int
-        enum CodingKeys: String, CodingKey { case personID = "person_id" }
+        let people: FavoriteResult.Snapshot
+        enum CodingKeys: String, CodingKey { case personID = "person_id", people }
     }
 
     /// Записывает порядок: человек с индексом i получает позицию `startingAt + i`.
@@ -178,13 +182,16 @@ final class CloudPeopleRepository: PeopleRepository {
                 .select("person_id, people(name, profile_path)")
                 .eq("user_id", value: userID).order("position").order("added_at", ascending: false).execute().value
             async let follows: [FollowResult] = client.from("person_follows")
-                .select("person_id").eq("user_id", value: userID).execute().value
+                .select("person_id, people(name, profile_path)").eq("user_id", value: userID)
+                .order("created_at", ascending: false).execute().value
             func refs(_ rows: [FavoriteResult]) -> [PersonRef] {
                 rows.map { PersonRef(id: $0.personID, name: $0.people.name, profilePath: $0.people.profilePath) }
             }
             store[userID] = State(
                 actors: refs(try await actors), directors: refs(try await directors),
-                following: Set(try await follows.map(\.personID)))
+                followed: try await follows.map {
+                    PersonRef(id: $0.personID, name: $0.people.name, profilePath: $0.people.profilePath)
+                })
             revision += 1
         } catch {
             // Останется незагруженным: следующее обращение попробует снова.

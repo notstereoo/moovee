@@ -301,6 +301,10 @@ struct ProfileBanner: View {
 /// Мягкий верх экрана: вместо резкой границы под заголовком контент плавно уходит в размытие.
 /// Размытие прозрачное, без белой «дымки»: это настоящий блюр без цветной подложки, затухающий книзу.
 struct SoftTopEdge: ViewModifier {
+    /// Прозрачность размытия (0 — не видно) и его высота; по умолчанию размытие всегда включено.
+    var strength: CGFloat = 1
+    var height: CGFloat = 150
+
     func body(content: Content) -> some View {
         content
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -316,7 +320,8 @@ struct SoftTopEdge: ViewModifier {
                                 .init(color: .clear, location: 1),
                             ], startPoint: .top, endPoint: .bottom)
                     )
-                    .frame(height: 150)
+                    .frame(height: height)
+                    .opacity(strength)
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)
             }
@@ -356,10 +361,22 @@ private struct ClearBlurView: UIViewRepresentable {
 }
 
 extension View {
-    func softTopEdge() -> some View { modifier(SoftTopEdge()) }
+    func softTopEdge(strength: CGFloat = 1, height: CGFloat = 150) -> some View {
+        modifier(SoftTopEdge(strength: strength, height: height))
+    }
 }
 
 extension View {
+    /// Стеклянная капсула (строка поиска): Liquid Glass на iOS 26+, на более ранних — полупрозрачный материал.
+    @ViewBuilder
+    func glassCapsule() -> some View {
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+
     /// Круглая стеклянная подложка: Liquid Glass на iOS 26+, а на более ранних — полупрозрачный материал.
     @ViewBuilder
     func glassCircle() -> some View {
@@ -575,5 +592,108 @@ struct WatchedButton: View {
         .buttonStyle(.plain)
         .sensoryFeedback(trigger: watched) { _, now in now ? .success : .impact(weight: .light) }
         .accessibilityLabel(watched ? "Watched. Tap to remove \"\(movie.title)\" from Watched" : "Mark \"\(movie.title)\" as watched")
+    }
+}
+
+/// При первом показе лента чуть прокручена, поэтому системная строка поиска свёрнута; она появляется, когда потянуть ленту вниз.
+@available(iOS 18.0, *)
+private struct StartsBelowSearch18: ViewModifier {
+    let offset: CGFloat
+    @State private var didStart = false
+    @State private var position = ScrollPosition()
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onAppear {
+                guard !didStart else { return }
+                didStart = true
+                position.scrollTo(y: offset)
+            }
+    }
+}
+
+extension View {
+    @ViewBuilder func startsBelowSearch(_ offset: CGFloat = 8) -> some View {
+        if #available(iOS 18.0, *) {
+            modifier(StartsBelowSearch18(offset: offset))
+        } else {
+            self
+        }
+    }
+}
+
+/// Сообщает, насколько прокручена лента (0 у самого верха).
+private struct ReportsScrollDepth: ViewModifier {
+    @Binding var depth: CGFloat
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentOffset.y + $0.contentInsets.top) } action: { _, new in
+                depth = new
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func reportsScrollDepth(_ depth: Binding<CGFloat>) -> some View { modifier(ReportsScrollDepth(depth: depth)) }
+}
+
+/// Крупный заголовок экрана: лежит в ленте и уезжает вместе с ней (Home, Collections, Feed). Кнопка справа закреплена отдельно (`pinnedButton`).
+struct ScreenTitle: View {
+    let title: LocalizedStringKey
+
+    var body: some View {
+        HStack {
+            Text(title).font(.largeTitle.bold())
+            Spacer()
+        }
+        .frame(height: 44)
+        // Подгонка под заголовок «Search» на соседней вкладке (он в панели навигации): совпадают левый край и высота букв.
+        .padding(.leading, 15.3)
+        .padding(.trailing, 16)
+        .offset(y: 0.8)
+    }
+}
+
+/// Круглая стеклянная кнопка в правом верхнем углу экрана: ровно там же, где кнопка в `ScreenHeader` (Home, Collections).
+struct HeaderCircleButton: View {
+    let systemImage: String
+    let label: LocalizedStringKey
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage).font(.title2).foregroundStyle(Color.primary)
+                .frame(width: 44, height: 44).glassCircle()
+        }
+        .accessibilityLabel(label)
+        .padding(.trailing, 16)
+        .padding(.top, 0.3)
+    }
+}
+
+/// Кнопка в правом верхнем углу, закреплённая на месте: лента с заголовком уезжает, кнопка остаётся.
+/// Размытие под ней включается только при прокрутке, чтобы в покое не заходить на заголовок.
+private struct PinnedButton<Button: View>: ViewModifier {
+    @ViewBuilder var button: () -> Button
+    @State private var depth: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .reportsScrollDepth($depth)
+            .softTopEdge(strength: min(1, max(0, (depth - 6) / 50)), height: 110)
+            .overlay(alignment: .topTrailing) {
+                button().padding(.trailing, 16).offset(y: 0.8)
+            }
+    }
+}
+
+extension View {
+    func pinnedButton<Button: View>(@ViewBuilder _ button: @escaping () -> Button) -> some View {
+        modifier(PinnedButton(button: button))
     }
 }
