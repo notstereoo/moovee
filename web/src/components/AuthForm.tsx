@@ -50,6 +50,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
         if (signError) throw signError;
       }
 
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        const meta = session?.user?.user_metadata?.username as string | undefined;
+        if (meta) localStorage.setItem("novistar-username", meta);
+        else if (mode === "signup") localStorage.setItem("novistar-username", username.trim().toLowerCase());
+      } catch {
+        /* ignore */
+      }
+
       router.replace("/home");
       router.refresh();
     } catch (err) {

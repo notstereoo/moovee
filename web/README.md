@@ -39,11 +39,13 @@ npm run dev
 
 - Вход / регистрация (тот же Supabase Auth + `username` в метаданных)
 - Home: ряды каталога через TMDB proxy
-- Search, страница фильма/сериала
-- Оценка и отзыв, сохранение в подборку
-- Свои подборки (включая системные Watch later / Watched)
-- Профиль и публичный `/u/[username]`
+- Search на Home (+ `/person/[id]`, cast на title)
+- Оценка и отзыв, Watched / Favorite / Save
+- Подборки: Mine / Saved / Discover, редактор тем (32 + custom), системные Watch later / Watched
+- Лента Following / Discover, лайки и комментарии к постам
+- Профиль: редактор, favorites, follows, публичный `/u/[username]`
+- Дизайн: adaptive collection themes, animated showcase blobs, glass actions, toast
 
 ## Что позже
 
-Лента постов, подписки UI, любимые люди, редактор профиля, карточки подборок как в iOS.
+Трейлер-плеер, crop аватара из файла, seasons/episodes / watch providers, drag-reorder favorites.

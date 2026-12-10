@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { RatingForm } from "@/components/RatingForm";
-import { SaveToCollection } from "@/components/SaveToCollection";
+import { TitleActions } from "@/components/TitleActions";
 import { DEMO_MODE, demoReviews } from "@/lib/demo";
-import { backdropUrl, mediaParts, posterUrl, yearOf } from "@/lib/media";
+import { getAuthedClient } from "@/lib/auth";
+import { isFavorite, isInWatched } from "@/lib/favorites";
+import { backdropUrl, mediaParts, posterUrl, profileUrl, yearOf } from "@/lib/media";
 import { communityRating, listReviews, myRating } from "@/lib/reviews";
-import { createClient } from "@/lib/supabase/server";
-import { details } from "@/lib/tmdb";
+import { detailsWithCredits } from "@/lib/tmdb";
+import type { Credit } from "@/lib/types";
 
 export default async function TitlePage({ params }: { params: Promise<{ id: string }> }) {
   const { id: raw } = await params;
@@ -14,8 +16,15 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
   if (!Number.isFinite(id) || id === 0) notFound();
 
   let movie;
+  let cast: Credit[] = [];
+  let crew: Credit[] = [];
   try {
-    movie = await details(id);
+    const packed = await detailsWithCredits(id);
+    movie = packed.movie;
+    cast = packed.cast.slice(0, 16);
+    crew = packed.crew
+      .filter((p) => p.job === "Director" || p.department === "Directing")
+      .slice(0, 8);
   } catch {
     notFound();
   }
@@ -26,17 +35,32 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
     const parts = mediaParts(id);
     return r.media_type === parts.mediaType && r.tmdb_id === parts.tmdbId;
   });
+  let viewerId: string | null = null;
+  let watched = false;
+  let favorite = false;
 
   if (!DEMO_MODE) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    [community, mine, reviews] = await Promise.all([
+    const { supabase, user } = await getAuthedClient();
+    viewerId = user?.id ?? null;
+    const tasks: Promise<unknown>[] = [
       communityRating(supabase, id).catch(() => ({ average: null, votes: 0 })),
-      user ? myRating(supabase, user.id, id).catch(() => null) : Promise.resolve(null),
       listReviews(supabase, id).catch(() => []),
-    ]);
+    ];
+    if (user) {
+      tasks.push(
+        myRating(supabase, user.id, id).catch(() => null),
+        isInWatched(supabase, user.id, id).catch(() => false),
+        isFavorite(supabase, user.id, id).catch(() => false),
+      );
+    }
+    const results = await Promise.all(tasks);
+    community = results[0] as typeof community;
+    reviews = results[1] as typeof reviews;
+    if (user) {
+      mine = results[2] as typeof mine;
+      watched = results[3] as boolean;
+      favorite = results[4] as boolean;
+    }
   } else if (id === 27205 || id === 550) {
     community = { average: 9.2, votes: 2 };
     mine = { rating: 9 };
@@ -84,28 +108,12 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
               {[year, movie.runtime ? `${movie.runtime} min` : null].filter(Boolean).join(" · ")}
             </p>
 
-            <div className="flex items-center justify-center gap-[18px] md:justify-start">
-              <button type="button" className="glass-circle" title="Watched" aria-label="Watched">
-                <EyeIcon />
-              </button>
-              <SaveToCollection movie={movie} variant="glass" />
-              <button
-                type="button"
-                className="glass-circle text-[var(--pink)]"
-                title="Favorite"
-                aria-label="Favorite"
-              >
-                <HeartIcon />
-              </button>
-              <button
-                type="button"
-                className="glass-circle text-[var(--yellow)]"
-                title="Rate"
-                aria-label="Rate"
-              >
-                <StarIcon />
-              </button>
-            </div>
+            <TitleActions
+              movie={movie}
+              viewerId={viewerId}
+              initiallyWatched={watched}
+              initiallyFavorite={favorite}
+            />
 
             <div className="flex justify-center gap-3 md:justify-start">
               <div className="rating-box">
@@ -151,7 +159,59 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
               </section>
             ) : null}
 
-            <section className="space-y-3">
+            {cast.length > 0 ? (
+              <section className="space-y-3">
+                <h2 className="text-[17px] font-semibold">Cast</h2>
+                <div className="rail !px-0" style={{ paddingInline: 0 }}>
+                  {cast.map((p) => (
+                    <Link
+                      key={`${p.id}-${p.character ?? ""}`}
+                      href={`/person/${p.id}`}
+                      className="w-[88px] shrink-0 text-center"
+                    >
+                      <div className="mx-auto h-[88px] w-[88px] overflow-hidden rounded-full bg-[var(--bg-secondary)]">
+                        {profileUrl(p.profilePath) ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={profileUrl(p.profilePath) ?? ""}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="grid h-full place-items-center text-lg font-bold text-[var(--secondary)]">
+                            {p.name.slice(0, 1)}
+                          </div>
+                        )}
+                      </div>
+                      <p className="mt-2 truncate text-xs font-semibold">{p.name}</p>
+                      {p.character ? (
+                        <p className="truncate text-[11px] text-[var(--secondary)]">{p.character}</p>
+                      ) : null}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {crew.length > 0 ? (
+              <section className="space-y-3">
+                <h2 className="text-[17px] font-semibold">Crew</h2>
+                <div className="flex flex-wrap gap-2">
+                  {crew.map((p) => (
+                    <Link
+                      key={`${p.id}-${p.job}`}
+                      href={`/person/${p.id}`}
+                      className="rounded-full border border-white/25 px-3 py-1.5 text-xs font-medium"
+                    >
+                      {p.name}
+                      {p.job ? ` · ${p.job}` : ""}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            <section className="space-y-3" id="reviews">
               <div className="flex items-center gap-1">
                 <h2 className="text-[17px] font-semibold">Reviews</h2>
                 <span className="text-[var(--secondary)]">›</span>
@@ -179,7 +239,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
             </section>
           </div>
 
-          <div>
+          <div id="rate-panel" className="scroll-mt-24">
             <RatingForm movie={movie} initialRating={mine?.rating ?? null} dark />
           </div>
         </div>
@@ -189,28 +249,5 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
         </p>
       </div>
     </div>
-  );
-}
-
-function EyeIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
-}
-function HeartIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 21s-7.2-4.4-9.4-8.2C1 9.5 2.4 6 6 6c2 0 3.2 1.2 4 2.2C10.8 7.2 12 6 14 6c3.6 0 5 3.5 3.4 6.8C19.2 16.6 12 21 12 21Z" />
-    </svg>
-  );
-}
-function StarIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-      <path d="m12 3 2.5 6.5L21 10l-5 4.2L17.5 21 12 17.3 6.5 21 8 14.2 3 10l6.5-.5L12 3Z" />
-    </svg>
   );
 }

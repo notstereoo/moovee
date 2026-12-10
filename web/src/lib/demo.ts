@@ -15,6 +15,7 @@ export const demoProfile: Profile = {
   banner_backdrop: "/s3TBrRGB1iav7gFOCNx3H31MoES.jpg",
   banner_poster: "",
   banner_title: "Inception",
+  favorites_theme_id: "ember",
 };
 
 /** Только пути с HTTP 200 на image.tmdb.org (проверено). */

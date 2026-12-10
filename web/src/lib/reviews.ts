@@ -76,7 +76,7 @@ export async function upsertReview(
   movie: Movie,
   body: string,
   hasSpoilers: boolean,
-) {
+): Promise<Review> {
   await upsertMedia(supabase, movie);
   const { mediaType, tmdbId } = mediaParts(movie.id);
   const text = body.trim();
@@ -84,27 +84,36 @@ export async function upsertReview(
 
   const { data: existing } = await supabase
     .from("reviews")
-    .select("id")
+    .select("*")
     .eq("author_id", userId)
     .eq("media_type", mediaType)
     .eq("tmdb_id", tmdbId)
     .maybeSingle();
 
   if (existing) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("reviews")
       .update({ body: text, has_spoilers: hasSpoilers })
-      .eq("id", existing.id);
+      .eq("id", existing.id)
+      .select("*")
+      .single();
     if (error) throw error;
-  } else {
-    const { error } = await supabase.from("reviews").insert({
-      id: crypto.randomUUID(),
+    return data as Review;
+  }
+
+  const id = crypto.randomUUID();
+  const { data, error } = await supabase
+    .from("reviews")
+    .insert({
+      id,
       author_id: userId,
       media_type: mediaType,
       tmdb_id: tmdbId,
       body: text,
       has_spoilers: hasSpoilers,
-    });
-    if (error) throw error;
-  }
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data as Review;
 }

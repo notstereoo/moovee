@@ -29,6 +29,7 @@ export function CreateCollectionForm() {
       setOpen(false);
       setTitle("");
       setDetails("");
+      setIsPublic(true);
       router.push(`/collections/${collection.id}`);
       router.refresh();
     } catch (err) {
@@ -40,46 +41,59 @@ export function CreateCollectionForm() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="text-[22px] font-light leading-none text-[var(--tint)]"
-        aria-label="New collection"
-      >
-        +
+      <button type="button" onClick={() => setOpen(true)} className="btn-new-collection">
+        <span className="btn-new-collection-plus" aria-hidden>
+          +
+        </span>
+        New collection
       </button>
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
-          <form
-            onSubmit={onSubmit}
-            className="w-full max-w-md space-y-3 rounded-t-[20px] bg-[var(--bg-elevated)] p-5 sm:rounded-[20px]"
-          >
-            <h3 className="text-[17px] font-bold">New collection</h3>
-            <input
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Title"
-              className="w-full rounded-[10px] bg-[var(--bg)] px-3 py-3 outline-none"
-            />
-            <textarea
-              value={details}
-              onChange={(e) => setDetails(e.target.value)}
-              placeholder="Description"
-              rows={3}
-              className="w-full rounded-[10px] bg-[var(--bg)] px-3 py-3 outline-none"
-            />
-            <label className="flex items-center gap-2 text-sm text-[var(--secondary)]">
-              <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
-              Public
-            </label>
-            {error ? <p className="text-sm text-[#ff3b30]">{error}</p> : null}
-            <div className="flex justify-end gap-4 pt-1">
-              <button type="button" onClick={() => setOpen(false)} className="text-[var(--tint)]">
+        <div className="sheet-scrim" role="dialog" aria-modal="true" aria-label="New collection">
+          <button type="button" className="sheet-backdrop" aria-label="Close" onClick={() => setOpen(false)} />
+          <form onSubmit={onSubmit} className="sheet-panel create-sheet">
+            <div className="sheet-handle" aria-hidden />
+            <div className="sheet-head">
+              <div>
+                <p className="save-sheet-kicker">Collections</p>
+                <h3 className="create-sheet-title">New collection</h3>
+              </div>
+              <button type="button" className="sheet-done" onClick={() => setOpen(false)}>
                 Cancel
               </button>
-              <button type="submit" disabled={busy} className="font-semibold text-[var(--tint)] disabled:opacity-60">
-                {busy ? "…" : "Create"}
+            </div>
+
+            <div className="create-sheet-body">
+              <label className="create-field">
+                <span>Title</span>
+                <input
+                  required
+                  autoFocus
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Comfort rewatches"
+                  maxLength={80}
+                />
+              </label>
+              <label className="create-field">
+                <span>Description</span>
+                <textarea
+                  value={details}
+                  onChange={(e) => setDetails(e.target.value)}
+                  placeholder="Optional"
+                  rows={3}
+                  maxLength={500}
+                />
+              </label>
+              <label className="create-toggle">
+                <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
+                <span>
+                  <strong>Public</strong>
+                  <em>Visible on your profile and in Discover</em>
+                </span>
+              </label>
+              {error ? <p className="create-error">{error}</p> : null}
+              <button type="submit" disabled={busy || !title.trim()} className="btn-create-submit">
+                {busy ? "Creating…" : "Create collection"}
               </button>
             </div>
           </form>

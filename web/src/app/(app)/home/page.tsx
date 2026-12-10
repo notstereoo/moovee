@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { CollectionCard } from "@/components/CollectionCard";
+import { CollectionRail } from "@/components/CollectionRail";
 import { FeaturedHero } from "@/components/FeaturedHero";
 import { MovieRow } from "@/components/MovieRow";
 import { Poster } from "@/components/Poster";
-import { DEMO_MODE, demoCollections, demoItems } from "@/lib/demo";
-import { discover, search, trending } from "@/lib/tmdb";
+import { getCuratedRow, getHomeCollectionRail } from "@/lib/curated";
+import { homeCatalog, search } from "@/lib/tmdb";
 
 export default async function HomePage({
   searchParams,
@@ -16,51 +16,26 @@ export default async function HomePage({
   const q = (params.q ?? "").trim();
   const searching = q.length >= 2;
 
-  const [trend, neu, top, gems, found] = await Promise.all([
-    searching ? Promise.resolve(null) : trending(1, series),
-    searching
-      ? Promise.resolve(null)
-      : discover({
-          series,
-          page: 1,
-          sort: series ? "first_air_date.desc" : "primary_release_date.desc",
-        }),
-    searching
-      ? Promise.resolve(null)
-      : discover({
-          series,
-          page: 1,
-          sort: "vote_average.desc",
-          "vote_count.gte": series ? 300 : 5000,
-        }),
-    searching
-      ? Promise.resolve(null)
-      : discover({
-          series,
-          page: 1,
-          sort: "vote_average.desc",
-          "vote_average.gte": series ? 8 : 7.6,
-          "vote_count.gte": series ? 200 : 600,
-        }),
+  const [catalog, found] = await Promise.all([
+    searching ? Promise.resolve(null) : homeCatalog(series),
     searching ? search(q, 1, series) : Promise.resolve(null),
   ]);
 
-  const editorial = DEMO_MODE
-    ? demoCollections.filter((c) => !c.is_watch_later && !c.is_watched)
-    : [];
-
-  const all = trend?.results ?? [];
-  const featured = all[0] ?? null;
-  const trendingList = all.slice(0, 12);
-  const newList = (neu?.results?.length ? neu.results : [...all].reverse()).slice(0, 12);
-  const topList = (top?.results?.length ? top.results : all.slice(1)).slice(0, 12);
-  const gemsList = (gems?.results?.length ? [...gems.results].reverse() : [...all].reverse()).slice(
-    0,
-    12,
-  );
-
+  const collectionsHref = series
+    ? "/collections?tab=discover&kind=tv"
+    : "/collections?tab=discover";
   const moviesHref = q ? `/home?q=${encodeURIComponent(q)}` : "/home";
   const seriesHref = q ? `/home?kind=tv&q=${encodeURIComponent(q)}` : "/home?kind=tv";
+
+  const rail = searching ? [] : getHomeCollectionRail(series);
+  const genreA = searching
+    ? null
+    : getCuratedRow(series ? "tv-crime" : "movie-horror");
+  const genreB = searching
+    ? null
+    : getCuratedRow(series ? "tv-comedy" : "movie-scifi");
+
+  const featured = catalog?.trending.slice(0, 5) ?? [];
 
   return (
     <div className="home">
@@ -123,43 +98,59 @@ export default async function HomePage({
         </div>
       ) : (
         <div className="home-feed">
-          {featured ? <FeaturedHero movie={featured} /> : null}
+          {featured.length > 0 ? <FeaturedHero movies={featured} /> : null}
 
-          <MovieRow title="Trending now" movies={trendingList} href={moviesHref} />
+          <MovieRow title="Trending now" movies={catalog?.trending ?? []} />
           <MovieRow
             title={series ? "New series" : "New releases"}
-            movies={newList}
-            href={series ? seriesHref : moviesHref}
+            movies={catalog?.newest ?? []}
           />
 
-          {editorial.length > 0 ? (
-            <section className="shell home-collections">
-              <Link href="/collections" className="row-title">
-                <h2 className="title3">Collections</h2>
-                <span className="chev" aria-hidden>
-                  ›
-                </span>
-              </Link>
-              <div className="cards-stack">
-                {editorial.map((c, i) => (
-                  <CollectionCard
-                    key={c.id}
-                    collection={c}
-                    mirrored={i % 2 === 1}
-                    count={demoItems[c.id]?.length ?? 0}
-                    saves={i === 0 ? 4 : 12}
-                    posters={(demoItems[c.id] ?? []).map((x) => x.media?.poster_path ?? null)}
-                  />
-                ))}
-              </div>
-            </section>
-          ) : null}
+          <CollectionRail title="Collections" href={collectionsHref} cards={rail} />
 
           <MovieRow
             title={series ? "Top rated" : "Top rated of all time"}
-            movies={topList}
+            movies={catalog?.topRated ?? []}
           />
-          <MovieRow title="Hidden gems" movies={gemsList} />
+
+          {series ? (
+            <>
+              <MovieRow title="Anime" movies={catalog?.soonOrAnime ?? []} />
+              {genreA ? (
+                <MovieRow
+                  title={genreA.title}
+                  movies={genreA.movies}
+                  href="/collections/tv-crime"
+                />
+              ) : null}
+            </>
+          ) : (
+            <>
+              {genreA ? (
+                <MovieRow
+                  title={genreA.title}
+                  movies={genreA.movies}
+                  href="/collections/movie-horror"
+                />
+              ) : null}
+              <MovieRow title="Coming soon" movies={catalog?.soonOrAnime ?? []} />
+            </>
+          )}
+
+          <MovieRow title="Hidden gems" movies={catalog?.gems ?? []} />
+
+          {genreB ? (
+            <MovieRow
+              title={genreB.title}
+              movies={genreB.movies}
+              href={`/collections/${series ? "tv-comedy" : "movie-scifi"}`}
+            />
+          ) : null}
+
+          <MovieRow
+            title={series ? "Korean dramas" : "Under 90 minutes"}
+            movies={catalog?.shortOrExtra ?? []}
+          />
         </div>
       )}
     </div>
