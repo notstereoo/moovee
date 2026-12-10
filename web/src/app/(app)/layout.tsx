@@ -1,30 +1,15 @@
-import { redirect } from "next/navigation";
 import { AppChrome } from "@/components/AppChrome";
-import { ensureSystemCollections } from "@/lib/collections";
-import { DEMO_MODE, demoProfile } from "@/lib/demo";
-import { createClient } from "@/lib/supabase/server";
+import { DEMO_MODE } from "@/lib/demo";
 
-export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  let username: string | null = demoProfile.username;
-
-  if (!DEMO_MODE) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) redirect("/login");
-    await ensureSystemCollections(supabase, user.id);
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("username")
-      .eq("id", user.id)
-      .maybeSingle();
-    username = profile?.username ?? null;
-  }
-
+/**
+ * Layout без сетевых вызовов: auth уже в middleware (getSession),
+ * username подтягивает AppChrome на клиенте.
+ * Раньше тут getUser + ensureSystemCollections + profiles на каждый переход.
+ */
+export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="app-frame min-h-screen">
-      <AppChrome username={username} demo={DEMO_MODE} />
+      <AppChrome demo={DEMO_MODE} />
       {children}
     </div>
   );

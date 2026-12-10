@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { CollectionCard } from "@/components/CollectionCard";
+import { ComposePostButton } from "@/components/ComposePostButton";
+import { FeedPostCard } from "@/components/FeedPostCard";
+import { getAuthedClient } from "@/lib/auth";
 import { DEMO_MODE, demoCollections, demoItems, demoMovies, demoProfile, demoReviews } from "@/lib/demo";
 import { posterUrl } from "@/lib/media";
+import { feedDiscover, feedFollowing } from "@/lib/posts";
 
 export default async function FeedPage({
   searchParams,
@@ -10,6 +14,25 @@ export default async function FeedPage({
 }) {
   const params = await searchParams;
   const discover = params.tab === "discover";
+
+  let viewerId: string | null = null;
+  let posts = [] as Awaited<ReturnType<typeof feedFollowing>>;
+  let feedError: string | null = null;
+
+  if (!DEMO_MODE) {
+    const { supabase, user } = await getAuthedClient();
+    viewerId = user?.id ?? null;
+    if (user) {
+      try {
+        posts = discover
+          ? await feedDiscover(supabase, user.id)
+          : await feedFollowing(supabase, user.id);
+      } catch (err) {
+        feedError = err instanceof Error ? err.message : "Could not load feed";
+        console.error("[feed]", err);
+      }
+    }
+  }
 
   const inception = demoMovies.find((m) => m.id === 27205);
   const fightClub = demoMovies.find((m) => m.id === 550);
@@ -36,6 +59,12 @@ export default async function FeedPage({
       <div className="shell py-4 md:py-2">
         <div className="feed-layout">
           <div className="min-w-0 space-y-5">
+            {!DEMO_MODE && viewerId ? (
+              <div className="compose-bar">
+                <p className="compose-bar-hint">Share a review or collection</p>
+                <ComposePostButton />
+              </div>
+            ) : null}
             {DEMO_MODE ? (
               <>
                 <article className="rounded-[24px] bg-[var(--bg-elevated)] p-4 md:border md:border-[var(--separator)] md:p-5 md:shadow-sm">
@@ -112,10 +141,29 @@ export default async function FeedPage({
                     ))}
                 </div>
               </>
+            ) : feedError ? (
+              <div className="feed-empty">
+                <p className="feed-empty-title">Couldn’t load the feed</p>
+                <p className="feed-empty-text">{feedError}</p>
+              </div>
+            ) : posts.length === 0 ? (
+              <div className="feed-empty">
+                <p className="feed-empty-title">
+                  {discover ? "No posts to discover" : "Nothing here yet"}
+                </p>
+                <p className="feed-empty-text">
+                  {discover
+                    ? "When other people publish reviews and collections, they’ll show up here."
+                    : "Write a review or share a collection — your posts appear here. Follow people to see theirs too."}
+                </p>
+                {viewerId ? (
+                  <ComposePostButton label="Write a post" className="btn-new-collection feed-empty-cta" />
+                ) : null}
+              </div>
             ) : (
-              <p className="py-10 text-center text-[var(--secondary)]">
-                {discover ? "No posts to discover" : "Nothing here yet"}
-              </p>
+              posts.map((post) => (
+                <FeedPostCard key={post.id} post={post} viewerId={viewerId} />
+              ))
             )}
           </div>
 
@@ -123,25 +171,9 @@ export default async function FeedPage({
             <div className="panel sticky top-20 p-5">
               <h2 className="title3">Discover people</h2>
               <p className="mt-2 text-sm leading-relaxed text-[var(--secondary)]">
-                Follow friends to fill this feed with ratings, reviews and collections.
+                Follow friends to fill this feed with ratings, reviews and collections. Use Search
+                on Home or open someone&apos;s profile from a post.
               </p>
-              <ul className="mt-4 space-y-3">
-                {[
-                  ["cinephile", "Cinephile"],
-                  ["frames", "Frames"],
-                  ["nightowl", "Night Owl"],
-                ].map(([u, n]) => (
-                  <li key={u} className="flex items-center gap-3">
-                    <div className="grid h-9 w-9 place-items-center rounded-full bg-[var(--bg-secondary)] text-xs font-bold">
-                      {n.slice(0, 1)}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{n}</p>
-                      <p className="text-xs text-[var(--secondary)]">@{u}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
             </div>
             <div className="panel p-5">
               <h2 className="title3">Trending titles</h2>

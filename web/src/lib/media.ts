@@ -28,6 +28,15 @@ export function backdropUrl(path: string | null | undefined, size: "w780" | "w12
   return `https://image.tmdb.org/t/p/${size}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+export function profileUrl(
+  path: string | null | undefined,
+  size: "w185" | "h632" = "w185",
+): string | null {
+  if (!path) return null;
+  if (path.startsWith("http")) return path;
+  return `https://image.tmdb.org/t/p/${size}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 export function isValidUsername(name: string): boolean {
   return /^[a-z0-9_]{3,20}$/.test(name);
 }

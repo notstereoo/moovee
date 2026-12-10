@@ -23,10 +23,10 @@ export function PosterFan({
   if (list.length === 0) {
     return (
       <div
-        className="grid place-items-center rounded-[12px] bg-black/10 text-xs font-semibold text-black/50"
+        className="grid place-items-center rounded-[12px] bg-[var(--bg-secondary)] text-sm font-bold text-[var(--secondary)]"
         style={{ width: mainWidth, height: mainHeight }}
       >
-        {title.slice(0, 1)}
+        {title.slice(0, 1).toUpperCase()}
       </div>
     );
   }

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { DEMO_MODE } from "@/lib/demo";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function RootPage() {
@@ -7,18 +8,20 @@ export default async function RootPage() {
 
   if (!configured) {
     return (
-      <main className="page-shell flex min-h-screen items-center justify-center py-16">
-        <div className="glass-panel max-w-lg rounded-3xl p-8">
-          <h1 className="font-[family-name:var(--font-display)] text-3xl">Novistar Web</h1>
-          <p className="mt-3 text-[var(--muted)]">
-            Скопируйте <code className="text-[var(--ink)]">web/.env.local.example</code> в{" "}
-            <code className="text-[var(--ink)]">web/.env.local</code> и вставьте те же Supabase URL /
-            ключ / TMDB proxy, что в iOS <code className="text-[var(--ink)]">Secrets.xcconfig</code>.
+      <main className="shell flex min-h-screen items-center justify-center py-16">
+        <div className="max-w-lg rounded-[24px] border border-[var(--separator)] bg-[var(--bg-elevated)] p-8">
+          <h1 className="text-3xl font-bold tracking-tight">Novistar Web</h1>
+          <p className="mt-3 text-[var(--secondary)]">
+            Скопируйте <code className="text-[var(--label)]">web/.env.local.example</code> в{" "}
+            <code className="text-[var(--label)]">web/.env.local</code> и вставьте те же Supabase URL /
+            ключ / TMDB proxy, что в iOS <code className="text-[var(--label)]">Secrets.xcconfig</code>.
           </p>
         </div>
       </main>
     );
   }
+
+  if (DEMO_MODE) redirect("/home");
 
   const supabase = await createClient();
   const {

@@ -10,6 +10,7 @@ export type Profile = {
   banner_backdrop: string;
   banner_poster: string;
   banner_title: string;
+  favorites_theme_id?: string;
 };
 
 export type Movie = {
@@ -73,4 +74,67 @@ export type Review = {
   has_spoilers: boolean;
   created_at: string;
   profiles?: Pick<Profile, "username" | "display_name" | "avatar_path"> | null;
+};
+
+export type CollectionSnapshot = {
+  collectionID: string;
+  title: string;
+  details: string;
+  themeID: string;
+  posterPaths: string[];
+  filmCount: number;
+};
+
+export type ReviewSnapshot = {
+  reviewID: string;
+  movieID: number;
+  title: string;
+  year?: string | null;
+  posterPath?: string | null;
+  rating: number;
+  text: string;
+};
+
+export type FeedPost = {
+  id: string;
+  author_id: string;
+  authorUsername: string;
+  authorName: string;
+  kind: "collection" | "review";
+  caption: string;
+  created_at: string;
+  collection?: CollectionSnapshot | null;
+  review?: ReviewSnapshot | null;
+  likeCount: number;
+  isLiked: boolean;
+  commentCount: number;
+};
+
+export type PostComment = {
+  id: string;
+  post_id: string;
+  author_id: string;
+  authorUsername: string;
+  authorName: string;
+  text: string;
+  created_at: string;
+};
+
+export type Person = {
+  id: number;
+  name: string;
+  biography: string | null;
+  profilePath: string | null;
+  knownForDepartment: string | null;
+  birthday: string | null;
+  placeOfBirth: string | null;
+};
+
+export type Credit = {
+  id: number;
+  name: string;
+  character?: string | null;
+  job?: string | null;
+  profilePath: string | null;
+  department?: string | null;
 };
