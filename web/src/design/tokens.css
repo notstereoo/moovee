@@ -11,6 +11,8 @@
   --pink: #ff2d55;
   --orange: #ff9f0a;
   --yellow: #ffd60a;
+  --green: #34c759;
+  --blue: #007aff;
 
   --pill-bg: rgba(255, 255, 255, 0.72);
   --pill-fg: rgba(28, 28, 30, 0.55);
@@ -24,17 +26,24 @@
 
   --radius-poster: 12px;
   --radius-card: 28px;
+  --radius-post: 24px;
+  --radius-box: 16px;
+  --radius-chip: 8px;
+  --soft-top: 150px;
+  --card-on-theme: #1c1c1e;
+  --card-on-theme-meta: rgba(0, 0, 0, 0.55);
+  --card-on-theme-desc: rgba(0, 0, 0, 0.7);
   --page: 16px;
   --shell-max: 1440px;
   --poster-w: clamp(108px, calc((100vw - 32px - 36px) / 3.15), 152px);
   --save-chip: 28px;
   --glass: 52px;
   --tab-h: 56px;
-  --card-h: 152px;
-  --banner-h: 250px;
-  --avatar: 88px;
+  --card-h: 188px;
+  --banner-h: 240px;
+  --avatar: 92px;
   --meta-h: 44px;
-  --featured-h: 210px;
+  --featured-h: 248px;
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Helvetica, Arial, sans-serif;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -52,6 +61,12 @@
   --pink: #ff375f;
   --orange: #ff9f0a;
   --yellow: #ffd60a;
+  --green: #30d158;
+  --blue: #0a84ff;
+
+  --card-on-theme: #f5f5f7;
+  --card-on-theme-meta: rgba(255, 255, 255, 0.7);
+  --card-on-theme-desc: rgba(255, 255, 255, 0.78);
 
   --pill-bg: rgba(44, 44, 46, 0.72);
   --pill-fg: rgba(255, 255, 255, 0.55);
@@ -77,7 +92,7 @@
     --poster-w: clamp(168px, calc((100vw - var(--content-left) - var(--content-right) - 90px) / 6.5), 210px);
     --save-chip: 32px;
     --tab-h: 0px;
-    --card-h: 176px;
+    --card-h: 208px;
     --banner-h: 280px;
     --meta-h: 52px;
     --featured-h: 340px;
@@ -94,7 +109,7 @@
     --poster-w: clamp(168px, calc((100vw - var(--content-left) - var(--content-right) - 90px) / 6.5), 210px);
     --save-chip: 32px;
     --tab-h: 0px;
-    --card-h: 176px;
+    --card-h: 208px;
     --banner-h: 280px;
     --meta-h: 52px;
     --featured-h: 340px;

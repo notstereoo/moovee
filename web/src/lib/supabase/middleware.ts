@@ -2,6 +2,10 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { DEMO_MODE } from "@/lib/demo";
 
+/**
+ * Гейт навигации без сетевого getUser(): читаем JWT из cookie (getSession).
+ * Раньше getUser() ходил в Auth cloud на каждый переход → 0.6–1.5s только в proxy.
+ */
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
   const path = request.nextUrl.pathname;
@@ -36,8 +40,9 @@ export async function updateSession(request: NextRequest) {
   });
 
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user ?? null;
 
   const isAuthPage = path === "/login" || path === "/signup";
   const isPublic =

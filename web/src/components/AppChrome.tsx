@@ -2,33 +2,78 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Clapperboard, Home, User, Users } from "lucide-react";
+import { DEMO_MODE, demoProfile } from "@/lib/demo";
+import { createClient } from "@/lib/supabase/client";
+import { useLogoEmojiBurst } from "./LogoEmojiBurst";
 import { ThemeToggle } from "./ThemeToggle";
+import { ToastHost } from "./Toast";
 
 const tabs = [
   { href: "/home", label: "Home", match: ["/home"], Icon: Home },
   { href: "/feed", label: "Feed", match: ["/feed"], Icon: Users },
   { href: "/collections", label: "Collections", match: ["/collections"], Icon: Clapperboard },
-  { href: "/profile", label: "Profile", match: ["/profile", "/u"], Icon: User },
+  { href: "/profile", label: "Profile", match: ["/profile", "/u", "/favorites", "/person"], Icon: User },
 ] as const;
 
 const iconClass = "nav-ico";
+const USERNAME_KEY = "novistar-username";
 
 function isActive(pathname: string, tab: (typeof tabs)[number]) {
   return tab.match.some((m) => pathname === m || pathname.startsWith(`${m}/`));
 }
 
-export function AppChrome({
-  username,
-  demo = false,
-}: {
-  username?: string | null;
-  demo?: boolean;
-}) {
+export function AppChrome({ demo = false }: { demo?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [q, setQ] = useState("");
+  const { fire: fireLogoBurst, layer: logoBurstLayer } = useLogoEmojiBurst();
+  // Не читать localStorage в initial state — иначе hydration mismatch в Safari.
+  const [username, setUsername] = useState<string | null>(demo || DEMO_MODE ? demoProfile.username : null);
+
+  useEffect(() => {
+    if (demo || DEMO_MODE) {
+      setUsername(demoProfile.username);
+      return;
+    }
+    let cancelled = false;
+    try {
+      const cached = localStorage.getItem(USERNAME_KEY);
+      if (cached) setUsername(cached);
+    } catch {
+      /* ignore */
+    }
+    (async () => {
+      try {
+        const supabase = createClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        const meta = session?.user?.user_metadata?.username as string | undefined;
+        if (meta && !cancelled) {
+          setUsername(meta);
+          localStorage.setItem(USERNAME_KEY, meta);
+          return;
+        }
+        if (!session?.user || cancelled) return;
+        const { data } = await supabase
+          .from("profiles")
+          .select("username")
+          .eq("id", session.user.id)
+          .maybeSingle();
+        if (!cancelled && data?.username) {
+          setUsername(data.username);
+          localStorage.setItem(USERNAME_KEY, data.username);
+        }
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [demo]);
 
   function onSearch(e: FormEvent) {
     e.preventDefault();
@@ -61,7 +106,15 @@ export function AppChrome({
       </div>
 
       <nav className="nav-pill" aria-label="Primary">
-        <Link href="/home" className="nav-brand" aria-label="Novistar">
+        <Link
+          href="/home"
+          className="nav-brand"
+          aria-label="Novistar"
+          onClick={(e) => {
+            const el = e.currentTarget;
+            fireLogoBurst(el.getBoundingClientRect());
+          }}
+        >
           <span className="nav-brand-mark" aria-hidden>
             N
           </span>
@@ -78,6 +131,7 @@ export function AppChrome({
                 className={active ? "active" : undefined}
                 aria-label={tab.label}
                 title={tab.label}
+                prefetch
               >
                 <Icon className={iconClass} size={22} strokeWidth={1.75} aria-hidden />
                 <span className="nav-label">{tab.label}</span>
@@ -87,6 +141,8 @@ export function AppChrome({
           <ThemeToggle className="nav-theme" />
         </div>
       </nav>
+      <ToastHost />
+      {logoBurstLayer}
     </>
   );
 }

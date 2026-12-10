@@ -27,3 +27,5 @@ supabase/   Auth, Postgres + RLS, TMDB proxy
 4. UI-код между Swift и React **не шарится**.
 
 Подробнее про веб: [`web/README.md`](web/README.md). План продукта: [`PLAN.md`](PLAN.md).
+
+Как коммитить вдвоём (ветки, PR, конфликты): [`CONTRIBUTING.md`](CONTRIBUTING.md).

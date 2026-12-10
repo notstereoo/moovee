@@ -1,11 +1,77 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCollection, getCollectionItems } from "@/lib/collections";
+import { CollectionEditor } from "@/components/CollectionEditor";
+import { PosterFan } from "@/components/PosterFan";
+import { PublishCollectionButton } from "@/components/PublishCollectionButton";
+import { SaveCollectionButton } from "@/components/SaveCollectionButton";
+import { getCollection, getCollectionItems, upsertMedia } from "@/lib/collections";
+import {
+  curatedAsCollection,
+  curatedMovies,
+  getCuratedEntry,
+  isCuratedCollectionId,
+} from "@/lib/curated";
 import { DEMO_MODE, demoCollections, demoItems, demoMovieById } from "@/lib/demo";
 import { appMediaId, posterUrl, yearOf } from "@/lib/media";
+import { isCollectionSaved } from "@/lib/social";
 import { createClient } from "@/lib/supabase/server";
-import { filmsText, themeForId } from "@/lib/themes";
+import { details } from "@/lib/tmdb";
+import { filmsText, themeCssVars, themeForId } from "@/lib/themes";
 import type { Movie } from "@/lib/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+async function fillMissingPosters(
+  supabase: SupabaseClient,
+  movies: Movie[],
+  collectionId: string,
+  coverPath: string | null,
+): Promise<{ movies: Movie[]; coverPath: string | null }> {
+  const missing = movies.filter((m) => !m.posterPath).slice(0, 8);
+  if (missing.length === 0) return { movies, coverPath };
+
+  const repaired = await Promise.all(
+    missing.map(async (m) => {
+      try {
+        const full = await details(m.id);
+        if (full.posterPath || full.backdropPath) {
+          await upsertMedia(supabase, { ...m, ...full, title: full.title || m.title });
+          return {
+            id: m.id,
+            posterPath: full.posterPath,
+            backdropPath: full.backdropPath,
+            title: full.title,
+          };
+        }
+      } catch {
+        /* keep stub */
+      }
+      return null;
+    }),
+  );
+
+  const byId = new Map(repaired.filter(Boolean).map((r) => [r!.id, r!] as const));
+  const next = movies.map((m) => {
+    const hit = byId.get(m.id);
+    return hit
+      ? { ...m, posterPath: hit.posterPath ?? m.posterPath, title: hit.title || m.title }
+      : m;
+  });
+
+  let nextCover = coverPath;
+  if (!nextCover) {
+    const first = next.find((m) => m.posterPath)?.posterPath ?? null;
+    if (first) {
+      nextCover = first;
+      await supabase
+        .from("collections")
+        .update({ cover_poster_path: first })
+        .eq("id", collectionId)
+        .is("cover_poster_path", null);
+    }
+  }
+
+  return { movies: next, coverPath: nextCover };
+}
 
 export default async function CollectionDetailPage({
   params,
@@ -13,96 +79,160 @@ export default async function CollectionDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const curated = isCuratedCollectionId(id) ? getCuratedEntry(id) : null;
 
-  let collection = DEMO_MODE ? demoCollections.find((c) => c.id === id) ?? null : null;
-  let items = DEMO_MODE ? demoItems[id] ?? [] : [];
+  let collection = curated
+    ? curatedAsCollection(curated)
+    : DEMO_MODE
+      ? (demoCollections.find((c) => c.id === id) ?? null)
+      : null;
+  let items = curated ? [] : DEMO_MODE ? (demoItems[id] ?? []) : [];
+  let movies: Movie[] = curated ? curatedMovies(curated) : [];
+  let viewerId: string | null = null;
+  let isOwner = false;
+  let saved = false;
 
-  if (!DEMO_MODE) {
+  if (!curated && !DEMO_MODE) {
     const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    viewerId = user?.id ?? null;
     collection = await getCollection(supabase, id);
-    if (collection) items = await getCollectionItems(supabase, id);
+    if (collection) {
+      items = await getCollectionItems(supabase, id);
+      isOwner = Boolean(user && collection.owner_id === user.id);
+      if (user && !isOwner) {
+        saved = await isCollectionSaved(supabase, user.id, collection.id).catch(() => false);
+      }
+    }
   }
 
   if (!collection) notFound();
 
-  const theme = themeForId(collection.theme_id, collection.title);
-  const movies: Movie[] = items.map((item) => {
-    const movieId = appMediaId(item.media_type, item.tmdb_id);
-    return (
-      demoMovieById(movieId) ?? {
-        id: movieId,
-        title: item.media?.title ?? `Title ${item.tmdb_id}`,
-        overview: null,
-        posterPath: item.media?.poster_path ?? null,
-        backdropPath: null,
-        releaseDate: item.media?.year ?? null,
-        voteAverage: null,
-        runtime: null,
-        genres: null,
-      }
+  if (!curated) {
+    movies = items.map((item) => {
+      const movieId = appMediaId(item.media_type, item.tmdb_id);
+      return (
+        demoMovieById(movieId) ?? {
+          id: movieId,
+          title: item.media?.title ?? `Title ${item.tmdb_id}`,
+          overview: null,
+          posterPath: item.media?.poster_path ?? null,
+          backdropPath: null,
+          releaseDate: item.media?.year ?? null,
+          voteAverage: null,
+          runtime: null,
+          genres: null,
+        }
+      );
+    });
+  }
+
+  if (!curated && !DEMO_MODE && movies.some((m) => !m.posterPath)) {
+    const supabase = await createClient();
+    const filled = await fillMissingPosters(
+      supabase,
+      movies,
+      collection.id,
+      collection.cover_poster_path,
     );
-  });
+    movies = filled.movies;
+    if (filled.coverPath) collection = { ...collection, cover_poster_path: filled.coverPath };
+  }
+
+  const theme = themeForId(collection.theme_id, collection.title);
+  const coverPaths = [
+    collection.cover_poster_path,
+    ...movies.map((m) => m.posterPath),
+  ]
+    .filter((p): p is string => Boolean(p))
+    .filter((p, i, arr) => arr.indexOf(p) === i)
+    .slice(0, 5);
+  const heroCover = posterUrl(coverPaths[0] ?? null, "w500");
 
   return (
     <div
-      className="min-h-screen"
-      style={{
-        ["--c1" as string]: theme.c1,
-        ["--c2" as string]: theme.c2,
-        background: `linear-gradient(180deg, ${theme.c1} 0%, ${theme.c2} 36%, var(--bg) 72%)`,
-      }}
+      className="collection-detail"
+      style={themeCssVars(theme) as React.CSSProperties}
     >
-      <div className="shell space-y-5 py-5 md:space-y-8 md:py-10">
-        <Link href="/collections" className="inline-flex text-sm font-semibold text-[#1c1c1e]/90">
+      <div className="collection-detail-wash" aria-hidden />
+      <div className="shell collection-detail-inner">
+        <Link href="/collections" className="collection-back">
           ‹ Collections
         </Link>
 
-        <div className="max-w-2xl">
-          <h1 className="large-title text-[#1c1c1e]">{collection.title}</h1>
-          <p className="mt-2 text-sm font-medium text-black/60">
-            {filmsText(movies.length)} · {collection.is_public ? "Public" : "Private"}
-          </p>
-          {collection.details ? (
-            <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-black/75">
-              {collection.details}
-            </p>
-          ) : null}
-        </div>
+        <header className="collection-hero">
+          <div className="collection-hero-art">
+            {coverPaths.length > 1 ? (
+              <PosterFan paths={coverPaths} title={collection.title} mainWidth={112} glow />
+            ) : heroCover ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={heroCover} alt="" className="collection-hero-cover" />
+            ) : (
+              <div className="collection-hero-cover collection-hero-cover-empty">
+                {collection.title.slice(0, 1).toUpperCase()}
+              </div>
+            )}
+          </div>
 
-        <div className="grid gap-3 pt-1 md:grid-cols-2 md:gap-4">
-          {movies.map((movie, i) => {
-            const src = posterUrl(movie.posterPath, "w342");
-            const mirrored = i % 2 === 1;
-            return (
-              <Link
-                key={`${movie.id}-${i}`}
-                href={`/title/${movie.id}`}
-                className={`flex items-center gap-4 rounded-[16px] bg-[color-mix(in_oklab,white_62%,transparent)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.08)] backdrop-blur-md ${
-                  mirrored ? "md:flex-row-reverse md:text-right" : ""
-                }`}
-              >
-                <span
-                  className="poster shrink-0 shadow-md"
-                  style={{ width: "var(--poster-large-row)" }}
+          <div className="collection-hero-main">
+            <div className="collection-hero-copy">
+              <h1 className="collection-title">{collection.title}</h1>
+              <p className="collection-meta">
+                {filmsText(movies.length)} · {collection.is_public ? "Public" : "Private"}
+              </p>
+              {collection.details ? (
+                <p className="collection-desc">{collection.details}</p>
+              ) : null}
+            </div>
+            <div className="collection-hero-actions">
+              {isOwner && !DEMO_MODE && !curated ? (
+                <>
+                  <PublishCollectionButton collection={collection} items={items} />
+                  <CollectionEditor collection={collection} />
+                </>
+              ) : null}
+              {viewerId && !isOwner && !DEMO_MODE && !curated ? (
+                <SaveCollectionButton
+                  collectionId={collection.id}
+                  viewerId={viewerId}
+                  initiallySaved={saved}
+                />
+              ) : null}
+            </div>
+          </div>
+        </header>
+
+        {movies.length > 0 ? (
+          <div className="collection-poster-grid">
+            {movies.map((movie, i) => {
+              const src = posterUrl(movie.posterPath, "w342");
+              return (
+                <Link
+                  key={`${movie.id}-${i}`}
+                  href={`/title/${movie.id}`}
+                  className="collection-poster-card"
                 >
-                  {src ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={src} alt={movie.title} />
-                  ) : null}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[17px] font-bold text-[#1c1c1e] md:text-[19px]">{movie.title}</p>
+                  <span className="collection-poster-frame">
+                    {src ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={src} alt="" />
+                    ) : (
+                      <span className="collection-poster-empty">No poster</span>
+                    )}
+                  </span>
+                  <span className="collection-poster-title">{movie.title}</span>
                   {yearOf(movie) ? (
-                    <p className="mt-1 text-sm text-black/55">{yearOf(movie)}</p>
+                    <span className="collection-poster-year">{yearOf(movie)}</span>
                   ) : null}
-                </div>
-              </Link>
-            );
-          })}
-          {movies.length === 0 ? (
-            <p className="py-10 text-center text-black/60 md:col-span-2">Nothing here yet</p>
-          ) : null}
-        </div>
+                </Link>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="collection-empty">Nothing here yet — save a title with +</p>
+        )}
       </div>
     </div>
   );
