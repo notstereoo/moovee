@@ -1,7 +1,7 @@
 import Foundation
 import Supabase
 
-/// Подписки между людьми уходят на сервер; локальная копия нужна экранам. Сохранённые подборки пока локальные.
+/// Подписки между людьми и сохранённые подборки уходят на сервер; локальная копия нужна экранам.
 @MainActor @Observable
 final class CloudSocialRepository: SocialRepository {
     @ObservationIgnored private let client: SupabaseClient
@@ -57,8 +57,33 @@ final class CloudSocialRepository: SocialRepository {
     func saveCount(of collection: MovieCollection) -> Int { local.saveCount(of: collection) }
     func totalSaves(ofOwner user: UserAccount) -> Int { local.totalSaves(ofOwner: user) }
     func isSaved(_ collection: MovieCollection, by user: UserAccount) -> Bool { local.isSaved(collection, by: user) }
+    private struct SavedRow: Encodable {
+        let userID: UUID
+        let collectionID: UUID
+        enum CodingKeys: String, CodingKey { case userID = "user_id", collectionID = "collection_id" }
+    }
+
     func setSaved(_ saved: Bool, _ collection: MovieCollection, as user: UserAccount) throws {
+        let wasSaved = local.isSaved(collection, by: user)
         try local.setSaved(saved, collection, as: user)
+        // Редакционные подборки приложения живут только на устройстве.
+        guard saved != wasSaved, collection.editorialKey.isEmpty, collection.owner?.isDemo != true else { return }
+        let me = user.id, id = collection.id, client = client, directory = directory
+        directory.enqueue {
+            do {
+                if saved {
+                    try await client.from("saved_collections")
+                        .upsert(SavedRow(userID: me, collectionID: id), onConflict: "user_id,collection_id", ignoreDuplicates: true)
+                        .execute()
+                } else {
+                    try await client.from("saved_collections").delete()
+                        .eq("user_id", value: me).eq("collection_id", value: id).execute()
+                }
+            } catch {
+                ToastCenter.shared.show(String(localized: "Could not save to the cloud. Check your connection."))
+                await directory.syncSavedCollections(me: me)
+            }
+        }
     }
     func savedCollections(of user: UserAccount) -> [MovieCollection] { local.savedCollections(of: user) }
 }

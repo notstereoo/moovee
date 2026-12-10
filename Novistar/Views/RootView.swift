@@ -25,26 +25,48 @@ struct RootView: View {
 struct MainTabView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
+    @Environment(\.scenePhase) private var scenePhase
+
+    private enum Tab: Hashable { case home, feed, collections, profile, search }
+    @State private var tab: Tab = .home
+    @State private var searchFocusTick = 0
 
     var body: some View {
-        TabView {
-            FeedView().tabItem { Label("Home", systemImage: "house") }
-            PostsTab().tabItem { Label("Feed", systemImage: "person.2.wave.2") }
-            CollectionsView().tabItem { Label("Collections", systemImage: "rectangle.stack") }
-            ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }
-            SearchTab().tabItem { Label("Search", systemImage: "magnifyingglass") }
+        // Повторное нажатие на уже открытую вкладку Search открывает поиск с клавиатурой.
+        TabView(selection: Binding(
+            get: { tab },
+            set: { new in
+                if new == .search, tab == .search { searchFocusTick += 1 }
+                tab = new
+            })
+        ) {
+            FeedView().tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
+            PostsTab().tabItem { Label("Feed", systemImage: "person.2.wave.2") }.tag(Tab.feed)
+            CollectionsView().tabItem { Label("Collections", systemImage: "rectangle.stack") }.tag(Tab.collections)
+            ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
+            SearchTab(focusTick: searchFocusTick).tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
         }
         .overlay(alignment: .bottom) { ToastHost() }
+        // Подборки других людей и свои с другого устройства: обновляем при возврате в приложение и при открытии вкладки.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, let me = session.currentUser else { return }
+            Task { await dependencies.collections.refresh(for: me) }
+        }
+        .onChange(of: tab) { _, new in
+            guard new == .collections, let me = session.currentUser else { return }
+            Task { await dependencies.collections.refresh(for: me) }
+        }
         // Системные подборки создаём сразу после входа, а не на лету при открытии экранов.
         .task(id: session.currentUser?.id) {
             if let me = session.currentUser {
                 dependencies.collections.ensureSystemCollections(for: me)
                 await dependencies.directory?.syncMyFollows(me: me.id)
                 // Облако: любимое подгружается сразу после входа, чтобы профиль открывался с данными.
+                async let collections: Void = dependencies.collections.preload(for: me)
                 async let favorites: Void = dependencies.favorites.preload(for: me)
                 async let people: Void = dependencies.people.preload(for: me)
                 async let posts: Void = dependencies.posts.preload(for: me)
-                _ = await (favorites, people, posts)
+                _ = await (collections, favorites, people, posts)
             }
         }
     }

@@ -57,7 +57,7 @@ struct ThemeSection: View {
     var body: some View {
         Section {
             preview
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                 .listRowBackground(Color.clear)
         }
 
@@ -107,17 +107,20 @@ struct ThemeSection: View {
     }
 
     private var preview: some View {
-        ZStack(alignment: .leading) {
-            AnimatedThemeBackground(theme: model.currentTheme, seed: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)
-            Text(model.title.isEmpty ? "Preview" : model.title)
-                .font(.title2.bold())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .padding(.horizontal, 18)
-        }
-        .frame(height: 84)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .accessibilityHidden(true)
+        // Фон лежит под текстом (а не рядом в ZStack), поэтому не растягивает раскладку и не сдвигает надпись.
+        Text(model.title.isEmpty ? "Preview" : model.title)
+            .font(.title2.bold())
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 96)
+            .background {
+                AnimatedThemeBackground(
+                    theme: model.currentTheme, seed: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+            .accessibilityHidden(true)
     }
 
     private func swatch(_ theme: CollectionTheme, selected: Bool, action: @escaping () -> Void) -> some View {

@@ -13,6 +13,9 @@ struct CollectionsView: View {
 private struct CollectionsContent: View {
     @Bindable var model: CollectionsViewModel
     @State private var showEditor = false
+    /// Сколько фильмов показано в Watch later / Watched; растёт по мере прокрутки.
+    @State private var shownCount = 30
+    private let pageSize = 30
 
     var body: some View {
         scrollContent
@@ -23,19 +26,15 @@ private struct CollectionsContent: View {
             ScrollView {
                 VStack(spacing: 16) {
                     ScreenTitle(title: "Collections").padding(.top, -1)
-                    Picker("Section", selection: $model.scope) {
-                        ForEach(CollectionsViewModel.Scope.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    GlassSegmented(
+                        selection: $model.scope, options: CollectionsViewModel.Scope.allCases
+                    ) { Text($0.title) }
                     .padding(.horizontal)
 
-                    if model.scope == .mine {
-                        if let later = model.watchLater { WatchLaterBlock(collection: later).padding(.horizontal, 16) }
-                        if let seen = model.watched { WatchedBlock(collection: seen).padding(.horizontal, 16) }
-                    }
-
                     let list = model.visible
-                    if list.isEmpty {
+                    if model.scope == .watchLater || model.scope == .watched {
+                        movieGrid
+                    } else if list.isEmpty {
                         emptyState.padding(.top, 40)
                     } else {
                         LazyVStack(spacing: 18) {
@@ -62,6 +61,24 @@ private struct CollectionsContent: View {
             .sheet(isPresented: $showEditor) { CollectionEditorView() }
             .errorAlert($model.errorMessage)
             .appDestinations()
+        }
+    }
+
+    @ViewBuilder
+    private var movieGrid: some View {
+        let all = model.scopeMovies
+        if all.isEmpty {
+            ContentUnavailableView(
+                model.scope == .watchLater ? "Watch later" : "Watched",
+                systemImage: model.scope == .watchLater ? "clock" : "eye",
+                description: Text(model.scope == .watchLater ? "Movies you save for later" : "Movies you have already seen")
+            ).padding(.top, 40)
+        } else {
+            let shown = Array(all.prefix(shownCount))
+            MovieGrid(movies: shown, onAppearCard: { movie in
+                if movie.id == shown.last?.id, shownCount < all.count { shownCount += pageSize }
+            })
+            .onChange(of: model.scope) { shownCount = pageSize }
         }
     }
 

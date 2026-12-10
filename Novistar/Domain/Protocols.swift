@@ -58,6 +58,15 @@ protocol CollectionRepository: AnyObject {
     func movePinned(from source: IndexSet, to destination: Int, as user: UserAccount) throws
     /// Меняет порядок автора («Порядок автора» в подборке).
     func moveItems(in c: MovieCollection, from source: IndexSet, to destination: Int, as user: UserAccount) throws
+    /// Облако: после входа выгружает прежние локальные подборки и подтягивает серверные. Локальным ничего не нужно.
+    func preload(for user: UserAccount) async
+    /// Облако: обновляет свои и сохранённые подборки (не чаще раза в несколько секунд).
+    func refresh(for user: UserAccount) async
+}
+
+extension CollectionRepository {
+    func preload(for user: UserAccount) async {}
+    func refresh(for user: UserAccount) async {}
 }
 
 struct CommunityRating: Equatable {

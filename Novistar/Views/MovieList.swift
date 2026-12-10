@@ -176,6 +176,8 @@ struct SearchResultsView: View {
     /// запоминает открытое). Без него — прежний вид внутри Home.
     var onOpen: ((RecentSearch) -> Void)? = nil
     var opaque = true
+    /// Отступ сверху под переключатель разделов (на вкладке Search — под закреплённую шапку).
+    var topInset: CGFloat = 12
     @State private var collections: [MovieCollection] = []
     @State private var collectionsLoaded = false
     @Environment(AppDependencies.self) private var dependencies
@@ -214,7 +216,7 @@ struct SearchResultsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Зазор под переключателем «Movies / Series / People», чтобы он не наезжал на результаты.
-        .contentMargins(.top, 12, for: .scrollContent)
+        .contentMargins(.top, topInset, for: .scrollContent)
         .background { if opaque { Color(.systemBackground) } }
         .task(id: "\(trimmed)|\(scope.rawValue)|\(retry)") {
             let q = trimmed

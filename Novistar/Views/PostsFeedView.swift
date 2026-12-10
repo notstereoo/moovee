@@ -19,13 +19,15 @@ private struct PostsFeedContent: View {
         ScrollView {
             VStack(spacing: 16) {
             ScreenTitle(title: "Feed").padding(.top, -1)
-            Picker(
-                "Feed", selection: Binding(get: { model.mode }, set: { model.switchMode(to: $0) })
-            ) {
-                Text("Discover").tag(FeedMode.discover)
-                Text("Following").tag(FeedMode.following)
+            GlassSegmented(
+                selection: Binding(get: { model.mode }, set: { model.switchMode(to: $0) }),
+                options: [FeedMode.discover, .following]
+            ) { mode in
+                switch mode {
+                case .discover: Text("Discover")
+                case .following: Text("Following")
+                }
             }
-            .pickerStyle(.segmented)
             .padding(.horizontal)
             switch model.phase {
             case .loading:

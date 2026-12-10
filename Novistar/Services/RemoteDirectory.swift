@@ -102,6 +102,10 @@ final class RemoteDirectory {
 
     private struct CollectionRow: Decodable {
         let id: UUID
+        let ownerID: UUID
+        let isPublic: Bool
+        let isWatchLater: Bool
+        let isWatched: Bool
         let title: String
         let details: String
         let coverPosterPath: String?
@@ -111,6 +115,8 @@ final class RemoteDirectory {
         let items: [ItemRow]
         enum CodingKeys: String, CodingKey {
             case id, title, details, items = "collection_items"
+            case ownerID = "owner_id", isPublic = "is_public"
+            case isWatchLater = "is_watch_later", isWatched = "is_watched"
             case coverPosterPath = "cover_poster_path", themeID = "theme_id"
             case pinPosition = "pin_position", createdAt = "created_at"
         }
@@ -189,6 +195,115 @@ final class RemoteDirectory {
         }
     }
 
+    // MARK: Подборки: свои и сохранённые
+
+    @ObservationIgnored private var queueTail: Task<Void, Never>?
+
+    /// Серверные операции с подборками идут строго по очереди: запись не обгоняет чтение и наоборот.
+    @discardableResult
+    func enqueue(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = queueTail
+        let task = Task { @MainActor in
+            await previous?.value
+            await operation()
+        }
+        queueTail = task
+        return task
+    }
+
+    struct MirrorResult {
+        /// Подборки, которые есть на сервере.
+        var serverIDs: Set<UUID> = []
+        /// Личные списки («Watch later», «Watched»), которые на устройстве получили серверный id: их фильмы
+        /// нужно отправить обратно, чтобы на сервере остались и серверные, и локальные.
+        var adopted: [UUID] = []
+    }
+
+    private static let collectionSelect =
+        "*, collection_items(id, media_type, tmdb_id, added_at, position, media(title, year, poster_path, runtime, genres))"
+
+    private func collection(id: UUID) -> MovieCollection? {
+        (try? context.fetch(FetchDescriptor<MovieCollection>(predicate: #Predicate { $0.id == id })))?.first
+    }
+
+    /// Мои подборки с сервера → локальная копия. `protecting` — подборки с ещё не отправленными правками:
+    /// их не трогаем (id берётся после загрузки, чтобы учесть правки, сделанные за время запроса).
+    func mirrorMyCollections(me: UserAccount, protecting: () -> Set<UUID>) async throws -> MirrorResult {
+        let rows: [CollectionRow] = try await client.from("collections").select(Self.collectionSelect)
+            .eq("owner_id", value: me.id).execute().value
+        let protected = protecting()
+        var result = MirrorResult(serverIDs: Set(rows.map(\.id)))
+        // Удалённые на сервере (с другого устройства или из веба).
+        for old in Array(me.collections)
+        where !old.isSystem && old.editorialKey.isEmpty && !result.serverIDs.contains(old.id) && !protected.contains(old.id) {
+            SocialCleanup.removeData(ofCollection: old.id, in: context)
+            context.delete(old)
+        }
+        for row in rows where !protected.contains(row.id) {
+            var local = collection(id: row.id)
+            var merge = false
+            if local == nil, row.isWatchLater || row.isWatched,
+                let system = me.collections.first(where: { row.isWatchLater ? $0.isWatchLater : $0.isWatched })
+            {
+                system.id = row.id
+                local = system
+                merge = true
+                result.adopted.append(row.id)
+            }
+            upsert(row, owner: me, existing: local, merge: merge)
+        }
+        try context.save()
+        revision += 1
+        return result
+    }
+
+    private struct SavedRow: Decodable {
+        let collectionID: UUID
+        let savedAt: Date
+        enum CodingKeys: String, CodingKey { case collectionID = "collection_id", savedAt = "saved_at" }
+    }
+
+    /// Чужие подборки, которые я сохранил: актуальное содержимое владельца. Редакционные подборки приложения
+    /// живут только на устройстве и не затрагиваются.
+    func syncSavedCollections(me: UUID) async {
+        do {
+            let saved: [SavedRow] = try await client.from("saved_collections").select("collection_id, saved_at")
+                .eq("user_id", value: me).execute().value
+            let ids = saved.map(\.collectionID)
+            let rows: [CollectionRow] = ids.isEmpty ? [] : try await client.from("collections")
+                .select(Self.collectionSelect).in("id", values: ids).execute().value
+            try await mirrorProfiles(Set(rows.map(\.ownerID)))
+
+            let visible = Set(rows.map(\.id))
+            for row in rows where row.ownerID != me {
+                guard let owner = user(row.ownerID) else { continue }
+                upsert(row, owner: owner, existing: collection(id: row.id), merge: false)
+            }
+            // Закрытые или удалённые владельцем: копия на устройстве больше не нужна.
+            for id in ids where !visible.contains(id) {
+                if let stale = collection(id: id), stale.owner?.id != me, stale.editorialKey.isEmpty {
+                    context.delete(stale)
+                }
+            }
+            let mine = (try? context.fetch(FetchDescriptor<SavedCollection>(predicate: #Predicate { $0.userID == me }))) ?? []
+            let onServer = Set(ids)
+            for row in mine where !onServer.contains(row.collectionID) {
+                if collection(id: row.collectionID)?.editorialKey.isEmpty == false { continue }
+                context.delete(row)
+            }
+            let have = Set(mine.map(\.collectionID))
+            for entry in saved where !have.contains(entry.collectionID) {
+                let row = SavedCollection(userID: me, collectionID: entry.collectionID)
+                row.savedAt = entry.savedAt
+                context.insert(row)
+            }
+            try context.save()
+            revision += 1
+        } catch {
+            // Нет сети: остаётся то, что уже на устройстве.
+        }
+    }
+
     // MARK: Внутреннее
 
     private func user(_ id: UUID) -> UserAccount? {
@@ -250,30 +365,50 @@ final class RemoteDirectory {
         for row in rows {
             let id = row.id
             let found = (try? context.fetch(FetchDescriptor<MovieCollection>(predicate: #Predicate { $0.id == id })))?.first
-            let collection = found ?? MovieCollection(title: row.title, details: row.details, isPublic: true)
-            if found == nil {
-                collection.id = row.id
-                context.insert(collection)
-                collection.owner = account
-            }
-            collection.title = row.title
-            collection.details = row.details
-            collection.isPublic = true
-            collection.coverPosterPath = row.coverPosterPath
-            collection.themeID = row.themeID
-            collection.pinPosition = row.pinPosition
-            collection.createdAt = row.createdAt
+            upsert(row, owner: account, existing: found, merge: false)
+        }
+    }
+
+    /// Создаёт или обновляет локальную копию подборки. `merge`: серверные фильмы добавляются к локальным,
+    /// а локальные, которых нет на сервере, остаются (первое совпадение личных списков).
+    private func upsert(_ row: CollectionRow, owner: UserAccount, existing: MovieCollection?, merge: Bool) {
+        let collection: MovieCollection
+        if let existing {
+            collection = existing
+        } else {
+            collection = MovieCollection(title: row.title, details: row.details, isPublic: row.isPublic)
+            collection.id = row.id
+            context.insert(collection)
+            collection.owner = owner
+        }
+        collection.title = row.title
+        collection.details = row.details
+        collection.isPublic = row.isPublic
+        collection.isWatchLater = row.isWatchLater
+        collection.isWatched = row.isWatched
+        collection.coverPosterPath = row.coverPosterPath
+        collection.themeID = row.themeID
+        collection.pinPosition = row.pinPosition
+        collection.createdAt = collection.isSystem ? .distantPast : row.createdAt
+        let byID = Dictionary(collection.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        if !merge {
             let wanted = Set(row.items.map(\.id))
             for item in collection.items where !wanted.contains(item.id) { context.delete(item) }
-            let existing = Set(collection.items.map(\.id))
-            for entry in row.items where !existing.contains(entry.id) {
-                let item = CollectionItem(movie: Self.movie(type: entry.mediaType, tmdbID: entry.tmdbID, entry.media))
-                item.id = entry.id
-                item.addedAt = entry.addedAt
+        }
+        let haveMovies = Set(collection.items.map(\.movieID))
+        for entry in row.items {
+            if let item = byID[entry.id] {
                 item.position = entry.position
-                context.insert(item)
-                item.collection = collection
+                continue
             }
+            let movie = Self.movie(type: entry.mediaType, tmdbID: entry.tmdbID, entry.media)
+            if merge, haveMovies.contains(movie.id) { continue }
+            let item = CollectionItem(movie: movie)
+            item.id = entry.id
+            item.addedAt = entry.addedAt
+            item.position = entry.position
+            context.insert(item)
+            item.collection = collection
         }
     }
 

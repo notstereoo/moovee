@@ -1,45 +1,111 @@
 import SwiftUI
 
-/// Пятая кнопка дока: поиск устроен один в один как на Home — тот же системный `searchable` со шкалой разделов,
-/// тот же крестик и размытие сверху. Отличие одно: вместо переключателя «Movies / Series» в панели стоит заголовок.
+/// Вкладка поиска в духе Apple Music: крупный заголовок «Search» и под ним строка поиска лежат над лентой.
+/// При прокрутке заголовок уезжает вверх вместе с лентой, а строка поиска поднимается и остаётся у Dynamic Island.
 struct SearchTab: View {
     @State private var path = NavigationPath()
     @State private var query = ""
-    @State private var isSearching = false
     @State private var scope: SearchScope = .movies
+    @State private var depth: CGFloat = 0
+    @FocusState private var focused: Bool
+    /// Растёт, когда пользователь повторно нажимает на вкладку Search: тогда открываем поиск с клавиатурой.
+    var focusTick = 0
 
-    @ToolbarContentBuilder private var titleItem: some ToolbarContent {
-        if #available(iOS 26.0, *) {
-            ToolbarItem(placement: .topBarLeading) {
-                Text("Search").font(.largeTitle.bold()).fixedSize()
-            }
-            .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: .topBarLeading) {
-                Text("Search").font(.largeTitle.bold()).fixedSize()
-            }
-        }
+    private let titleHeight: CGFloat = 44
+    private let fieldHeight: CGFloat = 44
+    private let gap: CGFloat = 12
+    private let scopesHeight: CGFloat = 44
+
+    private var showsScopes: Bool { focused || !query.isEmpty }
+    /// Насколько строка поиска успевает подняться: до верха области под Dynamic Island.
+    private var pinDistance: CGFloat { titleHeight - 1 + gap - 4 }
+    /// Место под шапку, которое занимает лента.
+    private var inset: CGFloat {
+        titleHeight - 1 + gap + fieldHeight + gap + (showsScopes ? scopesHeight + gap : 0) - (focused ? pinDistance : 0)
     }
 
     var body: some View {
         NavigationStack(path: $path) {
-            SearchContent(query: query, scope: scope, path: $path, opaque: false)
-                .navigationBarTitleDisplayMode(.inline)
-                // Заголовок стоит в пустой панели над строкой поиска и не сдвигает её вниз.
-                .toolbar { titleItem }
-                .softTopEdge()
-                .searchable(
-                    text: $query, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: scope.prompt
-                )
-                .searchScopes($scope) {
-                    Text("Movies").tag(SearchScope.movies)
-                    Text("Series").tag(SearchScope.series)
-                    Text("People").tag(SearchScope.people)
-                    Text("Collections").tag(SearchScope.collections)
-                }
+            SearchContent(query: query, scope: scope, path: $path, opaque: false, topInset: inset)
+                .toolbar(.hidden, for: .navigationBar)
+                .reportsScrollDepth($depth)
+                .softTopEdge(strength: min(1, max(0, (depth - 6) / 50)), height: 130)
+                .overlay(alignment: .top) { header }
+                .animation(.easeInOut(duration: 0.25), value: showsScopes)
+                .animation(.easeInOut(duration: 0.25), value: focused)
+                .onChange(of: focusTick) { _, _ in focused = true }
                 .appDestinations()
         }
+    }
+
+    private var header: some View {
+        // С клавиатурой строка сразу уезжает к Dynamic Island, а заголовок скрывается.
+        let pinned = focused ? pinDistance : min(depth, pinDistance)
+        return ZStack(alignment: .top) {
+            // Под закреплённой строкой лента плавно уходит в фон.
+            LinearGradient(
+                colors: [Color(.systemBackground), Color(.systemBackground).opacity(0.9), .clear],
+                startPoint: .top, endPoint: .bottom)
+                .frame(height: 190)
+                .ignoresSafeArea(edges: .top)
+                .opacity(focused ? 1 : min(1, max(0, (depth - 6) / 40)))
+                .allowsHitTesting(false)
+            VStack(spacing: gap) {
+                ScreenTitle(title: "Search")
+                    .padding(.top, -1)
+                    .offset(y: focused ? 0 : -(depth - pinned))   // вместе с `pinned` ниже даёт полный ход вверх за лентой
+                    .opacity(focused ? 0 : max(0, 1 - depth / titleHeight))
+                searchField
+                if showsScopes {
+                    GlassSegmented(
+                        selection: $scope, options: [.movies, .series, .people, .collections]
+                    ) { scope in
+                        switch scope {
+                        case .movies: Text("Movies")
+                        case .series: Text("Series")
+                        case .people: Text("People")
+                        case .collections: Text("Collections")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .transition(.opacity)
+                }
+            }
+            .offset(y: -pinned)
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(text: $query, prompt: Text(scope.prompt)) { EmptyView() }
+                    .focused($focused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear")
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: fieldHeight)
+            .glassCapsule()
+            if focused {
+                Button { query = ""; focused = false } label: {
+                    Image(systemName: "xmark").font(.title3.weight(.semibold)).foregroundStyle(Color.primary)
+                        .frame(width: fieldHeight, height: fieldHeight).glassCircle()
+                }
+                .accessibilityLabel("Close search")
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, 16)
+        .animation(.easeInOut(duration: 0.2), value: focused)
     }
 }
 
@@ -52,6 +118,8 @@ struct SearchContent: View {
     var onWillOpen: () -> Void = {}
     /// На Home поиск лежит поверх ленты и должен её закрывать; на вкладке Search фона нет — контент виден сквозь док и строку.
     var opaque = true
+    /// Отступ сверху под закреплённую шапку (вкладка Search).
+    var topInset: CGFloat = 12
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
 
@@ -62,7 +130,7 @@ struct SearchContent: View {
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 history
             } else {
-                SearchResultsView(query: query, scope: scope, onOpen: open, opaque: opaque)
+                SearchResultsView(query: query, scope: scope, onOpen: open, opaque: opaque, topInset: topInset)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,7 +159,7 @@ struct SearchContent: View {
             )
             // Привязано к экрану (не к строке поиска и не к клавиатуре), поэтому текст не прыгает при открытии и закрытии поиска.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding(.top, 220)
+            .padding(.top, 150)
             .ignoresSafeArea(.all, edges: .top)
             .ignoresSafeArea(.keyboard)
         } else {
@@ -120,6 +188,7 @@ struct SearchContent: View {
                 }
                 .padding(16)
             }
+            .contentMargins(.top, topInset, for: .scrollContent)
             .scrollDismissesKeyboard(.immediately)
         }
     }

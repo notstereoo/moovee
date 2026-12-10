@@ -4,14 +4,15 @@ import Foundation
 @MainActor @Observable
 final class CollectionsViewModel {
     enum Scope: String, CaseIterable, Identifiable {
-        case mine, saved, discover
+        case mine, saved, watchLater, watched
         var id: String { rawValue }
 
         var title: LocalizedStringResource {
             switch self {
             case .mine: "Mine"
             case .saved: "Saved"
-            case .discover: "Discover"
+            case .watchLater: "Watch later"
+            case .watched: "Watched"
             }
         }
     }
@@ -58,11 +59,17 @@ final class CollectionsViewModel {
         return repository.existingWatched(of: me)
     }
 
+    /// Фильмы выбранной системной подборки (новые сверху).
+    var scopeMovies: [Movie] {
+        let c = scope == .watchLater ? watchLater : watched
+        return c?.sortedItems.map(Movie.init(item:)) ?? []
+    }
+
     var visible: [MovieCollection] {
         switch scope {
         case .mine: mine
         case .saved: saved
-        case .discover: others
+        case .watchLater, .watched: []
         }
     }
 

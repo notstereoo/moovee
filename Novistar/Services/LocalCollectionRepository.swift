@@ -109,6 +109,10 @@ final class LocalCollectionRepository: CollectionRepository {
         }
     }
 
+    func collection(id: UUID) -> MovieCollection? {
+        (try? context.fetch(FetchDescriptor<MovieCollection>(predicate: #Predicate { $0.id == id })))?.first
+    }
+
     private func allCollections() -> [MovieCollection] {
         let descriptor = FetchDescriptor<MovieCollection>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         return (try? context.fetch(descriptor)) ?? []

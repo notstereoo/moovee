@@ -248,6 +248,7 @@ struct ProfileBanner: View {
     var height: CGFloat = 250
     var stretches = false
     static let scrollSpace = "profileScroll"
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if stretches {
@@ -267,7 +268,7 @@ struct ProfileBanner: View {
         }
     }
 
-    /// Картинка, плавно уходящая внизу в цвет фона (светлый или тёмный, как у темы устройства).
+    /// Картинка. В тёмной теме внизу плавно уходит в цвет фона; в светлой белый фейд плохо смотрится на тёмных баннерах, поэтому там баннер обрезан резко.
     private var artwork: some View {
         Color.clear
             .overlay {
@@ -278,6 +279,7 @@ struct ProfileBanner: View {
                 }
             }
             .overlay {
+                if colorScheme == .dark {
                 LinearGradient(
                     stops: [
                         .init(color: Color(.systemBackground).opacity(0), location: 0),
@@ -285,6 +287,7 @@ struct ProfileBanner: View {
                         .init(color: Color(.systemBackground).opacity(0.7), location: 0.82),
                         .init(color: Color(.systemBackground), location: 1),
                     ], startPoint: .top, endPoint: .bottom)
+                }
             }
             .clipped()
     }
@@ -695,5 +698,44 @@ private struct PinnedButton<Button: View>: ViewModifier {
 extension View {
     func pinnedButton<Button: View>(@ViewBuilder _ button: @escaping () -> Button) -> some View {
         modifier(PinnedButton(button: button))
+    }
+}
+
+/// Переключатель разделов в виде стеклянной капсулы (вместо системного сегментного): выбранный пункт — светлая капсула,
+/// которая плавно переезжает между пунктами.
+struct GlassSegmented<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [Value]
+    let title: (Value) -> Text
+    @Namespace private var ns
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                let isOn = option == selection
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { selection = option }
+                } label: {
+                    title(option)
+                        .font(.subheadline.weight(isOn ? .semibold : .regular))
+                        .foregroundStyle(isOn ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background {
+                            if isOn {
+                                Capsule().fill(Color.primary.opacity(0.16))
+                                    .matchedGeometryEffect(id: "on", in: ns)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .glassCapsule()
     }
 }
