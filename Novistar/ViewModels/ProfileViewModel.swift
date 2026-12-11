@@ -10,16 +10,16 @@ final class ProfileViewModel {
     private let social: any SocialRepository
     private let people: any PeopleRepository
     private let session: AppSession
-    private let posts: (any PostRepository)?
-    /// Сумма лайков под постами автора; считается с сервера, пока не загружено — 0.
+    private let engagement: (any EngagementRepository)?
+    /// Сумма лайков под подборками и отзывами автора; считается с сервера, пока не загружено — 0.
     private(set) var totalLikes = 0
 
     init(
         user: UserAccount, collections: any CollectionRepository, reviews: any ReviewRepository,
         favorites: any FavoritesRepository, social: any SocialRepository,
-        people: any PeopleRepository, session: AppSession, posts: (any PostRepository)? = nil
+        people: any PeopleRepository, session: AppSession, engagement: (any EngagementRepository)? = nil
     ) {
-        self.posts = posts
+        self.engagement = engagement
         self.user = user
         self.collectionRepository = collections
         self.reviewRepository = reviews
@@ -138,12 +138,10 @@ final class ProfileViewModel {
         return social.totalSaves(ofOwner: user)
     }
 
-    /// Загружает число лайков под всеми постами автора.
+    /// Загружает число лайков под подборками и отзывами автора.
     func loadLikes() async {
-        guard let posts, let viewer = session.currentUser, !isContentHidden else { return }
-        if let list = try? await posts.posts(by: user.id, for: viewer) {
-            totalLikes = list.reduce(0) { $0 + $1.likeCount }
-        }
+        guard let engagement, !isContentHidden else { return }
+        totalLikes = await engagement.totalLikes(ofUser: user.id)
     }
 
     func saveCount(of collection: MovieCollection) -> Int {

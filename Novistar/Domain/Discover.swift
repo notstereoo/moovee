@@ -33,6 +33,10 @@ struct DiscoverFilter: Hashable, Codable, Sendable {
     /// Вышли за последние N дней / выйдут в ближайшие N дней.
     var releasedWithinDays: Int?
     var upcomingWithinDays: Int?
+    /// Актёр (id в TMDB): только фильмы, где он снимался.
+    var withCast: Int?
+    /// Верхняя граница возрастного рейтинга (США: G, PG, PG-13, R, NC-17). Только для фильмов.
+    var maxCertification: String?
 
     /// Сколько условий задано (для значка на кнопке фильтров).
     var activeCount: Int {
@@ -43,6 +47,8 @@ struct DiscoverFilter: Hashable, Codable, Sendable {
         if sort != .popularity { n += 1 }
         if minRuntime != nil || maxRuntime != nil { n += 1 }
         if language != nil { n += 1 }
+        if withCast != nil { n += 1 }
+        if maxCertification != nil { n += 1 }
         return n
     }
 
@@ -84,6 +90,11 @@ struct DiscoverFilter: Hashable, Codable, Sendable {
         if let minRuntime { items.append(.init(name: "with_runtime.gte", value: String(minRuntime))) }
         if let maxRuntime { items.append(.init(name: "with_runtime.lte", value: String(maxRuntime))) }
         if let language { items.append(.init(name: "with_original_language", value: language)) }
+        if let withCast, !series { items.append(.init(name: "with_cast", value: String(withCast))) }
+        if let maxCertification, !series {
+            items.append(.init(name: "certification_country", value: "US"))
+            items.append(.init(name: "certification.lte", value: maxCertification))
+        }
 
         let sortKey: String
         switch sort {

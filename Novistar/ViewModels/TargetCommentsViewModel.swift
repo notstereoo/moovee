@@ -1,38 +1,36 @@
 import Foundation
 
-/// Комментарии одного поста.
+/// Комментарии под отзывом или подборкой.
 @MainActor @Observable
-final class CommentsViewModel {
+final class TargetCommentsViewModel {
     enum Phase: Equatable { case loading, loaded, failed(String) }
 
-    let post: FeedPost
+    let target: EngagementTarget
     private(set) var comments: [PostComment] = []
     private(set) var phase: Phase = .loading
     private(set) var isSending = false
     var draft = ""
     var errorMessage: String?
-    private let repository: any PostRepository
+    private let engagement: any EngagementRepository
     private let session: AppSession
 
-    init(post: FeedPost, posts: any PostRepository, session: AppSession) {
-        self.post = post
-        self.repository = posts
+    init(target: EngagementTarget, engagement: any EngagementRepository, session: AppSession) {
+        self.target = target
+        self.engagement = engagement
         self.session = session
     }
 
-    var canSend: Bool {
-        !isSending && (try? PostRules.cleanComment(draft)) != nil
-    }
+    var canSend: Bool { !isSending && (try? PostRules.cleanComment(draft)) != nil }
 
     func canDelete(_ comment: PostComment) -> Bool {
         let me = session.currentUser?.id
-        return comment.authorID == me || post.authorID == me
+        return comment.authorID == me || target.ownerID == me
     }
 
     func load() async {
         guard let me = session.currentUser else { return }
         do {
-            comments = try await repository.comments(for: post, as: me)
+            comments = try await engagement.comments(for: target, as: me)
             phase = .loaded
         } catch is CancellationError {
         } catch {
@@ -40,13 +38,12 @@ final class CommentsViewModel {
         }
     }
 
-    /// При ошибке набранный текст остаётся в поле.
     func send() async {
         guard let me = session.currentUser, canSend else { return }
         isSending = true
         defer { isSending = false }
         do {
-            try await repository.addComment(draft, to: post, as: me)
+            try await engagement.addComment(draft, to: target, as: me)
             draft = ""
             await load()
         } catch {
@@ -57,7 +54,7 @@ final class CommentsViewModel {
     func delete(_ comment: PostComment) async {
         guard let me = session.currentUser else { return }
         do {
-            try await repository.delete(comment: comment, on: post, as: me)
+            try await engagement.delete(comment: comment, on: target, as: me)
             await load()
         } catch {
             errorMessage = userMessage(for: error)

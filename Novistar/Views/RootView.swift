@@ -27,7 +27,7 @@ struct MainTabView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.scenePhase) private var scenePhase
 
-    private enum Tab: Hashable { case home, feed, collections, profile, search }
+    private enum Tab: Hashable { case home, discover, collections, profile, search }
     @State private var tab: Tab = .home
     @State private var searchFocusTick = 0
 
@@ -41,7 +41,7 @@ struct MainTabView: View {
             })
         ) {
             FeedView().tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
-            PostsTab().tabItem { Label("Feed", systemImage: "person.2.wave.2") }.tag(Tab.feed)
+            DiscoverTab().tabItem { Label("Discover", systemImage: "sparkles.rectangle.stack") }.tag(Tab.discover)
             CollectionsView().tabItem { Label("Collections", systemImage: "rectangle.stack") }.tag(Tab.collections)
             ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
             SearchTab(focusTick: searchFocusTick).tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
@@ -68,9 +68,8 @@ struct MainTabView: View {
                 async let collections: Void = dependencies.collections.preload(for: me)
                 async let favorites: Void = dependencies.favorites.preload(for: me)
                 async let people: Void = dependencies.people.preload(for: me)
-                async let posts: Void = dependencies.posts.preload(for: me)
                 async let reviews: Void = dependencies.reviews.preload(for: me)
-                _ = await (collections, favorites, people, posts, reviews)
+                _ = await (collections, favorites, people, reviews)
             }
         }
     }

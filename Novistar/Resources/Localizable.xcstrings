@@ -19,12 +19,6 @@
     "@%@" : {
 
     },
-    "@%@ · %@" : {
-
-    },
-    "/10" : {
-
-    },
     "#%lld" : {
 
     },
@@ -68,6 +62,9 @@
     "%lld. %@" : {
 
     },
+    "%lld/10" : {
+
+    },
     "1 series" : {
 
     },
@@ -93,6 +90,9 @@
 
     },
     "Acting" : {
+
+    },
+    "Actor" : {
 
     },
     "Actor, or @username" : {
@@ -128,6 +128,9 @@
     "Added to Watched" : {
 
     },
+    "Age rating" : {
+
+    },
     "Age rating %@" : {
 
     },
@@ -141,6 +144,9 @@
 
     },
     "Any" : {
+
+    },
+    "Apply" : {
 
     },
     "Author's order" : {
@@ -185,10 +191,10 @@
     "Cancel" : {
 
     },
-    "Caption" : {
+    "Cast" : {
 
     },
-    "Cast" : {
+    "Change mood" : {
 
     },
     "Change profile photo" : {
@@ -198,12 +204,6 @@
 
     },
     "Choose" : {
-
-    },
-    "Choose a collection" : {
-
-    },
-    "Choose a movie or series" : {
 
     },
     "Choose a rating" : {
@@ -242,9 +242,6 @@
     "Collection by Novistar" : {
 
     },
-    "Collection published" : {
-
-    },
     "Collection saved" : {
 
     },
@@ -273,6 +270,9 @@
 
     },
     "Could not load more. Retry" : {
+
+    },
+    "Could not load movies" : {
 
     },
     "Could not load this row." : {
@@ -335,16 +335,10 @@
     "Delete collection \"%@\"?" : {
 
     },
-    "Delete post" : {
-
-    },
     "Delete review" : {
 
     },
     "Delete review?" : {
-
-    },
-    "Delete this post?" : {
 
     },
     "Demo profile" : {
@@ -413,9 +407,6 @@
     "Favorites" : {
 
     },
-    "Feed" : {
-
-    },
     "Filters" : {
 
     },
@@ -431,9 +422,6 @@
     "Follow" : {
 
     },
-    "Follow people to see the collections and reviews they publish. Discover shows posts from everyone." : {
-
-    },
     "Followers" : {
 
     },
@@ -441,9 +429,6 @@
 
     },
     "Friends" : {
-
-    },
-    "Friends and other people will see your review in their feed." : {
 
     },
     "From" : {
@@ -480,9 +465,6 @@
 
     },
     "Like" : {
-
-    },
-    "Likes" : {
 
     },
     "Loading" : {
@@ -522,6 +504,9 @@
 
     },
     "Move and zoom — the frame is what will be visible on your profile." : {
+
+    },
+    "Movie" : {
 
     },
     "Movie data by TMDB" : {
@@ -566,9 +551,6 @@
     "New collection" : {
 
     },
-    "New post" : {
-
-    },
     "New releases" : {
 
     },
@@ -611,7 +593,7 @@
     "No internet connection. Check your network and try again." : {
 
     },
-    "No movies here yet" : {
+    "No more movies for these filters" : {
 
     },
     "No movies with these genres" : {
@@ -621,12 +603,6 @@
 
     },
     "No Novistar ratings yet" : {
-
-    },
-    "No posts to discover" : {
-
-    },
-    "No posts yet." : {
 
     },
     "No recent searches" : {
@@ -657,6 +633,9 @@
 
     },
     "Not following anyone yet" : {
+
+    },
+    "Not interested" : {
 
     },
     "not selected" : {
@@ -737,10 +716,10 @@
     "Photo" : {
 
     },
-    "Pick a picture" : {
+    "Pick a mood or genre. Swipe right to save for later, left to skip." : {
 
     },
-    "Pick another collection or search for a title." : {
+    "Pick a picture" : {
 
     },
     "Pick several to narrow the results down." : {
@@ -752,16 +731,7 @@
     "Popular" : {
 
     },
-    "Post actions" : {
-
-    },
-    "Post published" : {
-
-    },
     "Poster: %@" : {
-
-    },
-    "Posts" : {
 
     },
     "Preview" : {
@@ -800,31 +770,10 @@
     "Public collection" : {
 
     },
-    "Publish" : {
-
-    },
-    "Publish a collection" : {
-
-    },
-    "Publish collection" : {
-
-    },
-    "Publish it to the feed to get likes and comments" : {
-
-    },
-    "Publish to feed" : {
-
-    },
-    "Published a collection" : {
-
-    },
-    "Published collections and reviews from other people will show up here." : {
-
-    },
     "Rate" : {
 
     },
-    "Rate a movie" : {
+    "Rate a movie on its page and your rating will appear here." : {
 
     },
     "Rate movies and write reviews on their pages." : {
@@ -878,10 +827,10 @@
     "Reorder movies" : {
 
     },
-    "Report" : {
+    "Reset filters" : {
 
     },
-    "Reset filters" : {
+    "Reset history" : {
 
     },
     "Results" : {
@@ -891,9 +840,6 @@
 
     },
     "Review" : {
-
-    },
-    "Review published" : {
 
     },
     "Reviews" : {
@@ -923,6 +869,9 @@
     "Saved to %@" : {
 
     },
+    "Saved to Watch later" : {
+
+    },
     "Saved. Change collections" : {
 
     },
@@ -932,10 +881,10 @@
     "Saves" : {
 
     },
-    "Say something about this collection (optional)" : {
+    "Search" : {
 
     },
-    "Search" : {
+    "Search actors" : {
 
     },
     "Search any movie or series" : {
@@ -971,9 +920,6 @@
     "Share" : {
 
     },
-    "Sharing posts is coming soon" : {
-
-    },
     "Show" : {
 
     },
@@ -987,6 +933,9 @@
 
     },
     "Show less" : {
+
+    },
+    "Show me movies" : {
 
     },
     "Shown on your profile" : {
@@ -1034,6 +983,9 @@
     "Streaming data by JustWatch" : {
 
     },
+    "Surprise me" : {
+
+    },
     "Tap a selected genre again to remove it from the filter." : {
 
     },
@@ -1047,9 +999,6 @@
 
     },
     "Tap the heart on an actor's page to add them here." : {
-
-    },
-    "Thanks. Your report was sent." : {
 
     },
     "The author made this collection private." : {
@@ -1094,9 +1043,6 @@
     "This collection is not available." : {
 
     },
-    "This collection is private. Publishing makes it public so everyone can see it." : {
-
-    },
     "This is how your profile will look." : {
 
     },
@@ -1104,9 +1050,6 @@
 
     },
     "This profile is private" : {
-
-    },
-    "This rating isn't published to the feed" : {
 
     },
     "This title has no picture to use." : {
@@ -1169,6 +1112,9 @@
     "Try a title, a genre, a film or a word from the description." : {
 
     },
+    "Try again" : {
+
+    },
     "Try changing your query or check the spelling." : {
 
     },
@@ -1176,6 +1122,12 @@
 
     },
     "Type" : {
+
+    },
+    "Under 2 hours" : {
+
+    },
+    "Under 3 hours" : {
 
     },
     "Under 90 min" : {
@@ -1191,6 +1143,9 @@
 
     },
     "Unpin" : {
+
+    },
+    "Up to" : {
 
     },
     "Up to %lld. Drag to change the order." : {
@@ -1223,28 +1178,16 @@
     "Watched. Tap to remove \"%@\" from Watched" : {
 
     },
-    "What are you rating?" : {
-
-    },
-    "What do you think about it? (optional)" : {
-
-    },
     "What do you think about the movie? (optional)" : {
 
     },
-    "What do you want to say about it?" : {
+    "What do you want to watch today?" : {
 
     },
     "What is this collection about" : {
 
     },
     "Where to watch" : {
-
-    },
-    "Why are you reporting this post?" : {
-
-    },
-    "Write a post" : {
 
     },
     "Write something first." : {
@@ -1283,16 +1226,10 @@
     "You can't follow yourself." : {
 
     },
-    "You have no collections yet." : {
-
-    },
     "Your account is stored in the cloud." : {
 
     },
     "Your account, profile, collections, reviews and favorites will be permanently deleted. This cannot be undone." : {
-
-    },
-    "Your followers will see this post, and it can show up in recommendations." : {
 
     },
     "Your gradient" : {
@@ -1302,9 +1239,6 @@
 
     },
     "Your rating" : {
-
-    },
-    "Your reviews, ratings and published collections will appear here." : {
 
     },
     "Zoom" : {

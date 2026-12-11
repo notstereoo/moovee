@@ -38,18 +38,4 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(reloaded.items.map(\.number), [1, 2])
     }
 
-    /// Опубликованная подборка появляется среди постов автора (раздел Posts в профиле).
-    @MainActor
-    func testPublishedCollectionIsListedInAuthorsPosts() async throws {
-        let container = try AppSchema.makeContainer(inMemory: true)
-        let deps = AppDependencies.local(context: container.mainContext, secrets: InMemorySecretStore())
-        try deps.session.register(username: "author", password: "password123")
-        let me = try XCTUnwrap(deps.session.currentUser)
-        let c = try deps.collections.create(title: "Mine", details: "", isPublic: true, as: me)
-        try await deps.posts.publish(collection: c, caption: "hello", as: me)
-        let posts = try await deps.posts.posts(by: me.id, for: me)
-        XCTAssertEqual(posts.map(\.collection?.title), ["Mine"])
-        let others = try await deps.posts.posts(by: UUID(), for: me)
-        XCTAssertTrue(others.isEmpty)
-    }
 }

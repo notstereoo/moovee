@@ -12,10 +12,11 @@ private struct CollectionDetailContent: View {
     @Bindable var model: CollectionDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var showEdit = false
-    @State private var showPublish = false
     @State private var editMode: EditMode = .inactive
     @State private var confirmDelete = false
     @State private var movieToSave: Movie?
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
 
     private var collection: MovieCollection { model.collection }
 
@@ -133,9 +134,6 @@ private struct CollectionDetailContent: View {
             } else if model.isOwner {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        if !collection.isSystem && !collection.items.isEmpty {
-                            Button("Publish to feed", systemImage: "paperplane") { showPublish = true }
-                        }
                         if !collection.isSystem { Button("Edit", systemImage: "pencil") { showEdit = true } }
                         if collection.items.count > 1 {
                             Button("Reorder movies", systemImage: "arrow.up.and.down.text.horizontal") {
@@ -155,7 +153,6 @@ private struct CollectionDetailContent: View {
             }
         }
         .sheet(isPresented: $showEdit) { CollectionEditorView(collection: collection) }
-        .sheet(isPresented: $showPublish) { PublishCollectionSheet(collection: collection) }
         .sheet(item: $movieToSave) { SaveToCollectionSheet(movie: $0) }
         .confirmationDialog(
             "Delete collection \"\(collection.title)\"?", isPresented: $confirmDelete, titleVisibility: .visible
@@ -197,6 +194,11 @@ private struct CollectionDetailContent: View {
             .font(.caption).foregroundStyle(.secondary)
 
             if !collection.details.isEmpty { Text(collection.details).padding(.top, 2) }
+
+            if let owner = collection.owner, !collection.isSystem, collection.editorialKey.isEmpty, collection.isPublic {
+                EngagementBar(target: .collection(id: collection.id, ownerID: owner.id))
+                .padding(.top, 4)
+            }
 
             if !collection.editorialKey.isEmpty {
                 Text("Collection by Novistar").font(.callout.weight(.semibold)).padding(.top, 4)

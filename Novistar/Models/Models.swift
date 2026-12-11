@@ -71,8 +71,7 @@ extension Movie {
 enum AppSchema {
     static let models: [any PersistentModel.Type] = [
         UserAccount.self, MovieCollection.self, CollectionItem.self, Review.self, FavoriteMovie.self,
-        Follow.self, SavedCollection.self, PersonPreference.self, PostRecord.self, PostLike.self,
-        PostCommentRecord.self, PostReport.self,
+        Follow.self, SavedCollection.self, PersonPreference.self,
     ]
 
     static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
@@ -363,78 +362,4 @@ final class PersonPreference {
     }
 
     var ref: PersonRef { PersonRef(id: personID, name: name, profilePath: profilePath) }
-}
-
-/// Пост в локальной ленте (демо и офлайн-режим). Содержимое — JSON-снимок `CollectionSnapshot` или `ReviewSnapshot`.
-/// Чистку при удалении аккаунта делает `SocialCleanup`.
-@Model
-final class PostRecord {
-    @Attribute(.unique) var id: UUID
-    var authorID: UUID
-    var kind: String
-    var caption: String
-    var createdAt: Date
-    var payload: Data
-    /// Id подборки или отзыва, о которых пост: повторная публикация обновляет тот же пост.
-    var refID: UUID
-
-    init(authorID: UUID, kind: PostKind, caption: String, payload: Data, refID: UUID) {
-        self.id = UUID()
-        self.authorID = authorID
-        self.kind = kind.rawValue
-        self.caption = caption
-        self.createdAt = .now
-        self.payload = payload
-        self.refID = refID
-    }
-}
-
-/// Лайк поста.
-@Model
-final class PostLike {
-    @Attribute(.unique) var id: UUID
-    var userID: UUID
-    var postID: UUID
-
-    init(userID: UUID, postID: UUID) {
-        self.id = UUID()
-        self.userID = userID
-        self.postID = postID
-    }
-}
-
-/// Комментарий под постом (локальный режим).
-@Model
-final class PostCommentRecord {
-    @Attribute(.unique) var id: UUID
-    var postID: UUID
-    var authorID: UUID
-    var text: String
-    var createdAt: Date
-
-    init(postID: UUID, authorID: UUID, text: String) {
-        self.id = UUID()
-        self.postID = postID
-        self.authorID = authorID
-        self.text = text
-        self.createdAt = .now
-    }
-}
-
-/// Жалоба на пост (локальный режим; в облаке — таблица `reports`).
-@Model
-final class PostReport {
-    @Attribute(.unique) var id: UUID
-    var reporterID: UUID
-    var postID: UUID
-    var reason: String
-    var createdAt: Date
-
-    init(reporterID: UUID, postID: UUID, reason: ReportReason) {
-        self.id = UUID()
-        self.reporterID = reporterID
-        self.postID = postID
-        self.reason = reason.rawValue
-        self.createdAt = .now
-    }
 }

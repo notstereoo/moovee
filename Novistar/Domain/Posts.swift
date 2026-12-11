@@ -1,12 +1,5 @@
 import Foundation
 
-/// Тип поста в социальной ленте.
-enum PostKind: String, Codable, Sendable {
-    case collection, review
-    /// Обычный пост про фильм или сериал (без оценки).
-    case topic
-}
-
 /// Фильм или сериал, о котором пост.
 struct MovieSnapshot: Codable, Hashable, Sendable {
     var movieID: Int
@@ -59,24 +52,6 @@ struct ReviewSnapshot: Codable, Hashable, Sendable {
     }
 }
 
-/// Пост в ленте. Автор хранится снимком (имя и никнейм), чтобы лента показывалась без отдельных запросов.
-struct FeedPost: Identifiable, Hashable, Sendable {
-    let id: UUID
-    let authorID: UUID
-    var authorUsername: String
-    var authorName: String
-    var kind: PostKind
-    var caption: String
-    var createdAt: Date
-    var collection: CollectionSnapshot?
-    var review: ReviewSnapshot?
-    /// Фильм поста-темы (у оценок фильм лежит внутри `review`).
-    var topic: MovieSnapshot? = nil
-    var likeCount: Int
-    var isLiked: Bool
-    var commentCount: Int = 0
-}
-
 /// Комментарий под постом.
 struct PostComment: Identifiable, Hashable, Sendable {
     let id: UUID
@@ -86,28 +61,6 @@ struct PostComment: Identifiable, Hashable, Sendable {
     var authorName: String
     var text: String
     var createdAt: Date
-}
-
-/// Причина жалобы. Значения совпадают с ограничением таблицы `reports` на сервере.
-enum ReportReason: String, CaseIterable, Identifiable, Sendable {
-    case spam, abuse, spoiler, inappropriate, other
-    var id: String { rawValue }
-
-    var title: LocalizedStringResource {
-        switch self {
-        case .spam: "Spam"
-        case .abuse: "Harassment or hate"
-        case .spoiler: "Spoiler"
-        case .inappropriate: "Inappropriate content"
-        case .other: "Something else"
-        }
-    }
-}
-
-/// Какую ленту показываем: «Following» — подписки (и свои посты), «Discover» — все остальные.
-enum FeedMode: String, CaseIterable, Identifiable {
-    case following, discover
-    var id: String { rawValue }
 }
 
 enum PostRules {
@@ -151,41 +104,6 @@ enum PostError: LocalizedError {
         case .unavailable: String(localized: "The server could not complete this. Please try again later.")
         }
     }
-}
-
-/// Посты друзей и всех остальных. Методы асинхронные: в облачном режиме это запросы к серверу.
-@MainActor
-protocol PostRepository: AnyObject {
-    /// Растёт при каждом изменении постов — по нему лента обновляется.
-    var revision: Int { get }
-
-    /// Посты новые сверху. `following` — id людей, на которых подписан `user`.
-    func feed(_ mode: FeedMode, following: Set<UUID>, for user: UserAccount) async throws -> [FeedPost]
-    /// Посты одного человека, новые сверху (для его профиля).
-    func posts(by authorID: UUID, for viewer: UserAccount) async throws -> [FeedPost]
-    func publish(collection: MovieCollection, caption: String, as user: UserAccount) async throws
-    func publish(review: Review, caption: String, as user: UserAccount) async throws
-    /// Пост про фильм или сериал: каждый вызов создаёт новый пост.
-    func publish(topic movie: Movie, text: String, as user: UserAccount) async throws
-    func setLiked(_ liked: Bool, post: FeedPost, as user: UserAccount) async throws
-    func delete(post: FeedPost, as user: UserAccount) async throws
-    /// Комментарии под постом, старые сверху.
-    func comments(for post: FeedPost, as user: UserAccount) async throws -> [PostComment]
-    func addComment(_ text: String, to post: FeedPost, as user: UserAccount) async throws
-    /// Удалить может автор комментария или автор поста.
-    func delete(comment: PostComment, on post: FeedPost, as user: UserAccount) async throws
-    func report(post: FeedPost, reason: ReportReason, as user: UserAccount) async throws
-    /// Подготовка после входа (в локальном режиме — демо-подписка, чтобы в ленте было что смотреть).
-    func preload(for user: UserAccount) async
-    /// Локальные копии для перехода из поста (если автор или подборка есть на этом устройстве).
-    func author(id: UUID) -> UserAccount?
-    func collection(id: UUID) -> MovieCollection?
-}
-
-extension PostRepository {
-    func preload(for user: UserAccount) async {}
-    func author(id: UUID) -> UserAccount? { nil }
-    func collection(id: UUID) -> MovieCollection? { nil }
 }
 
 extension CollectionSnapshot {

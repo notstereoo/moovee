@@ -22,12 +22,12 @@ struct ProfileView: View {
 }
 
 private enum ProfileSection: String, CaseIterable, Identifiable {
-    case posts, collections
+    case collections, reviews
     var id: String { rawValue }
     var title: LocalizedStringKey {
         switch self {
-        case .posts: "Posts"
         case .collections: "Collections"
+        case .reviews: "Reviews"
         }
     }
 }
@@ -37,7 +37,7 @@ private struct ProfileContent: View {
     @Environment(AppSession.self) private var session
     @Environment(AppDependencies.self) private var dependencies
     @State private var showSettings = false
-    @State private var section: ProfileSection = .posts
+    @State private var section: ProfileSection = .collections
 
     private var user: UserAccount { model.user }
     /// Пока постер не выбран, пустого места сверху нет — сразу аватар.
@@ -200,8 +200,8 @@ private struct ProfileContent: View {
         FavoritesCollectionCard(user: user, movies: model.favorites, people: model.favoritePeople, isMe: model.isMe)
         sectionPicker
         switch section {
-        case .posts: postsSection
         case .collections: collectionsSection
+        case .reviews: ProfileReviewsSection(reviews: model.reviews, isMe: model.isMe).padding(.horizontal, -16)
         }
     }
 
@@ -225,14 +225,6 @@ private struct ProfileContent: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-    }
-
-    /// Публикации из ленты и оценки с отзывами; позже добавятся обсуждения.
-    private var postsSection: some View {
-        // Строки постов сами задают поля, поэтому раздел выходит за общий отступ профиля.
-        ProfilePostsSection(user: user, reviews: model.reviews, isMe: model.isMe)
-            .padding(.horizontal, -16)
-            .id(user.id)
     }
 
     private var collectionsSection: some View {

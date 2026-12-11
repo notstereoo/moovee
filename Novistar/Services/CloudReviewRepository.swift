@@ -30,6 +30,7 @@ final class ReviewSyncState {
         get { defaults.bool(forKey: key("migrated")) }
         set { defaults.set(newValue, forKey: key("migrated")) }
     }
+
 }
 
 /// Оценки и отзывы в Supabase (`ratings`, `reviews`). Экраны работают с локальной базой — это кэш: изменение

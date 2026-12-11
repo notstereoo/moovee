@@ -1,0 +1,225 @@
+import SwiftUI
+
+// MARK: - Лайки, комментарии и репост
+
+/// Ряд под отзывом или подборкой: лайк, комментарии и (у чужого) репост. Счётчики берутся из кэша и догружаются.
+struct EngagementBar: View {
+    let target: EngagementTarget
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
+    @State private var showComments = false
+
+    var body: some View {
+        _ = dependencies.engagement.revision
+        let summary = dependencies.engagement.summary(for: target, viewer: session.currentUser)
+        return HStack(spacing: 22) {
+            Button { toggleLike(summary) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: summary.isLiked ? "heart.fill" : "heart")
+                        .foregroundStyle(summary.isLiked ? Color.pink : .primary)
+                        .contentTransition(.symbolEffect(.replace))
+                    Text("\(summary.likes)").font(.subheadline.weight(.medium)).monospacedDigit()
+                }
+                .font(.title3).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .sensoryFeedback(trigger: summary.isLiked) { _, now in now ? .success : .impact(weight: .light) }
+            .accessibilityLabel(summary.isLiked ? "Unlike" : "Like")
+            .accessibilityValue("\(summary.likes)")
+            Button { showComments = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "bubble.right")
+                    Text("\(summary.comments)").font(.subheadline.weight(.medium)).monospacedDigit()
+                }
+                .font(.title3).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Comments")
+            .accessibilityValue("\(summary.comments)")
+            Spacer()
+        }
+        .sheet(isPresented: $showComments) { TargetCommentsSheet(target: target) }
+    }
+
+    private func toggleLike(_ summary: EngagementSummary) {
+        guard let me = session.currentUser else { return }
+        let liked = !summary.isLiked
+        Task {
+            do { try await dependencies.engagement.setLiked(liked, target, as: me) } catch {
+                ToastCenter.shared.show(userMessage(for: error))
+            }
+        }
+    }
+
+}
+
+/// Окно комментариев к отзыву или подборке.
+struct TargetCommentsSheet: View {
+    let target: EngagementTarget
+
+    var body: some View {
+        ViewModelHost(make: { $0.makeTargetCommentsViewModel(target) }) { Content(model: $0) }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+    }
+
+    private struct Content: View {
+        @Bindable var model: TargetCommentsViewModel
+        @Environment(\.dismiss) private var dismiss
+
+        var body: some View {
+            NavigationStack {
+                Group {
+                    switch model.phase {
+                    case .loading:
+                        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    case .failed(let message):
+                        ErrorStateView(message: message) { Task { await model.load() } }
+                    case .loaded:
+                        if model.comments.isEmpty {
+                            ContentUnavailableView(
+                                "No comments yet", systemImage: "bubble.right", description: Text("Be the first to comment."))
+                        } else {
+                            List(model.comments) { comment in
+                                row(comment).swipeActions {
+                                    if model.canDelete(comment) {
+                                        Button("Delete", systemImage: "trash", role: .destructive) {
+                                            Task { await model.delete(comment) }
+                                        }
+                                    }
+                                }
+                            }
+                            .listStyle(.plain)
+                            .scrollDismissesKeyboard(.interactively)
+                        }
+                    }
+                }
+                .navigationTitle("Comments")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+                .safeAreaInset(edge: .bottom) { inputBar }
+                .errorAlert($model.errorMessage)
+            }
+            .task { await model.load() }
+        }
+
+        private func row(_ comment: PostComment) -> some View {
+            HStack(alignment: .top, spacing: 10) {
+                AvatarView(name: comment.authorName, size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(comment.authorName).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(PostRules.ageText(of: comment.createdAt)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Text(comment.text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
+        }
+
+        private var inputBar: some View {
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("Add a comment", text: $model.draft, axis: .vertical)
+                    .lineLimit(1...5)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                Button { Task { await model.send() } } label: {
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
+                }
+                .disabled(!model.canSend)
+                .accessibilityLabel("Send comment")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(.bar)
+        }
+    }
+}
+
+// MARK: - Отзыв
+
+/// Рамка с фильмом: мелкая обложка, название и справа звезда с оценкой «8/10»; нажатие открывает фильм.
+/// У поста-темы без оценки справа стрелка.
+struct ReviewMovieFrame: View {
+    let movie: MovieSnapshot
+    var rating: Int?
+
+    var body: some View {
+        NavigationLink(value: movie.movie) {
+            HStack(spacing: 12) {
+                PosterImage(path: movie.posterPath, title: movie.title, size: .w185)
+                    .frame(width: 34)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(movie.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                    if let year = movie.year { Text(year).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 8)
+                if let rating {
+                    HStack(spacing: 4) {
+                        Image(systemName: "star.fill").foregroundStyle(.yellow)
+                        Text("\(rating)/10").font(.subheadline.weight(.bold)).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Rated \(rating) of 10")
+                } else {
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+            }
+            .padding(10)
+            .background(Color(.secondarySystemBackground).opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.primary.opacity(0.18)))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the movie")
+    }
+}
+
+/// Оценка или отзыв в списке «Reviews» профиля: рамка с фильмом, ниже текст (если есть) и лайки, комментарии, репост.
+struct ReviewCard: View {
+    let review: Review
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
+
+    private var snapshot: MovieSnapshot {
+        MovieSnapshot(movieID: review.movieID, title: review.movieTitle, year: review.year, posterPath: review.posterPath)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ReviewMovieFrame(movie: snapshot, rating: review.rating)
+            if !review.text.isEmpty {
+                Text(review.text).font(.body).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(PostRules.ageText(of: review.updatedAt)).font(.caption).foregroundStyle(.secondary)
+            // Лайки и комментарии есть только у отзывов с текстом: оценка без текста — просто рамка.
+            if !review.text.isEmpty, let author = review.author {
+                EngagementBar(target: .review(id: review.id, authorID: author.id))
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Раздел Reviews профиля: все оценки и отзывы человека.
+struct ProfileReviewsSection: View {
+    let reviews: [Review]
+    let isMe: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if reviews.isEmpty {
+                Text(isMe ? "Rate a movie on its page and your rating will appear here." : "No reviews yet.")
+                    .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16)
+            }
+            LazyVStack(spacing: 0) {
+                ForEach(reviews) { review in
+                    ReviewCard(review: review)
+                    Divider()
+                }
+            }
+        }
+    }
+}

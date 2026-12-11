@@ -11,18 +11,21 @@ final class AppDependencies {
     let favorites: any FavoritesRepository
     let social: any SocialRepository
     let people: any PeopleRepository
-    let posts: any PostRepository
     let catalog: any MovieCatalog
     /// Чужие профили с сервера; `nil` в локальном режиме.
     let directory: RemoteDirectory?
+    /// Лайки и комментарии отзывов и подборок.
+    var engagement: any EngagementRepository = LocalEngagementRepository()
     /// История поиска — общая для Home и вкладки Search.
     let recentSearches = RecentSearchStore()
 
     init(
         session: AppSession, collections: any CollectionRepository, reviews: any ReviewRepository,
         favorites: any FavoritesRepository, social: any SocialRepository, people: any PeopleRepository,
-        posts: any PostRepository, catalog: any MovieCatalog, directory: RemoteDirectory? = nil
+        catalog: any MovieCatalog, directory: RemoteDirectory? = nil,
+        engagement: (any EngagementRepository)? = nil
     ) {
+        if let engagement { self.engagement = engagement }
         self.directory = directory
         self.session = session
         self.collections = collections
@@ -30,7 +33,6 @@ final class AppDependencies {
         self.favorites = favorites
         self.social = social
         self.people = people
-        self.posts = posts
         self.catalog = catalog
     }
 
@@ -42,7 +44,6 @@ final class AppDependencies {
     ) -> AppDependencies {
         let auth = LocalAuthProvider(context: context, secrets: secrets)
         auth.migrateLegacyCredentials()
-        let localPosts = LocalPostRepository(context: context)
         let directory = cloud.map { RemoteDirectory(client: $0.client, context: context) }
         let localSocial = LocalSocialRepository(context: context)
         let localCollections = LocalCollectionRepository(context: context)
@@ -72,8 +73,8 @@ final class AppDependencies {
             favorites: cloud.map { CloudFavoritesRepository(client: $0.client) } ?? LocalFavoritesRepository(context: context),
             social: social,
             people: cloud.map { CloudPeopleRepository(client: $0.client) } ?? LocalPeopleRepository(context: context),
-            posts: cloud.map { CloudPostRepository(client: $0.client, local: localPosts, directory: directory) } ?? localPosts,
-            catalog: catalog, directory: directory)
+            catalog: catalog, directory: directory,
+            engagement: cloud.map { CloudEngagementRepository(client: $0.client) } ?? LocalEngagementRepository())
     }
 
     // MARK: Фабрики ViewModel'ей
@@ -127,25 +128,21 @@ final class AppDependencies {
     }
 
     func makeReviewEditorViewModel(movie: Movie) -> ReviewEditorViewModel {
-        ReviewEditorViewModel(movie: movie, reviews: reviews, posts: posts, session: session)
+        ReviewEditorViewModel(movie: movie, reviews: reviews, session: session)
     }
 
-    func makeCommentsViewModel(_ post: FeedPost) -> CommentsViewModel {
-        CommentsViewModel(post: post, posts: posts, session: session)
+    func makeTargetCommentsViewModel(_ target: EngagementTarget) -> TargetCommentsViewModel {
+        TargetCommentsViewModel(target: target, engagement: engagement, session: session)
     }
 
-    func makePostComposerViewModel(kind: ComposerKind) -> PostComposerViewModel {
-        PostComposerViewModel(kind: kind, collections: collections, reviews: reviews, posts: posts, session: session)
-    }
-
-    func makePostsFeedViewModel() -> PostsFeedViewModel {
-        PostsFeedViewModel(posts: posts, social: social, session: session)
+    func makeDiscoverViewModel() -> DiscoverViewModel {
+        DiscoverViewModel(catalog: catalog, collections: collections, reviews: reviews, session: session)
     }
 
     func makeProfileViewModel(user: UserAccount) -> ProfileViewModel {
         ProfileViewModel(
             user: user, collections: collections, reviews: reviews, favorites: favorites, social: social,
-            people: people, session: session, posts: posts)
+            people: people, session: session, engagement: engagement)
     }
 
     func makeProfileEditorViewModel() -> ProfileEditorViewModel { ProfileEditorViewModel(session: session) }
