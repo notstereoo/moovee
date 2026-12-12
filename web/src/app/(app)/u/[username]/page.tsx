@@ -4,25 +4,20 @@ import { getAuthedClient } from "@/lib/auth";
 import { collectionCardStats } from "@/lib/collections";
 import { DEMO_MODE, demoProfile } from "@/lib/demo";
 import { listAllFavoriteTitles, listFavoritePeople } from "@/lib/favorites";
-import { postsByAuthor } from "@/lib/posts";
 import {
   areFriends,
   followCounts,
   isFollowing,
   profileSavesCount,
 } from "@/lib/social";
-import type { Collection, FeedPost, Profile } from "@/lib/types";
+import type { Collection, Profile } from "@/lib/types";
 
 export default async function PublicProfilePage({
   params,
-  searchParams,
 }: {
   params: Promise<{ username: string }>;
-  searchParams: Promise<{ section?: string }>;
 }) {
   const { username } = await params;
-  const sp = await searchParams;
-  const section = sp.section === "posts" ? "posts" : "collections";
 
   if (DEMO_MODE) {
     if (username.toLowerCase() !== demoProfile.username) notFound();
@@ -55,7 +50,6 @@ export default async function PublicProfilePage({
   }
 
   let collections: Collection[] = [];
-  let posts: FeedPost[] = [];
   let favPosters: (string | null)[] = [];
   let peopleCount = 0;
   let postersById: Record<string, (string | null)[]> = {};
@@ -88,7 +82,6 @@ export default async function PublicProfilePage({
     savesById = Object.fromEntries(Object.entries(stats).map(([id, s]) => [id, s.saves]));
 
     if (user) {
-      posts = await postsByAuthor(supabase, profile.id, user.id).catch(() => []);
     }
   }
 
@@ -103,10 +96,8 @@ export default async function PublicProfilePage({
       isFollowing={following}
       isFriend={friends}
       canSeeContent={canSee}
-      section={section}
       sectionBasePath={`/u/${profile.username}`}
       collections={collections}
-      posts={posts}
       favPosters={favPosters}
       peopleCount={peopleCount}
       postersById={postersById}

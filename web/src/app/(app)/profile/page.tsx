@@ -3,18 +3,10 @@ import { getAuthedClient } from "@/lib/auth";
 import { collectionCardStats, listMyCollections } from "@/lib/collections";
 import { DEMO_MODE, demoCollections, demoItems, demoMovies, demoProfile } from "@/lib/demo";
 import { listAllFavoriteTitles, listFavoritePeople } from "@/lib/favorites";
-import { postsByAuthor } from "@/lib/posts";
 import { profileSavesCount } from "@/lib/social";
-import type { Collection, FeedPost, Profile } from "@/lib/types";
+import type { Collection, Profile } from "@/lib/types";
 
-export default async function ProfilePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ section?: string }>;
-}) {
-  const params = await searchParams;
-  const section = params.section === "posts" ? "posts" : "collections";
-
+export default async function ProfilePage() {
   let profile: Profile = demoProfile;
   let viewerId: string | null = DEMO_MODE ? demoProfile.id : null;
   let followers = 12;
@@ -23,7 +15,6 @@ export default async function ProfilePage({
   let collections = demoCollections.filter((c) => !c.is_watch_later && !c.is_watched);
   let favPosters = demoMovies.slice(0, 5).map((m) => m.posterPath);
   let peopleCount = 2;
-  let posts: FeedPost[] = [];
   let postersById: Record<string, (string | null)[]> = Object.fromEntries(
     demoCollections.map((c) => [
       c.id,
@@ -62,7 +53,6 @@ export default async function ProfilePage({
     favPosters = favs.map((f) => f.media?.poster_path ?? null).filter(Boolean);
     peopleCount = actors.length + directors.length;
 
-    posts = await postsByAuthor(supabase, user.id, user.id).catch(() => []);
 
     const stats = await collectionCardStats(supabase, collections.slice(0, 24));
     postersById = Object.fromEntries(
@@ -84,10 +74,8 @@ export default async function ProfilePage({
       followers={followers}
       following={following}
       saves={saves}
-      section={section}
       sectionBasePath="/profile"
       collections={collections}
-      posts={posts}
       favPosters={favPosters}
       peopleCount={peopleCount}
       postersById={postersById}

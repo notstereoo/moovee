@@ -3,11 +3,8 @@
 import { FormEvent, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { DEMO_MODE } from "@/lib/demo";
-import { yearOf } from "@/lib/media";
-import { publishReview } from "@/lib/posts";
 import { setRating, upsertReview } from "@/lib/reviews";
 import type { Movie } from "@/lib/types";
-import { toast } from "./Toast";
 
 export function RatingForm({
   movie,
@@ -21,7 +18,6 @@ export function RatingForm({
   const [rating, setLocalRating] = useState(initialRating ?? 0);
   const [body, setBody] = useState("");
   const [spoilers, setSpoilers] = useState(false);
-  const [shareToFeed, setShareToFeed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -35,7 +31,7 @@ export function RatingForm({
     setMessage(null);
     try {
       if (DEMO_MODE) {
-        setMessage(shareToFeed ? "Published" : "Saved");
+        setMessage("Saved");
         return;
       }
       const supabase = createClient();
@@ -45,28 +41,10 @@ export function RatingForm({
       if (!user) throw new Error("Not signed in");
       await setRating(supabase, user.id, movie, rating);
 
-      if (body.trim() || shareToFeed) {
-        const reviewText = body.trim() || "Rated";
-        const review = await upsertReview(supabase, user.id, movie, reviewText, spoilers);
-        if (shareToFeed) {
-          await publishReview(supabase, user.id, review, {
-            reviewID: review.id,
-            movieID: movie.id,
-            title: movie.title,
-            year: yearOf(movie),
-            posterPath: movie.posterPath,
-            rating,
-            text: body.trim(),
-          });
-          toast("Review published");
-          setMessage("Published to feed");
-          setShareToFeed(false);
-        } else {
-          setMessage("Saved");
-        }
-      } else {
-        setMessage("Saved");
+      if (body.trim()) {
+        await upsertReview(supabase, user.id, movie, body.trim(), spoilers);
       }
+      setMessage("Saved");
       setBody("");
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Failed");
@@ -113,30 +91,12 @@ export function RatingForm({
         <input type="checkbox" checked={spoilers} onChange={(e) => setSpoilers(e.target.checked)} />
         Contains spoilers
       </label>
-      <label
-        className={`flex items-start gap-3 rounded-[12px] px-3 py-2.5 text-sm ${
-          dark ? "bg-white/8 text-white/85" : "bg-[var(--bg)] text-[var(--label)]"
-        }`}
-      >
-        <input
-          type="checkbox"
-          checked={shareToFeed}
-          onChange={(e) => setShareToFeed(e.target.checked)}
-          className="mt-0.5 accent-[var(--tint)]"
-        />
-        <span>
-          <strong className="font-semibold">Publish to feed</strong>
-          <em className={`mt-0.5 block text-xs not-italic ${dark ? "text-white/45" : "text-[var(--secondary)]"}`}>
-            Friends and others will see your review in their feed
-          </em>
-        </span>
-      </label>
       <button
         type="submit"
         disabled={busy}
         className="rounded-[10px] bg-[var(--tint)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
       >
-        {busy ? "Saving…" : shareToFeed ? "Save & publish" : "Save rating"}
+        {busy ? "Saving…" : "Save rating"}
       </button>
       {message ? <p className="text-sm text-[var(--secondary)]">{message}</p> : null}
     </form>

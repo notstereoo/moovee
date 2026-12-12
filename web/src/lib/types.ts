@@ -95,31 +95,6 @@ export type ReviewSnapshot = {
   text: string;
 };
 
-export type FeedPost = {
-  id: string;
-  author_id: string;
-  authorUsername: string;
-  authorName: string;
-  kind: "collection" | "review";
-  caption: string;
-  created_at: string;
-  collection?: CollectionSnapshot | null;
-  review?: ReviewSnapshot | null;
-  likeCount: number;
-  isLiked: boolean;
-  commentCount: number;
-};
-
-export type PostComment = {
-  id: string;
-  post_id: string;
-  author_id: string;
-  authorUsername: string;
-  authorName: string;
-  text: string;
-  created_at: string;
-};
-
 export type Person = {
   id: number;
   name: string;

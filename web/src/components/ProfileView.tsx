@@ -1,14 +1,11 @@
 import Link from "next/link";
 import { CollectionCard } from "./CollectionCard";
-import { FeedPostCard } from "./FeedPostCard";
 import { FollowButton } from "./FollowButton";
 import { PosterFan } from "./PosterFan";
 import { ProfileEditor } from "./ProfileEditor";
 import { peopleText, themeCssVars, themeForId } from "@/lib/themes";
 import { backdropUrl } from "@/lib/media";
-import type { Collection, FeedPost, Profile } from "@/lib/types";
-
-export type ProfileSection = "collections" | "posts";
+import type { Collection, Profile } from "@/lib/types";
 
 function seedHue(seed: string) {
   let n = 0;
@@ -26,10 +23,8 @@ export function ProfileView({
   isFollowing = false,
   isFriend = false,
   canSeeContent = true,
-  section,
   sectionBasePath,
   collections,
-  posts,
   favPosters,
   peopleCount,
   postersById = {},
@@ -45,10 +40,8 @@ export function ProfileView({
   isFollowing?: boolean;
   isFriend?: boolean;
   canSeeContent?: boolean;
-  section: ProfileSection;
   sectionBasePath: string;
   collections: Collection[];
-  posts: FeedPost[];
   favPosters: (string | null)[];
   peopleCount: number;
   postersById?: Record<string, (string | null)[]>;
@@ -87,25 +80,6 @@ export function ProfileView({
             count={countsById[c.id] ?? 0}
             saves={savesById[c.id] ?? 0}
           />
-        ))}
-      </div>
-    );
-
-  const postsEmpty = (
-    <p className="profile-empty">
-      {isMe
-        ? "Nothing here yet — publish a collection or review to the feed."
-        : "Nothing here yet"}
-    </p>
-  );
-
-  const postsList =
-    posts.length === 0 ? (
-      postsEmpty
-    ) : (
-      <div className="profile-posts">
-        {posts.map((post) => (
-          <FeedPostCard key={post.id} post={post} viewerId={viewerId} />
         ))}
       </div>
     );
@@ -226,34 +200,7 @@ export function ProfileView({
                   </div>
                 </Link>
 
-                <div className="profile-tabs profile-mobile-only" role="tablist">
-                  <Link
-                    href={sectionBasePath}
-                    className={section === "collections" ? "active" : undefined}
-                    role="tab"
-                    aria-selected={section === "collections"}
-                  >
-                    Collections
-                  </Link>
-                  <Link
-                    href={`${sectionBasePath}?section=posts`}
-                    className={section === "posts" ? "active" : undefined}
-                    role="tab"
-                    aria-selected={section === "posts"}
-                  >
-                    Posts
-                  </Link>
-                </div>
-
-                <div className="profile-mobile-only">
-                  {section === "collections" ? collectionsList : null}
-                  {section === "posts" ? postsList : null}
-                </div>
-
-                <section className="profile-desktop-only profile-posts-panel">
-                  <h2 className="profile-panel-title">Posts</h2>
-                  {postsList}
-                </section>
+                <div className="profile-mobile-only">{collectionsList}</div>
               </div>
             )}
           </div>

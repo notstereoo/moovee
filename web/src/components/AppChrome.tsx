@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
-import { Clapperboard, Home, User, Users } from "lucide-react";
+import { Clapperboard, Home, User } from "lucide-react";
 import { DEMO_MODE, demoProfile } from "@/lib/demo";
 import { createClient } from "@/lib/supabase/client";
 import { useLogoEmojiBurst } from "./LogoEmojiBurst";
@@ -12,7 +12,6 @@ import { ToastHost } from "./Toast";
 
 const tabs = [
   { href: "/home", label: "Home", match: ["/home"], Icon: Home },
-  { href: "/feed", label: "Feed", match: ["/feed"], Icon: Users },
   { href: "/collections", label: "Collections", match: ["/collections"], Icon: Clapperboard },
   { href: "/profile", label: "Profile", match: ["/profile", "/u", "/favorites", "/person"], Icon: User },
 ] as const;

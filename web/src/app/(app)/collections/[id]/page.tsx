@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CollectionEditor } from "@/components/CollectionEditor";
 import { PosterFan } from "@/components/PosterFan";
-import { PublishCollectionButton } from "@/components/PublishCollectionButton";
 import { SaveCollectionButton } from "@/components/SaveCollectionButton";
 import { getCollection, getCollectionItems, upsertMedia } from "@/lib/collections";
 import {
@@ -189,7 +188,6 @@ export default async function CollectionDetailPage({
             <div className="collection-hero-actions">
               {isOwner && !DEMO_MODE && !curated ? (
                 <>
-                  <PublishCollectionButton collection={collection} items={items} />
                   <CollectionEditor collection={collection} />
                 </>
               ) : null}
