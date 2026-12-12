@@ -22,6 +22,9 @@
     "#%lld" : {
 
     },
+    "#%lld this week" : {
+
+    },
     "%@ · %@" : {
 
     },
@@ -66,9 +69,6 @@
 
     },
     "1 series" : {
-
-    },
-    "90–120 min" : {
 
     },
     "A collection can hold up to %lld movies." : {
@@ -434,22 +434,19 @@
     "From" : {
 
     },
+    "From the community" : {
+
+    },
     "Genres" : {
 
     },
     "Give a rating from 1 to 10." : {
 
     },
-    "Harassment or hate" : {
-
-    },
     "Hidden gems" : {
 
     },
     "Home" : {
-
-    },
-    "Inappropriate content" : {
 
     },
     "Language" : {
@@ -465,6 +462,9 @@
 
     },
     "Like" : {
+
+    },
+    "Likes" : {
 
     },
     "Loading" : {
@@ -549,12 +549,6 @@
 
     },
     "New collection" : {
-
-    },
-    "New releases" : {
-
-    },
-    "New series" : {
 
     },
     "Newest" : {
@@ -662,6 +656,9 @@
     "Novistar %@ · %@" : {
 
     },
+    "Novistar Picks" : {
+
+    },
     "now" : {
 
     },
@@ -698,9 +695,6 @@
     "Other users' public collections will appear here." : {
 
     },
-    "Over 2 hours" : {
-
-    },
     "Password" : {
 
     },
@@ -720,9 +714,6 @@
 
     },
     "Pick a picture" : {
-
-    },
-    "Pick several to narrow the results down." : {
 
     },
     "Pin to profile" : {
@@ -833,9 +824,6 @@
     "Reset history" : {
 
     },
-    "Results" : {
-
-    },
     "Retry" : {
 
     },
@@ -905,9 +893,6 @@
     "Series" : {
 
     },
-    "Series collections" : {
-
-    },
     "Series title" : {
 
     },
@@ -956,19 +941,7 @@
     "Similar series" : {
 
     },
-    "Something else" : {
-
-    },
     "Sort" : {
-
-    },
-    "Sort by" : {
-
-    },
-    "Spam" : {
-
-    },
-    "Spoiler" : {
 
     },
     "Stills" : {
@@ -1104,6 +1077,9 @@
 
     },
     "Touch and hold to reorder" : {
+
+    },
+    "Trailer" : {
 
     },
     "Trending now" : {

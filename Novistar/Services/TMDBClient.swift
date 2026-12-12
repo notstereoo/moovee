@@ -14,12 +14,15 @@ protocol MovieCatalog: Sendable {
     func extras(id: Int, region: String) async throws -> TitleExtras
     func season(tvID: Int, number: Int) async throws -> SeasonDetail
     func franchise(id: Int) async throws -> Franchise
+    /// Оформление фильма для большого блока на главной: кадр без надписей, логотип и трейлер.
+    func hero(id: Int) async throws -> HeroArt
 }
 
 extension MovieCatalog {
     func extras(id: Int, region: String) async throws -> TitleExtras { throw TMDBError.badResponse }
     func season(tvID: Int, number: Int) async throws -> SeasonDetail { throw TMDBError.badResponse }
     func franchise(id: Int) async throws -> Franchise { throw TMDBError.badResponse }
+    func hero(id: Int) async throws -> HeroArt { throw TMDBError.badResponse }
     func person(id: Int) async throws -> Person { throw TMDBError.badResponse }
     func searchPeople(query: String, page: Int) async throws -> PersonPage {
         PersonPage(page: 1, results: [], totalPages: 1)
@@ -88,7 +91,7 @@ extension TMDBError {
 }
 
 enum TMDBImage {
-    enum Size: String { case w185, w342, w500, w780, w1280 }
+    enum Size: String { case w185, w342, w500, w780, w1280, original }
     static func url(_ path: String?, _ size: Size) -> URL? {
         guard let path, !path.isEmpty else { return nil }
         return URL(string: "https://image.tmdb.org/t/p/\(size.rawValue)\(path)")
@@ -191,6 +194,18 @@ struct TMDBClient: MovieCatalog {
                 URLQueryItem(name: "include_video_language", value: "en,null"),
             ], decoder: ExtrasDTO.decoder)
         return dto.extras(series: series, region: region)
+    }
+
+    func hero(id: Int) async throws -> HeroArt {
+        // Сериалы хранятся с отрицательным id.
+        let dto: HeroDTO = try await get(
+            id < 0 ? "/tv/\(-id)" : "/movie/\(id)",
+            [
+                URLQueryItem(name: "append_to_response", value: "images,videos"),
+                URLQueryItem(name: "include_image_language", value: "en,null"),
+                URLQueryItem(name: "include_video_language", value: "en,null"),
+            ], decoder: JSONDecoder())
+        return dto.art
     }
 
     func season(tvID: Int, number: Int) async throws -> SeasonDetail {

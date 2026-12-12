@@ -44,6 +44,7 @@ extension View {
             .navigationDestination(for: MovieGridRoute.self) { MovieGridView(route: $0) }
             .navigationDestination(for: TitleCollectionsRoute.self) { TitleCollectionsView(movie: $0.movie) }
             .navigationDestination(for: CuratedRoute.self) { CuratedListView(series: $0.series) }
+            .navigationDestination(for: CommunityRoute.self) { _ in CommunityListView() }
             .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
             .navigationDestination(for: CreditsRoute.self) { CreditsListView(route: $0) }
             .navigationDestination(for: UserAccount.self) { ProfileView(user: $0) }

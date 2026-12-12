@@ -8,7 +8,7 @@ struct SeasonRoute: Hashable {
     let season: SeasonSummary
 }
 
-// MARK: - Возраст, деньги, темы
+// MARK: - Возраст, деньги
 
 enum MoneyFormat {
     /// «$63M», «$1.2B», «$450K» — без форматтеров, которых нет в iOS 17.
@@ -19,25 +19,6 @@ enum MoneyFormat {
         if v >= 1_000_000 { return "$" + trim(v / 1_000_000) + "M" }
         if v >= 1_000 { return "$" + trim(v / 1_000) + "K" }
         return "$\(value)"
-    }
-}
-
-/// Ключевые слова (темы) фильма в прозрачных рамках.
-struct KeywordChips: View {
-    let keywords: [String]
-
-    var body: some View {
-        if !keywords.isEmpty {
-            FlowLayout(spacing: 6) {
-                ForEach(keywords.prefix(10), id: \.self) { word in
-                    Text(word)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .overlay(Capsule().stroke(Color.primary.opacity(0.22), lineWidth: 1))
-                }
-            }
-        }
     }
 }
 

@@ -192,7 +192,9 @@ final class CloudCollectionRepository: CollectionRepository {
             st.migrated = true
         }
         for id in st.deleted { await pushDeletion(id, userID: user.id) }
-        for id in st.dirty { await flush(id, userID: user.id) }
+        // Личные списки отправляем только после чтения с сервера: там они уже могут быть, и новые были бы дублями.
+        let system = Set(user.collections.filter(\.isSystem).map(\.id))
+        for id in st.dirty where !system.contains(id) { await flush(id, userID: user.id) }
         do {
             let result = try await directory.mirrorMyCollections(me: user) { st.dirty.union(st.deleted) }
             // Личные списки, которые получили серверный id, и списки, которых на сервере ещё нет, отправляем.
@@ -201,7 +203,8 @@ final class CloudCollectionRepository: CollectionRepository {
                 $0.isSystem && !result.serverIDs.contains($0.id) && !st.dirty.contains($0.id)
             }
             st.dirty.formUnion(missing.map(\.id))
-            for id in result.adopted + missing.map(\.id) { await flush(id, userID: user.id) }
+            // Заодно отправляем личные списки, отложенные выше; у кого сменился id, `flush` просто пропустит.
+            for id in st.dirty { await flush(id, userID: user.id) }
         } catch {
             // Нет сети: остаётся локальная копия, повторим при следующем обновлении.
         }
@@ -320,6 +323,7 @@ final class CloudCollectionRepository: CollectionRepository {
                     .eq("id", value: item.push.id).execute()
             }
         } catch {
+            NSLog("cloud collection push failed (system=%d): %@", c.isSystem ? 1 : 0, String(describing: error))
             st.dirty.insert(id)
             ToastCenter.shared.show(String(localized: "Could not save to the cloud. Check your connection."))
         }

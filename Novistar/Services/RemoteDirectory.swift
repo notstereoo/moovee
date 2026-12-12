@@ -219,10 +219,24 @@ final class RemoteDirectory {
         var adopted: [UUID] = []
     }
 
+    /// На сервере может оказаться несколько «Watch later» и «Watched» (раньше каждая новая установка создавала свои).
+    /// Берём по одному списку каждого вида, самый наполненный; остальные не трогаем, но и не подставляем на устройство:
+    /// иначе фильмы из одного списка отправлялись в другой и сервер отклонял повтор.
+    nonisolated static func duplicateSystemIDs(
+        _ rows: [(id: UUID, isWatchLater: Bool, isWatched: Bool, count: Int)]
+    ) -> Set<UUID> {
+        var result: Set<UUID> = []
+        for group in [rows.filter(\.isWatchLater), rows.filter(\.isWatched)] {
+            let ordered = group.sorted { $0.count != $1.count ? $0.count > $1.count : $0.id.uuidString < $1.id.uuidString }
+            result.formUnion(ordered.dropFirst().map(\.id))
+        }
+        return result
+    }
+
     private static let collectionSelect =
         "*, collection_items(id, media_type, tmdb_id, added_at, position, media(title, year, poster_path, runtime, genres))"
 
-    private func collection(id: UUID) -> MovieCollection? {
+    func collection(id: UUID) -> MovieCollection? {
         (try? context.fetch(FetchDescriptor<MovieCollection>(predicate: #Predicate { $0.id == id })))?.first
     }
 
@@ -239,7 +253,9 @@ final class RemoteDirectory {
             SocialCleanup.removeData(ofCollection: old.id, in: context)
             context.delete(old)
         }
-        for row in rows where !protected.contains(row.id) {
+        let duplicates = Self.duplicateSystemIDs(
+            rows.map { (id: $0.id, isWatchLater: $0.isWatchLater, isWatched: $0.isWatched, count: $0.items.count) })
+        for row in rows where !protected.contains(row.id) && !duplicates.contains(row.id) {
             var local = collection(id: row.id)
             var merge = false
             if local == nil, row.isWatchLater || row.isWatched,
@@ -302,6 +318,51 @@ final class RemoteDirectory {
         } catch {
             // Нет сети: остаётся то, что уже на устройстве.
         }
+    }
+
+    // MARK: Подборки сообщества
+
+    private struct RankedRow: Decodable {
+        struct Count: Decodable { let count: Int }
+        let id: UUID
+        let likes: [Count]
+        let items: [Count]
+        enum CodingKeys: String, CodingKey {
+            case id, likes = "collection_likes", items = "collection_items"
+        }
+    }
+
+    /// Открытые непустые подборки, от самых залайканных; при равенстве новые выше.
+    /// Рейтинг считается на устройстве по 1000 последних: когда их станет больше, нужна функция на сервере.
+    func popularCollections() async throws -> [(id: UUID, likes: Int)] {
+        let rows: [RankedRow] = try await client.from("collections")
+            .select("id, collection_likes(count), collection_items(count)")
+            .eq("is_public", value: true).eq("is_watch_later", value: false).eq("is_watched", value: false)
+            .order("created_at", ascending: false).limit(1000).execute().value
+        return rows.filter { ($0.items.first?.count ?? 0) > 0 }
+            .map { (id: $0.id, likes: $0.likes.first?.count ?? 0) }
+            .enumerated()
+            .sorted { $0.element.likes != $1.element.likes ? $0.element.likes > $1.element.likes : $0.offset < $1.offset }
+            .map(\.element)
+    }
+
+    /// Скачивает подборки вместе с авторами в локальную копию. Свои не трогаем: там могут быть неотправленные правки.
+    func mirrorCollections(_ ids: [UUID]) async throws {
+        var failure: Error?
+        await enqueue { [self] in
+            do {
+                let rows: [CollectionRow] = try await client.from("collections")
+                    .select(Self.collectionSelect).in("id", values: ids).execute().value
+                try await mirrorProfiles(Set(rows.map(\.ownerID)))
+                for row in rows where row.ownerID != myID {
+                    guard let owner = user(row.ownerID) else { continue }
+                    upsert(row, owner: owner, existing: collection(id: row.id), merge: false)
+                }
+                try context.save()
+                revision += 1
+            } catch { failure = error }
+        }.value
+        if let failure { throw failure }
     }
 
     // MARK: Внутреннее

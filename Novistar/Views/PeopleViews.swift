@@ -160,85 +160,109 @@ private struct PersonContent: View {
     @State private var bioExpanded = false
     @State private var showAllActing = false
     @State private var showAllCrew = false
+    @State private var depth: CGFloat = 0
     private let previewCount = 12
 
+    /// Есть фото — большая шапка; без фото остаётся кружок с буквой.
+    private var photoURL: URL? { TMDBImage.url(model.person?.profilePath ?? model.ref.profilePath, .w780) }
+
     var body: some View {
+        let photo = photoURL
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                header
-                actionRow
-                switch model.phase {
-                case .loading:
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
-                case .failed(let message):
-                    ErrorStateView(message: message) { Task { await model.load() } }
-                case .loaded:
-                    if let person = model.person { details(person) }
+            VStack(alignment: .leading, spacing: 0) {
+                if let photo { PersonHeader(url: photo) }
+                VStack(alignment: .leading, spacing: 22) {
+                    header(hasPhoto: photo != nil)
+                    switch model.phase {
+                    case .loading:
+                        ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
+                    case .failed(let message):
+                        ErrorStateView(message: message) { Task { await model.load() } }
+                    case .loaded:
+                        if let person = model.person { details(person) }
+                    }
+                    TMDBAttribution()
                 }
-                TMDBAttribution()
+                .padding(.horizontal, 16)
+                // Имя начинается на затемнённом низу фото, ниже лица.
+                .padding(.top, photo == nil ? 16 : -80)
+                .padding(.bottom, 16)
             }
-            .padding(16)
         }
-        .navigationTitle(model.ref.name)
+        .coordinateSpace(name: PersonHeader.scrollSpace)
+        // Как и страница фильма, всегда тёмная.
+        .environment(\.colorScheme, .dark)
+        .background(Color.black.ignoresSafeArea())
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .tabBar)
+        .ignoresSafeArea(edges: photo == nil ? [] : .top)
+        .navigationTitle(photo == nil ? model.ref.name : "")
         .navigationBarTitleDisplayMode(.inline)
-        .softTopEdge()
+        .reportsScrollDepth($depth)
+        // Над фото в покое размытия нет, оно появляется при прокрутке.
+        .softTopEdge(strength: photo == nil ? 1 : min(1, max(0, (depth - 120) / 120)), height: 130)
+        .toolbar {
+            if model.canSave {
+                ToolbarItem(placement: .topBarTrailing) { likeButton }
+            }
+        }
         .task { await model.load() }
         .task(id: model.isFavorite) { model.reconcileFavoriteList() }
         .errorAlert(Binding(get: { model.errorMessage }, set: { model.errorMessage = $0 }))
     }
 
-    private var header: some View {
+    /// Имя, под ним «Подписаться» и сведения о человеке.
+    private func header(hasPhoto: Bool) -> some View {
         let person = model.person
-        return HStack(alignment: .center, spacing: 16) {
-            PersonAvatar(path: person?.profilePath ?? model.ref.profilePath, name: model.ref.name, size: 112)
-                .shadow(color: Color.primary.opacity(0.25), radius: 16)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(model.ref.name).font(.title.bold())
+        return VStack(spacing: 10) {
+            if !hasPhoto {
+                PersonAvatar(path: nil, name: model.ref.name, size: 112)
+            }
+            Text(model.ref.name).font(.largeTitle.bold()).multilineTextAlignment(.center)
+            if model.canSave { followButton }
+            VStack(spacing: 4) {
                 if let dept = person?.knownForDepartment, !dept.isEmpty {
-                    Text(dept).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    Text(dept).font(.subheadline.weight(.medium))
                 }
-                if let life = person?.lifeSpan { Text(life).font(.footnote).foregroundStyle(.secondary) }
+                if let life = person?.lifeSpan { Text(life).font(.footnote) }
                 if let place = person?.placeOfBirth, !place.isEmpty {
-                    Text(place).font(.footnote).foregroundStyle(.secondary)
+                    Text(place).font(.footnote)
                 }
             }
-            Spacer(minLength: 0)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
         }
+        .frame(maxWidth: .infinity)
     }
 
-    /// Лайк (как в фильмах) и «Подписаться» — на новые фильмы актёра.
-    @ViewBuilder
-    private var actionRow: some View {
-        if model.canSave {
-            let liked = model.isFavorite
-            let following = model.isFollowing
-            HStack(spacing: 12) {
-                Button { model.toggleFavorite() } label: {
-                    Image(systemName: liked ? "heart.fill" : "heart")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(liked ? Color.pink : .primary)
-                        .frame(width: 52, height: 52)
-                        .glassCircle()
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(.plain)
-                .sensoryFeedback(trigger: liked) { _, now in now ? .success : .impact(weight: .light) }
-                .accessibilityLabel(liked ? "Remove from favorites" : "Add to favorites")
-
-                Button { model.toggleFollow() } label: {
-                    Text(following ? "Following" : "Follow")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(following ? Color.primary : .white)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(
-                            following ? Color(.systemGray4) : Color.red,
-                            in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .sensoryFeedback(trigger: following) { _, now in now ? .success : .impact(weight: .light) }
-                .accessibilityLabel(following ? "Unfollow" : "Follow")
-            }
+    /// Лайк, как в фильмах.
+    private var likeButton: some View {
+        let liked = model.isFavorite
+        return Button { model.toggleFavorite() } label: {
+            Image(systemName: liked ? "heart.fill" : "heart")
+                .foregroundStyle(liked ? Color.pink : .white)
+                .contentTransition(.symbolEffect(.replace))
         }
+        .tint(liked ? .pink : .white)
+        .sensoryFeedback(trigger: liked) { _, now in now ? .success : .impact(weight: .light) }
+        .accessibilityLabel(liked ? "Remove from favorites" : "Add to favorites")
+    }
+
+    /// «Подписаться» — на новые фильмы актёра.
+    private var followButton: some View {
+        let following = model.isFollowing
+        return Button { model.toggleFollow() } label: {
+            Text(following ? "Following" : "Follow")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 22)
+                .frame(minHeight: 34)
+                .background(following ? Color(.systemGray4) : Color.red, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(trigger: following) { _, now in now ? .success : .impact(weight: .light) }
+        .accessibilityLabel(following ? "Unfollow" : "Follow")
     }
 
     @ViewBuilder

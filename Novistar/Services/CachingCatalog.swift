@@ -95,6 +95,10 @@ struct CachingCatalog: MovieCatalog {
         try await cached("v1-en-extras-\(id)-\(region)", { try await base.extras(id: id, region: region) }, markCached: { $0 })
     }
 
+    func hero(id: Int) async throws -> HeroArt {
+        try await cached("v1-en-hero-\(id)", { try await base.hero(id: id) }, markCached: { $0 })
+    }
+
     func season(tvID: Int, number: Int) async throws -> SeasonDetail {
         try await cached("v1-en-season-\(tvID)-\(number)", { try await base.season(tvID: tvID, number: number) }, markCached: { $0 })
     }

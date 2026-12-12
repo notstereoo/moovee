@@ -16,30 +16,27 @@ struct CuratedRoute: Hashable {
 // MARK: - Лента
 
 struct FeedView: View {
-    @State private var kind: MediaKind = .movies
+    @Environment(AppDependencies.self) private var dependencies
     @State private var path = NavigationPath()
-    @State private var showFilters = false
-    @State private var filter = DiscoverFilter()
     @State private var movieToSave: Movie?
+    @State private var kind: MediaKind = .movies
+    @State private var heroOnScreen = true
+    @State private var stretch: CGFloat = 0
 
-    private var isSeries: Bool { kind == .series }
+    private var series: Bool { kind == .series }
+    private var trending: ListSource { .trending(series: series) }
 
+    /// Фильтр главной: только выбор, что показывать.
     private var filterMenu: some View {
         Menu {
             Picker("Type", selection: $kind) {
                 Text("Movies").tag(MediaKind.movies)
                 Text("Series").tag(MediaKind.series)
             }
-            Divider()
-            Button("Filters", systemImage: "slider.horizontal.3") {
-                filter.series = isSeries
-                showFilters = true
-            }
         } label: {
-            Image(systemName: filter.activeCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            Image(systemName: "line.3.horizontal.decrease")
                 .font(.title2)
-                // Синяя только когда заданы внутренние фильтры (выбор фильмов/сериалов не считается).
-                .foregroundStyle(filter.activeCount > 0 ? Color.accentColor : Color.primary)
+                .foregroundStyle(Color.primary)
                 .frame(width: 44, height: 44)
                 .glassCircle()
         }
@@ -48,39 +45,64 @@ struct FeedView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                // Не ленивый стек: ряды и их положение остаются на месте, пока открыто приложение.
-                VStack(alignment: .leading, spacing: 28) {
-                    // Поднято на уровень заголовка «Search» на соседней вкладке.
-                    ScreenTitle(title: "Home").padding(.top, -19)
-                    ForEach(FeedSection.sections(series: isSeries)) { section in
-                        switch section {
-                        case .row(_, let title, let source):
-                            FeedRow(title: title, source: source, onSave: { movieToSave = $0 })
-                        case .collections(let ids):
-                            FeedCollections(keys: ids, series: isSeries)
+            GeometryReader { screen in
+                let topInset = screen.safeAreaInsets.top
+                // Квадрат во всю ширину, но не выше половины с небольшим экрана (iPad, поворот).
+                let heroHeight = min(screen.size.width, (screen.size.height + topInset) * 0.55)
+                let feed = dependencies.feedModel(for: trending)
+                let hero = series ? dependencies.seriesHeroModel : dependencies.heroModel
+                // Нет сети или чистых кадров: вместо большого блока обычный ряд.
+                let showsRow = hero.slides.isEmpty && (hero.isFinished || feed.phase != .loading && feed.phase != .loaded)
+
+                ScrollView {
+                    // Не ленивый стек: ряды и их положение остаются на месте, пока открыто приложение.
+                    VStack(alignment: .leading, spacing: 28) {
+                        if showsRow {
+                            FeedRow(title: String(localized: "Trending now"), source: trending, onSave: { movieToSave = $0 })
+                                .padding(.top, topInset + 56)
+                        } else {
+                            TrendingHero(
+                                model: hero, height: heroHeight, stretch: stretch, isOnScreen: heroOnScreen && movieToSave == nil, onSave: { movieToSave = $0 }
+                            )
+                            .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY > heroHeight / 2 } action: {
+                                heroOnScreen = $0
+                            }
                         }
+                        ForEach(FeedSection.sections(series: series).filter { $0.id != (series ? "tv-trending" : "movie-trending") }) { section in
+                            switch section {
+                            case .row(_, let title, let source):
+                                FeedRow(title: title, source: source, onSave: { movieToSave = $0 })
+                            case .collections(let ids):
+                                FeedCollections(keys: ids, series: series)
+                            case .community:
+                                FeedCommunity()
+                            }
+                        }
+                        TMDBAttribution()
                     }
-                    TMDBAttribution()
+                    .padding(.bottom, 24)
+                    .onGeometryChange(for: CGFloat.self) { max(0, $0.frame(in: .scrollView).minY) } action: { stretch = $0 }
                 }
-                .padding(.top, 18)
-                .padding(.bottom, 24)
+                // Переключили фильмы на сериалы: лента начинается заново с самого верха.
+                .id(kind)
+                .ignoresSafeArea(edges: .top)
+                // Кнопка и мягкий верх — как на остальных вкладках.
+                .pinnedButton { filterMenu }
+                .task(id: kind) { await feed.loadFirstIfNeeded() }
+                .task(id: feed.movies.first?.id) { hero.load(from: feed.movies) }
             }
+            // Главная, как и страница фильма, всегда тёмная.
+            .background(Color.black.ignoresSafeArea())
+            .environment(\.colorScheme, .dark)
             .toolbar(.hidden, for: .navigationBar)
-            .pinnedButton { filterMenu }
-            .sheet(isPresented: $showFilters) {
-                FilterSheet(filter: $filter, series: isSeries) { applied in
-                    path.append(ListRoute(title: String(localized: "Results"), source: .discover(applied)))
-                }
-            }
             .sheet(item: $movieToSave) { SaveToCollectionSheet(movie: $0) }
-            .onChange(of: kind) { _, newValue in
-                filter = DiscoverFilter(series: newValue == .series)
-            }
             .appDestinations()
         }
     }
 }
+
+/// Все подборки сообщества.
+struct CommunityRoute: Hashable {}
 
 /// Ряд: заголовок со стрелкой (открывает полный список) и горизонтальная лента небольших постеров.
 private struct FeedRow: View {
@@ -166,6 +188,9 @@ private struct FeedRow: View {
 /// Карточки подборок с сохранением: общий вид для ленты, списка редакции и вкладки Collections.
 struct SocialCollectionCards: View {
     let collections: [MovieCollection]
+    /// Лайки по id подборки: если заданы, карточка показывает их вместо сохранений.
+    var likes: [UUID: Int] = [:]
+    var onReachEnd: () -> Void = {}
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
     @State private var errorMessage: String?
@@ -173,11 +198,11 @@ struct SocialCollectionCards: View {
     var body: some View {
         _ = dependencies.social.revision
         let me = session.currentUser
-        return VStack(spacing: 18) {
+        return LazyVStack(spacing: 18) {
             ForEach(Array(collections.enumerated()), id: \.element.id) { index, c in
                 let others = me != nil && c.owner?.id != me?.id
                 CollectionShowcaseCard(
-                    collection: c, saves: dependencies.social.saveCount(of: c), showsSave: others,
+                    collection: c, saves: dependencies.social.saveCount(of: c), likes: likes[c.id], showsSave: others,
                     isSaved: me.map { dependencies.social.isSaved(c, by: $0) } ?? false, mirrored: index % 2 == 1,
                     onToggleSave: {
                         guard let me else { return }
@@ -185,13 +210,33 @@ struct SocialCollectionCards: View {
                             try dependencies.social.setSaved(!dependencies.social.isSaved(c, by: me), c, as: me)
                         } catch { errorMessage = userMessage(for: error) }
                     })
+                .onAppear { if index == collections.count - 1 { onReachEnd() } }
             }
         }
         .errorAlert($errorMessage)
     }
 }
 
-/// Блок «Collections ›» в ленте: заголовок открывает все подборки редакции, ниже несколько карточек.
+/// Заголовок блока подборок со стрелкой «показать все».
+private struct FeedBlockHeader<Route: Hashable>: View {
+    let title: LocalizedStringKey
+    let route: Route
+
+    var body: some View {
+        NavigationLink(value: route) {
+            HStack(spacing: 5) {
+                Text(title).font(.title3.bold())
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityHint("Shows all")
+    }
+}
+
+/// Наши подборки в ленте: три главные, заголовок открывает все.
 private struct FeedCollections: View {
     let keys: [String]
     let series: Bool
@@ -204,17 +249,7 @@ private struct FeedCollections: View {
         return Group {
             if !shown.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
-                    NavigationLink(value: CuratedRoute(series: series)) {
-                        HStack(spacing: 5) {
-                            Text("Collections").font(.title3.bold())
-                            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityHint("Shows all")
-
+                    FeedBlockHeader(title: "Novistar Picks", route: CuratedRoute(series: series))
                     SocialCollectionCards(collections: shown)
                 }
                 .padding(.horizontal, 16)
@@ -223,20 +258,60 @@ private struct FeedCollections: View {
     }
 }
 
-/// Все редакционные подборки (фильмы или сериалы).
+/// Три самые популярные подборки пользователей. Пока их нет, блока тоже нет.
+private struct FeedCommunity: View {
+    @Environment(AppDependencies.self) private var dependencies
+
+    var body: some View {
+        let model = dependencies.communityModel
+        let top = Array(model.collections.prefix(3))
+        return VStack(alignment: .leading, spacing: 14) {
+            if !top.isEmpty {
+                FeedBlockHeader(title: "From the community", route: CommunityRoute())
+                SocialCollectionCards(collections: top, likes: model.likes)
+            }
+        }
+        .padding(.horizontal, 16)
+        .task { await model.refreshIfStale() }
+    }
+}
+
+/// Все наши подборки: сначала про фильмы, потом про сериалы.
 struct CuratedListView: View {
     let series: Bool
     @Environment(AppDependencies.self) private var dependencies
 
     var body: some View {
         _ = dependencies.collections.revision
+        let all = dependencies.collections.editorialCollections(series: series)
+            + dependencies.collections.editorialCollections(series: !series)
         return ScrollView {
-            SocialCollectionCards(collections: dependencies.collections.editorialCollections(series: series))
+            SocialCollectionCards(collections: all)
                 .padding(16)
         }
-        .navigationTitle(series ? "Series collections" : "Collections")
+        .navigationTitle("Novistar Picks")
         .navigationBarTitleDisplayMode(.inline)
         .softTopEdge()
+    }
+}
+
+/// Все подборки сообщества, от самых популярных; подгружаются порциями по мере прокрутки.
+struct CommunityListView: View {
+    @Environment(AppDependencies.self) private var dependencies
+
+    var body: some View {
+        let model = dependencies.communityModel
+        return ScrollView {
+            SocialCollectionCards(collections: model.collections, likes: model.likes) {
+                Task { await model.loadMore() }
+            }
+            .padding(16)
+            if model.isLoading { ProgressView().padding() }
+        }
+        .navigationTitle("From the community")
+        .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
+        .task { await model.refreshIfStale() }
     }
 }
 
@@ -256,122 +331,5 @@ struct SourceListView: View {
             .softTopEdge()
             .task { if model.phase == .loading { await model.loadFirst() } }
         }
-    }
-}
-
-// MARK: - Фильтры
-
-struct FilterSheet: View {
-    @Binding var filter: DiscoverFilter
-    let series: Bool
-    var onApply: (DiscoverFilter) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    private let runtimeOptions: [(title: LocalizedStringKey, min: Int?, max: Int?)] = [
-        ("Any", nil, nil), ("Under 90 min", nil, 90), ("90–120 min", 90, 120), ("Over 2 hours", 120, nil),
-    ]
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Sort by") {
-                    Picker("Sort by", selection: $filter.sort) {
-                        ForEach(DiscoverSort.allCases.filter { !series || $0 != .boxOffice }) {
-                            Text($0.title).tag($0)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                Section {
-                    FlowLayout(spacing: 8) {
-                        ForEach(DiscoverOptions.genres(series: series)) { genre in
-                            let on = filter.genres.contains(genre.id)
-                            Button {
-                                if on { filter.genres.removeAll { $0 == genre.id } } else { filter.genres.append(genre.id) }
-                            } label: {
-                                Text(genre.name)
-                                    .font(.footnote.weight(.medium))
-                                    .padding(.horizontal, 12).padding(.vertical, 7)
-                                    .foregroundStyle(on ? Color(.systemBackground) : .primary)
-                                    .background(on ? Color.primary : .clear, in: Capsule())
-                                    .overlay(Capsule().stroke(Color.primary.opacity(on ? 0 : 0.3)))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(on ? .isSelected : [])
-                        }
-                    }
-                    .padding(.vertical, 4)
-                } header: {
-                    Text("Genres")
-                } footer: {
-                    Text("Pick several to narrow the results down.")
-                }
-
-                Section("Year") {
-                    Picker("From", selection: $filter.yearFrom) {
-                        Text("Any").tag(Int?.none)
-                        ForEach(DiscoverOptions.years, id: \.self) { Text(String($0)).tag(Int?.some($0)) }
-                    }
-                    Picker("To", selection: $filter.yearTo) {
-                        Text("Any").tag(Int?.none)
-                        ForEach(DiscoverOptions.years, id: \.self) { Text(String($0)).tag(Int?.some($0)) }
-                    }
-                }
-
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("Minimum rating")
-                            Spacer()
-                            Text(filter.minRating > 0 ? "★ \(String(format: "%.1f", filter.minRating))+" : String(localized: "Any"))
-                                .foregroundStyle(.secondary)
-                        }
-                        Slider(value: $filter.minRating, in: 0...9, step: 0.5)
-                    }
-                }
-
-                Section("Length") {
-                    Picker("Length", selection: runtimeBinding) {
-                        ForEach(runtimeOptions.indices, id: \.self) { Text(runtimeOptions[$0].title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                Section("Original language") {
-                    Picker("Language", selection: $filter.language) {
-                        Text("Any").tag(String?.none)
-                        ForEach(DiscoverOptions.languages, id: \.code) { Text($0.name).tag(String?.some($0.code)) }
-                    }
-                }
-
-                Section {
-                    Button("Reset filters", role: .destructive) { filter = DiscoverFilter(series: series) }
-                        .disabled(filter.activeCount == 0)
-                }
-            }
-            .navigationTitle("Filters")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Show") {
-                        filter.series = series
-                        let applied = filter
-                        dismiss()
-                        onApply(applied)
-                    }
-                }
-            }
-        }
-    }
-
-    private var runtimeBinding: Binding<Int> {
-        Binding(
-            get: { runtimeOptions.firstIndex { $0.min == filter.minRuntime && $0.max == filter.maxRuntime } ?? 0 },
-            set: {
-                filter.minRuntime = runtimeOptions[$0].min
-                filter.maxRuntime = runtimeOptions[$0].max
-            })
     }
 }

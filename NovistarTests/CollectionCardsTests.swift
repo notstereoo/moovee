@@ -66,7 +66,8 @@ final class CollectionCardsTests: XCTestCase {
     func testEditorSavesChosenTheme() throws {
         let me = try signUp("wyn")
         let editor = deps.makeEditorViewModel(collection: nil)
-        XCTAssertEqual(editor.themeID, CollectionTheme.all[2].id)  // стартовый цвет для новой подборки
+        // Новой подборке цвет выбирается сам, из готовой палитры.
+        XCTAssertTrue(CollectionTheme.all.contains { $0.id == editor.themeID })
         editor.title = "Colorful"
         editor.themeID = "crimson"
         let created = try XCTUnwrap(editor.save())

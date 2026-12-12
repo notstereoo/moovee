@@ -161,11 +161,14 @@ enum ListSource: Hashable, Sendable {
 enum FeedSection: Hashable, Sendable, Identifiable {
     case row(id: String, title: String, source: ListSource)
     case collections(ids: [String])
+    /// Самые популярные подборки пользователей.
+    case community
 
     var id: String {
         switch self {
         case .row(let id, _, _): id
         case .collections(let ids): "collections-" + ids.joined(separator: ",")
+        case .community: "community"
         }
     }
 
@@ -179,21 +182,20 @@ enum FeedSection: Hashable, Sendable, Identifiable {
         if series {
             return [
                 .row(id: "tv-trending", title: String(localized: "Trending now"), source: .trending(series: true)),
-                .row(id: "tv-new", title: String(localized: "New series"), source: discover { $0.sort = .newest; $0.releasedWithinDays = 90 }),
-                .collections(ids: ["tv-top", "tv-crime", "tv-scifi"]),
+                .row(id: "tv-soon", title: String(localized: "Coming soon"), source: discover { $0.upcomingWithinDays = 120 }),
+                .collections(ids: ["tv-top", "tv-popular", "tv-drama"]),
                 .row(id: "tv-top-rated", title: String(localized: "Top rated"), source: discover { $0.sort = .rating }),
+                .community,
                 .row(id: "tv-anime", title: String(localized: "Anime"), source: discover { $0.genres = [16]; $0.language = "ja"; $0.sort = .rating; $0.minVotes = 300 }),
-                .collections(ids: ["tv-comedy", "tv-drama", "tv-korean"]),
                 .row(id: "tv-gems", title: String(localized: "Hidden gems"), source: discover { $0.sort = .rating; $0.minRating = 8.0; $0.minVotes = 200 }),
             ]
         }
         return [
             .row(id: "\(kind)-trending", title: String(localized: "Trending now"), source: .trending(series: false)),
-            .row(id: "\(kind)-new", title: String(localized: "New releases"), source: discover { $0.sort = .newest; $0.releasedWithinDays = 60 }),
-            .collections(ids: ["movie-top", "movie-horror", "movie-scifi"]),
-            .row(id: "\(kind)-top-rated", title: String(localized: "Top rated of all time"), source: discover { $0.sort = .rating; $0.minVotes = 5000 }),
             .row(id: "\(kind)-soon", title: String(localized: "Coming soon"), source: discover { $0.upcomingWithinDays = 120 }),
-            .collections(ids: ["movie-thriller", "movie-comedy", "movie-animation"]),
+            .collections(ids: ["movie-top", "movie-boxoffice", "movie-popular"]),
+            .row(id: "\(kind)-top-rated", title: String(localized: "Top rated of all time"), source: discover { $0.sort = .rating; $0.minVotes = 5000 }),
+            .community,
             .row(id: "\(kind)-gems", title: String(localized: "Hidden gems"), source: discover { $0.sort = .rating; $0.minRating = 7.6; $0.minVotes = 600 }),
             .row(id: "\(kind)-short", title: String(localized: "Under 90 minutes"), source: discover { $0.maxRuntime = 90; $0.sort = .rating; $0.minVotes = 1500 }),
         ]

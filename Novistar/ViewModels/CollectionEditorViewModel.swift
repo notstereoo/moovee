@@ -24,7 +24,9 @@ final class CollectionEditorViewModel {
         title = collection?.title ?? ""
         details = collection?.details ?? ""
         isPublic = collection?.isPublic ?? true
-        let theme = collection.map { CollectionTheme.resolve(for: $0) } ?? CollectionTheme.all[2]
+        // Новой подборке цвет выбирается сам: случайный из тех, что ещё не заняты.
+        let theme = collection.map { CollectionTheme.resolve(for: $0) }
+            ?? CollectionTheme.random(avoiding: Set(session.currentUser?.collections.map(\.themeID) ?? []))
         themeID = theme.id
         customTop = Color(hex: theme.baseTop)
         customBottom = Color(hex: theme.baseBottom)

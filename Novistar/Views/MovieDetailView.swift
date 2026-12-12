@@ -12,6 +12,7 @@ private struct MovieDetailContent: View {
     @Bindable var model: MovieDetailViewModel
     @State private var showSave = false
     @State private var showReviewEditor = false
+    @State private var trailer: TrailerLink?
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
 
@@ -33,7 +34,7 @@ private struct MovieDetailContent: View {
                     .padding(.horizontal)
                 actionRow
                     .padding(.top, 6)
-                    .padding(.horizontal)
+                    .padding(.horizontal, 8)
                 ratingBoxes
                     .padding(.horizontal)
                 genreChips
@@ -62,7 +63,6 @@ private struct MovieDetailContent: View {
                         TitleStrip(title: shown.isSeries ? String(localized: "Similar series") : String(localized: "Similar movies"), movies: extras.similar)
                         TitleStrip(title: String(localized: "Recommended for you"), movies: extras.recommendations)
                     }
-                    if let words = model.extras?.keywords, !words.isEmpty { KeywordChips(keywords: words) }
                     TMDBAttribution()
                 }
                 .padding(.horizontal)
@@ -91,6 +91,7 @@ private struct MovieDetailContent: View {
         }
         .sheet(isPresented: $showSave) { SaveToCollectionSheet(movie: shown) }
         .sheet(isPresented: $showReviewEditor) { ReviewEditorView(movie: shown) }
+        .trailerPlayer($trailer)
         .errorAlert($model.actionError)
         .task { await model.load() }
         .task { await model.loadExtras() }
@@ -180,14 +181,9 @@ private struct MovieDetailContent: View {
         }
     }
 
-    /// Четыре круглые стеклянные кнопки по центру под обложкой и информацией: просмотрено, сохранить, избранное, оценить.
+    /// Ряд под обложкой: избранное, оценить, трейлер (посередине), просмотрено, сохранить.
     private var actionRow: some View {
-        HStack(spacing: 18) {
-            WatchedButton(movie: shown, size: 52)
-            roundButton(
-                systemImage: isSavedSomewhere ? "checkmark" : "plus", tint: isSavedSomewhere ? Color.accentColor : .primary,
-                label: isSavedSomewhere ? "Saved. Change collections" : "Save to collection", feedback: isSavedSomewhere
-            ) { showSave = true }
+        HStack(spacing: 10) {
             roundButton(
                 systemImage: model.isFavorite ? "heart.fill" : "heart", tint: model.isFavorite ? .pink : .primary,
                 label: model.isFavorite ? "Remove from favorites" : "Add to favorites", feedback: model.isFavorite
@@ -196,8 +192,27 @@ private struct MovieDetailContent: View {
                 systemImage: model.myReview == nil ? "star" : "star.fill", tint: model.myReview == nil ? .primary : .yellow,
                 label: model.myReview == nil ? "Rate" : "My review", feedback: model.myReview != nil
             ) { showReviewEditor = true }
+            trailerButton
+            WatchedButton(movie: shown, size: 52)
+            roundButton(
+                systemImage: isSavedSomewhere ? "checkmark" : "plus", tint: isSavedSomewhere ? Color.accentColor : .primary,
+                label: isSavedSomewhere ? "Saved. Change collections" : "Save to collection", feedback: isSavedSomewhere
+            ) { showSave = true }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Пока список видео грузится, кнопка уже стоит на месте (чтобы ряд не прыгал); без трейлера убирается.
+    @ViewBuilder
+    private var trailerButton: some View {
+        let key = model.extras?.trailer?.key
+        if key != nil || !model.extrasFinished {
+            TrailerButton(height: 52, padding: 18) {
+                if let key { $trailer.present(TrailerLink(key: key)) }
+            }
+            .disabled(key == nil)
+            .opacity(key == nil ? 0.5 : 1)
+        }
     }
 
     private func roundButton(

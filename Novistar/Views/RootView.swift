@@ -42,7 +42,7 @@ struct MainTabView: View {
         ) {
             FeedView().tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
             DiscoverTab().tabItem { Label("Discover", systemImage: "sparkles.rectangle.stack") }.tag(Tab.discover)
-            CollectionsView().tabItem { Label("Collections", systemImage: "rectangle.stack") }.tag(Tab.collections)
+            CollectionsView().tabItem { Label("Collections", systemImage: "square.grid.2x2") }.tag(Tab.collections)
             ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
             SearchTab(focusTick: searchFocusTick).tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
         }

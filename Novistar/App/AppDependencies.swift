@@ -96,6 +96,13 @@ final class AppDependencies {
         return model
     }
 
+    /// Большой блок на главной тоже живёт, пока открыто приложение.
+    @ObservationIgnored private(set) lazy var heroModel = HeroViewModel(catalog: catalog)
+    @ObservationIgnored private(set) lazy var seriesHeroModel = HeroViewModel(catalog: catalog)
+
+    @ObservationIgnored private(set) lazy var communityModel = CommunityViewModel(
+        directory: directory, collections: collections, social: social)
+
     func makeListModel(source: ListSource) -> MovieListModel {
         switch source {
         case .trending(let series): return makeFeedModel(series: series)

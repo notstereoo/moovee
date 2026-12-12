@@ -6,6 +6,7 @@ import SwiftUI
 struct CollectionShowcaseCard: View {
     let collection: MovieCollection
     var saves = 0
+    var likes: Int?
     var showsSave = false
     var isSaved = false
     var mirrored = false
@@ -55,7 +56,7 @@ struct CollectionShowcaseCard: View {
                 .padding(.trailing, showsSave && !mirrored ? 42 : 0)
             HStack(spacing: 6) {
                 if !collection.isPublic { Image(systemName: "lock.fill") }
-                Text("\(filmsText(collection.items.count)) · \(savesText(saves))")
+                Text("\(filmsText(collection.items.count)) · \(likes.map(likesText) ?? savesText(saves))")
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(.primary.opacity(0.7))
@@ -76,6 +77,7 @@ struct CollectionShowcaseCard: View {
     }
 }
 
+func likesText(_ n: Int) -> String { n == 1 ? "1 like" : "\(n) likes" }
 func savesText(_ n: Int) -> String { n == 1 ? "1 save" : "\(n) saves" }
 
 /// Стопка обложек: главная целиком, остальные (до четырёх) меньше и выглядывают из-под неё вправо.

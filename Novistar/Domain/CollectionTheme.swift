@@ -61,6 +61,12 @@ struct CollectionTheme: Identifiable, Equatable {
 
     static func theme(withID id: String) -> CollectionTheme? { all.first { $0.id == id } }
 
+    /// Случайный цвет для новой подборки: сначала из тех, которых у человека ещё нет.
+    static func random(avoiding used: Set<String>) -> CollectionTheme {
+        let fresh = all.filter { !used.contains($0.id) }
+        return (fresh.isEmpty ? all : fresh).randomElement() ?? all[0]
+    }
+
     // MARK: Свои цвета
 
     static let customPrefix = "custom:"
