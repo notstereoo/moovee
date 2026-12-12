@@ -17,14 +17,15 @@ final class AppDependencies {
     /// Лайки и комментарии отзывов и подборок.
     var engagement: any EngagementRepository = LocalEngagementRepository()
     /// История поиска — общая для Home и вкладки Search.
-    let recentSearches = RecentSearchStore()
+    let recentSearches: RecentSearchStore
 
     init(
         session: AppSession, collections: any CollectionRepository, reviews: any ReviewRepository,
         favorites: any FavoritesRepository, social: any SocialRepository, people: any PeopleRepository,
         catalog: any MovieCatalog, directory: RemoteDirectory? = nil,
-        engagement: (any EngagementRepository)? = nil
+        engagement: (any EngagementRepository)? = nil, recentSearchRemote: (any RecentSearchRemote)? = nil
     ) {
+        recentSearches = RecentSearchStore(remote: recentSearchRemote)
         if let engagement { self.engagement = engagement }
         self.directory = directory
         self.session = session
@@ -74,7 +75,8 @@ final class AppDependencies {
             social: social,
             people: cloud.map { CloudPeopleRepository(client: $0.client) } ?? LocalPeopleRepository(context: context),
             catalog: catalog, directory: directory,
-            engagement: cloud.map { CloudEngagementRepository(client: $0.client) } ?? LocalEngagementRepository())
+            engagement: cloud.map { CloudEngagementRepository(client: $0.client) } ?? LocalEngagementRepository(),
+            recentSearchRemote: cloud.map { CloudRecentSearchRepository(client: $0.client) })
     }
 
     // MARK: Фабрики ViewModel'ей
