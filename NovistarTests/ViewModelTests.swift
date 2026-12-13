@@ -37,7 +37,7 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.scope, .mine)
         XCTAssertEqual(model.visible.map(\.title), ["Моя"])
         // Чужие подборки на вкладке больше не показываются (раздел Discover убран): «Saved» пуст.
-        model.scope = .saved
+        model.scope = .savedCollections
         XCTAssertTrue(model.visible.isEmpty)
     }
 
@@ -169,4 +169,42 @@ private struct StubCatalog: MovieCatalog {
     func trending(page: Int) async throws -> MoviePage { MoviePage(page: 1, results: [], totalPages: 1) }
     func search(query: String, page: Int) async throws -> MoviePage { MoviePage(page: 1, results: [], totalPages: 1) }
     func details(id: Int) async throws -> Movie { throw TMDBError.badResponse }
+}
+
+final class SearchHitTests: XCTestCase {
+    private func movie(_ id: Int, _ title: String, _ popularity: Double) -> Movie {
+        Movie(
+            id: id, title: title, overview: nil, posterPath: nil, backdropPath: nil, releaseDate: nil,
+            voteAverage: nil, runtime: nil, genres: nil, popularity: popularity)
+    }
+
+    func testMostPopularAndExactMatchesComeFirst() {
+        let actor = PersonSummary(id: 1, name: "Tom Hanks", profilePath: nil, knownForDepartment: "Acting", popularity: 40)
+        let hits = SearchHit.ranked(
+            query: "tom hanks", movies: [movie(2, "Becoming Tom Hanks", 3)], series: [], people: [actor])
+        XCTAssertEqual(hits.first, .person(actor))
+
+        let batman = SearchHit.ranked(
+            query: "batman", movies: [movie(3, "Batman Returns", 40), movie(4, "The Batman", 90)],
+            series: [movie(-5, "Batman", 25)], people: [])
+        XCTAssertEqual(batman.map(\.id), ["title-4", "title--5", "title-3"])
+    }
+}
+
+final class CollectionLinkTests: XCTestCase {
+    func testCollectionLinkRoundTrip() {
+        let link = LinkedCollection(id: UUID(), ownerID: UUID(), editorialKey: "")
+        XCTAssertEqual(TitleLink.collection(from: TitleLink.url(for: link, base: nil)), link)
+        XCTAssertEqual(TitleLink.collection(from: TitleLink.url(for: link, base: URL(string: "https://example.com"))), link)
+        XCTAssertNil(TitleLink.movieID(from: TitleLink.url(for: link, base: nil)))
+        XCTAssertNil(TitleLink.collection(from: URL(string: "novistar://movie/603")!))
+
+        let editorial = TitleLink.url(for: LinkedCollection(id: UUID(), ownerID: nil, editorialKey: "top-10"), base: nil)
+        XCTAssertEqual(TitleLink.collection(from: editorial)?.editorialKey, "top-10")
+    }
+
+    func testPrivateCollectionSharesOnlyItsFilms() {
+        let text = TitleLink.shareText(collectionTitle: "Night", films: ["Her (2013)"], link: nil)
+        XCTAssertEqual(text, "Night — Novistar\n1. Her (2013)")
+    }
 }

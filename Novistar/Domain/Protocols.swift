@@ -30,17 +30,12 @@ protocol CollectionRepository: AnyObject {
     func editorialCollections(series: Bool) -> [MovieCollection]
     /// Лежит ли фильм хотя бы в одной подборке пользователя.
     func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool
-    /// Личная подборка «Watch later»; создаётся при первом обращении (из действий пользователя, не из `body`).
+    /// Личная подборка «Saved»; создаётся при первом обращении (из действий пользователя, не из `body`).
     func watchLater(of user: UserAccount) -> MovieCollection
-    /// Личная подборка «Watched» (уже смотрел).
-    func watched(of user: UserAccount) -> MovieCollection
     /// Те же подборки, но только если они уже есть — безопасно вызывать при построении экрана.
     func existingWatchLater(of user: UserAccount) -> MovieCollection?
-    func existingWatched(of user: UserAccount) -> MovieCollection?
     /// Создаёт системные подборки сразу после входа, чтобы экраны не создавали их на лету.
     func ensureSystemCollections(for user: UserAccount)
-    func isMovieWatched(_ movieID: Int, by user: UserAccount) -> Bool
-    func setWatched(_ watched: Bool, _ movie: Movie, as user: UserAccount) throws
     /// Публичные подборки всех, кроме `user`.
     func publicCollections(excluding user: UserAccount?) -> [MovieCollection]
 
@@ -231,6 +226,6 @@ enum CollectionRules {
     static let savedThemesLimit = 12
     /// Сколько подборок и отзывов показывается прямо в профиле; остальные — на экране «все».
     static let profileLimit = 3
-    /// Сколько фильмов можно положить в обычную подборку. «Watch later» и «Watched» без ограничений.
+    /// Сколько фильмов можно положить в обычную подборку. «Saved» без ограничений.
     static let maxItems = 100
 }

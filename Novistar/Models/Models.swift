@@ -15,6 +15,8 @@ struct Movie: Identifiable, Codable, Hashable, Sendable {
     let genres: [Genre]?
     /// Актёры и команда; приходят только вместе с подробным ответом каталога.
     var credits: Credits? = nil
+    /// Популярность в каталоге; по ней выбирается лучший результат поиска.
+    var popularity: Double? = nil
 
     struct Genre: Codable, Hashable, Sendable {
         let id: Int
@@ -184,9 +186,10 @@ final class MovieCollection {
     var themeID: String = ""
     /// Позиция среди закреплённых в профиле (0…2); −1 — не закреплена.
     var pinPosition: Int = -1
-    /// Системная подборка «Watch later»: у каждого пользователя одна, личная, её нельзя удалить или изменить.
+    /// Системная подборка «Saved» (раньше «Watch later», имя поля и колонки осталось): всё, что пользователь сохранил.
+    /// У каждого одна, личная, её нельзя удалить или изменить.
     var isWatchLater: Bool = false
-    /// Системная подборка «Watched» (уже смотрел): личная, создаётся автоматически.
+    /// Бывшая подборка «Watched». Функцию убрали: новые не создаются, старые остаются в базе скрытыми.
     var isWatched: Bool = false
     /// Ключ редакционной подборки Novistar (пусто у подборок людей).
     var editorialKey: String = ""
@@ -203,8 +206,14 @@ final class MovieCollection {
         self.createdAt = .now
     }
 
-    /// Встроенные подборки («Watch later», «Watched»): нельзя удалить, изменить или закрепить.
+    /// Встроенные подборки («Saved» и скрытая старая «Watched»): не видны среди обычных, их нельзя изменить.
     var isSystem: Bool { isWatchLater || isWatched }
+
+    /// Название для экрана. У встроенных подборок в базе может лежать старое («Watch later»).
+    var displayTitle: String {
+        if isWatchLater { return String(localized: "Saved") }
+        return title
+    }
 
     var sortedItems: [CollectionItem] { items.sorted { $0.addedAt > $1.addedAt } }
 

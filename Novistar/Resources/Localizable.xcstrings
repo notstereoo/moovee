@@ -28,6 +28,16 @@
     "%@ · %@" : {
 
     },
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "%@'s collections" : {
 
     },
@@ -71,6 +81,15 @@
     "1 series" : {
 
     },
+    "3 in a row — you're cooking" : {
+
+    },
+    "5 streak! Stack looking good" : {
+
+    },
+    "10 saves — absolute menace" : {
+
+    },
     "A collection can hold up to %lld movies." : {
 
     },
@@ -110,28 +129,37 @@
     "Add a comment" : {
 
     },
+    "Add Actor to Favorites" : {
+
+    },
+    "Add Director to Favorites" : {
+
+    },
     "Add movies from the feed and search with the plus button." : {
 
     },
     "Add movies with the heart on a movie page" : {
 
     },
-    "Add to favorites" : {
+    "Add to Favorites" : {
 
     },
     "Added" : {
 
     },
-    "Added to Watch later" : {
+    "Added to Favorites" : {
 
     },
-    "Added to Watched" : {
+    "Added to Saved" : {
 
     },
     "Age rating" : {
 
     },
     "Age rating %@" : {
+
+    },
+    "All" : {
 
     },
     "All options" : {
@@ -141,9 +169,6 @@
 
     },
     "Anime" : {
-
-    },
-    "Any" : {
 
     },
     "Apply" : {
@@ -191,7 +216,13 @@
     "Cancel" : {
 
     },
+    "Card view" : {
+
+    },
     "Cast" : {
+
+    },
+    "Change" : {
 
     },
     "Change mood" : {
@@ -207,6 +238,9 @@
 
     },
     "Choose a rating" : {
+
+    },
+    "Choose collections" : {
 
     },
     "Choose poster from a movie…" : {
@@ -263,6 +297,9 @@
     "Comments" : {
 
     },
+    "Compact view" : {
+
+    },
     "Confirm with your password" : {
 
     },
@@ -270,9 +307,6 @@
 
     },
     "Could not load more. Retry" : {
-
-    },
-    "Could not load movies" : {
 
     },
     "Could not load this row." : {
@@ -299,6 +333,9 @@
     "Could not save to the cloud. Check your connection." : {
 
     },
+    "Couldn’t load the deck" : {
+
+    },
     "Create account" : {
 
     },
@@ -315,6 +352,9 @@
 
     },
     "Custom colors" : {
+
+    },
+    "Deck’s empty" : {
 
     },
     "Delete" : {
@@ -383,6 +423,9 @@
     "Enter a valid email address." : {
 
     },
+    "Era" : {
+
+    },
     "Error" : {
 
     },
@@ -431,9 +474,6 @@
     "Friends" : {
 
     },
-    "From" : {
-
-    },
     "From the community" : {
 
     },
@@ -461,6 +501,9 @@
     "Less" : {
 
     },
+    "Let’s go" : {
+
+    },
     "Like" : {
 
     },
@@ -482,12 +525,6 @@
     "Log out of your account?" : {
 
     },
-    "Mark \"%@\" as watched" : {
-
-    },
-    "Mine" : {
-
-    },
     "Minimum rating" : {
 
     },
@@ -498,6 +535,9 @@
 
     },
     "More" : {
+
+    },
+    "More results" : {
 
     },
     "Move and zoom — the circle is what will be visible." : {
@@ -524,7 +564,7 @@
     "Movies in the catalog are unaffected, but the collection will be gone for good." : {
 
     },
-    "Movies you have already seen" : {
+    "Movies you save" : {
 
     },
     "Movies you save for later" : {
@@ -533,13 +573,19 @@
     "Movies, series and people you open from search will appear here." : {
 
     },
+    "Movies, series, people" : {
+
+    },
+    "My\ncollections" : {
+
+    },
     "My collections" : {
 
     },
     "My colors" : {
 
     },
-    "My review" : {
+    "My Review" : {
 
     },
     "My reviews" : {
@@ -585,9 +631,6 @@
 
     },
     "No internet connection. Check your network and try again." : {
-
-    },
-    "No more movies for these filters" : {
 
     },
     "No movies with these genres" : {
@@ -680,9 +723,6 @@
     "Order and pin" : {
 
     },
-    "Original language" : {
-
-    },
     "Other collections" : {
 
     },
@@ -710,10 +750,10 @@
     "Photo" : {
 
     },
-    "Pick a mood or genre. Swipe right to save for later, left to skip." : {
+    "Pick a picture" : {
 
     },
-    "Pick a picture" : {
+    "Pick genres. Swipe right to save, left to skip — feel it." : {
 
     },
     "Pin to profile" : {
@@ -761,10 +801,13 @@
     "Public collection" : {
 
     },
-    "Rate" : {
+    "Rate a Movie" : {
 
     },
     "Rate a movie on its page and your rating will appear here." : {
+
+    },
+    "Rate a Series" : {
 
     },
     "Rate movies and write reviews on their pages." : {
@@ -791,7 +834,13 @@
     "Remove from favorites" : {
 
     },
+    "Remove from Favorites" : {
+
+    },
     "Remove from saved collections" : {
+
+    },
+    "Remove from Saved?" : {
 
     },
     "Remove poster" : {
@@ -803,10 +852,10 @@
     "Removed from %@" : {
 
     },
-    "Removed from saved" : {
+    "Removed from Favorites" : {
 
     },
-    "Removed from Watched" : {
+    "Removed from saved" : {
 
     },
     "Removes downloaded pictures and saved catalog pages. Your collections and reviews are not affected." : {
@@ -818,7 +867,7 @@
     "Reorder movies" : {
 
     },
-    "Reset filters" : {
+    "Reset" : {
 
     },
     "Reset history" : {
@@ -836,7 +885,7 @@
     "Save" : {
 
     },
-    "Save \"%@\" to a collection" : {
+    "Save \"%@\"" : {
 
     },
     "Save collection" : {
@@ -854,13 +903,10 @@
     "Saved" : {
 
     },
+    "Saved\ncollections" : {
+
+    },
     "Saved to %@" : {
-
-    },
-    "Saved to Watch later" : {
-
-    },
-    "Saved. Change collections" : {
 
     },
     "Saved. Change collections for \"%@\"" : {
@@ -918,9 +964,6 @@
 
     },
     "Show less" : {
-
-    },
-    "Show me movies" : {
 
     },
     "Shown on your profile" : {
@@ -987,6 +1030,9 @@
 
     },
     "The comment is too long." : {
+
+    },
+    "The movie will also be removed from your collections." : {
 
     },
     "The picture from the movie you choose appears at the top of your profile." : {
@@ -1058,9 +1104,6 @@
     "TMDB key is not set. Add it to Config/Secrets.xcconfig (see README)." : {
 
     },
-    "To" : {
-
-    },
     "Too many attempts. Try again in %lld min." : {
 
     },
@@ -1074,6 +1117,9 @@
 
     },
     "Top rated of all time" : {
+
+    },
+    "Top result" : {
 
     },
     "Touch and hold to reorder" : {
@@ -1097,16 +1143,13 @@
     "Try changing your query." : {
 
     },
+    "Tune it" : {
+
+    },
+    "Tweaks" : {
+
+    },
     "Type" : {
-
-    },
-    "Under 2 hours" : {
-
-    },
-    "Under 3 hours" : {
-
-    },
-    "Under 90 min" : {
 
     },
     "Under 90 minutes" : {
@@ -1119,9 +1162,6 @@
 
     },
     "Unpin" : {
-
-    },
-    "Up to" : {
 
     },
     "Up to %lld. Drag to change the order." : {
@@ -1148,16 +1188,10 @@
     "Watch later" : {
 
     },
-    "Watched" : {
-
-    },
-    "Watched. Tap to remove \"%@\" from Watched" : {
+    "What are we watching?" : {
 
     },
     "What do you think about the movie? (optional)" : {
-
-    },
-    "What do you want to watch today?" : {
 
     },
     "What is this collection about" : {
@@ -1173,9 +1207,6 @@
 
     },
     "Wrong username or password." : {
-
-    },
-    "Year" : {
 
     },
     "You can have at most %lld favorite actors. Remove one to add a new one." : {

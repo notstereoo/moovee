@@ -201,11 +201,7 @@ private struct FavoriteMovieRow: View {
             if let g = movie.genres, !g.isEmpty {
                 Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
-            if let r = movie.voteAverage, r > 0 {
-                Label("TMDB \(String(format: "%.1f", r))", systemImage: "star.fill")
-                    .font(.subheadline).foregroundStyle(.orange)
-            }
-            if let rating { CommunityRatingLabel(rating: rating).lineLimit(1).minimumScaleFactor(0.6) }
+            RatingBadges(tmdb: movie.voteAverage, novistar: rating?.average).padding(.top, 2)
         }
         .multilineTextAlignment(mirrored ? .trailing : .leading)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mirrored ? .topTrailing : .topLeading)

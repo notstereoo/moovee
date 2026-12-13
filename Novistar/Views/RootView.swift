@@ -4,12 +4,14 @@ struct RootView: View {
     @Environment(AppSession.self) private var session
     /// Фильм из открытой ссылки. Если пользователь ещё не вошёл, страница откроется после входа.
     @State private var linked: LinkedTitle?
+    @State private var linkedCollection: LinkedCollection?
 
     var body: some View {
         Group {
             if session.currentUser != nil {
                 MainTabView()
                     .fullScreenCover(item: $linked) { LinkedTitleScreen(title: $0) }
+                    .fullScreenCover(item: $linkedCollection) { LinkedCollectionScreen(link: $0) }
             } else {
                 AuthView()
             }
@@ -17,7 +19,11 @@ struct RootView: View {
         // Облачный режим: при запуске сверяем сессию и профиль с сервером.
         .task { await session.refreshFromCloud() }
         .onOpenURL { url in
-            if let id = TitleLink.movieID(from: url) { linked = LinkedTitle(id: id) }
+            if let id = TitleLink.movieID(from: url) {
+                linked = LinkedTitle(id: id)
+            } else if let link = TitleLink.collection(from: url) {
+                linkedCollection = link
+            }
         }
     }
 }
@@ -27,7 +33,7 @@ struct MainTabView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.scenePhase) private var scenePhase
 
-    private enum Tab: Hashable { case home, discover, collections, profile, search }
+    private enum Tab: Hashable { case home, discover, collections, search, profile }
     @State private var tab: Tab = .home
     @State private var searchFocusTick = 0
 
@@ -43,10 +49,11 @@ struct MainTabView: View {
             FeedView().tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
             DiscoverTab().tabItem { Label("Discover", systemImage: "sparkles.rectangle.stack") }.tag(Tab.discover)
             CollectionsView().tabItem { Label("Collections", systemImage: "square.grid.2x2") }.tag(Tab.collections)
-            ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
             SearchTab(focusTick: searchFocusTick).tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
+            ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
         }
-        .overlay(alignment: .bottom) { ToastHost() }
+        // В Discover снизу свои кнопки: подсказка с «Change» не должна их закрывать.
+        .overlay(alignment: .bottom) { ToastHost(bottom: tab == .discover ? 165 : 100) }
         // Подборки других людей и свои с другого устройства: обновляем при возврате в приложение и при открытии вкладки.
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, let me = session.currentUser else { return }

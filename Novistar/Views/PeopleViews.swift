@@ -202,10 +202,9 @@ private struct PersonContent: View {
         // Над фото в покое размытия нет, оно появляется при прокрутке.
         .softTopEdge(strength: photo == nil ? 1 : min(1, max(0, (depth - 120) / 120)), height: 130)
         .toolbar {
-            if model.canSave {
-                ToolbarItem(placement: .topBarTrailing) { likeButton }
-            }
+            ToolbarItem(placement: .topBarTrailing) { moreMenu }
         }
+        .sensoryFeedback(trigger: model.isFavorite) { _, now in now ? .success : .impact(weight: .light) }
         .task { await model.load() }
         .task(id: model.isFavorite) { model.reconcileFavoriteList() }
         .errorAlert(Binding(get: { model.errorMessage }, set: { model.errorMessage = $0 }))
@@ -235,17 +234,35 @@ private struct PersonContent: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Лайк, как в фильмах.
-    private var likeButton: some View {
-        let liked = model.isFavorite
-        return Button { model.toggleFavorite() } label: {
-            Image(systemName: liked ? "heart.fill" : "heart")
-                .foregroundStyle(liked ? Color.pink : .white)
-                .contentTransition(.symbolEffect(.replace))
+    /// Троеточие справа сверху: добавить в любимые и поделиться.
+    private var moreMenu: some View {
+        let name = model.person?.name ?? model.ref.name
+        return Menu {
+            if model.canSave {
+                Button { toggleFavorite() } label: {
+                    Label(favoriteTitle, systemImage: model.isFavorite ? "heart.slash" : "heart")
+                }
+            }
+            ShareLink(item: TitleLink.shareText(personID: model.ref.id, name: name), preview: SharePreview(name)) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
         }
-        .tint(liked ? .pink : .white)
-        .sensoryFeedback(trigger: liked) { _, now in now ? .success : .impact(weight: .light) }
-        .accessibilityLabel(liked ? "Remove from favorites" : "Add to favorites")
+        .accessibilityLabel("More")
+    }
+
+    private var favoriteTitle: LocalizedStringKey {
+        if model.isFavorite { return "Remove from Favorites" }
+        return model.targetRole == .director ? "Add Director to Favorites" : "Add Actor to Favorites"
+    }
+
+    private func toggleFavorite() {
+        let was = model.isFavorite
+        model.toggleFavorite()
+        guard model.isFavorite != was else { return }
+        ToastCenter.shared.show(
+            was ? String(localized: "Removed from Favorites") : String(localized: "Added to Favorites"))
     }
 
     /// «Подписаться» — на новые фильмы актёра.

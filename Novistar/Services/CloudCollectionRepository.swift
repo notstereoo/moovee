@@ -70,11 +70,9 @@ final class CloudCollectionRepository: CollectionRepository {
     func collections(ownedBy user: UserAccount) -> [MovieCollection] { local.collections(ownedBy: user) }
     func editorialCollections(series: Bool) -> [MovieCollection] { local.editorialCollections(series: series) }
     func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool { local.isMovieSaved(movieID, by: user) }
-    func isMovieWatched(_ movieID: Int, by user: UserAccount) -> Bool { local.isMovieWatched(movieID, by: user) }
     func existingWatchLater(of user: UserAccount) -> MovieCollection? { local.existingWatchLater(of: user) }
-    func existingWatched(of user: UserAccount) -> MovieCollection? { local.existingWatched(of: user) }
     func publicCollections(excluding user: UserAccount?) -> [MovieCollection] { local.publicCollections(excluding: user) }
-    func ensureSystemCollections(for user: UserAccount) { local.ensureSystemCollections(for: user) }
+    func ensureSystemCollections(for user: UserAccount) { local.createSystemCollections(for: user) }
 
     func watchLater(of user: UserAccount) -> MovieCollection {
         let existed = local.existingWatchLater(of: user) != nil
@@ -83,23 +81,7 @@ final class CloudCollectionRepository: CollectionRepository {
         return c
     }
 
-    func watched(of user: UserAccount) -> MovieCollection {
-        let existed = local.existingWatched(of: user) != nil
-        let c = local.watched(of: user)
-        if !existed { markDirty(c, user) }
-        return c
-    }
-
     // MARK: Изменения
-
-    func setWatched(_ watched: Bool, _ movie: Movie, as user: UserAccount) throws {
-        let collection = self.watched(of: user)
-        if watched {
-            try add(movie, to: collection, as: user)
-        } else {
-            try remove(movieID: movie.id, from: collection, as: user)
-        }
-    }
 
     func create(title: String, details: String, isPublic: Bool, as user: UserAccount) throws -> MovieCollection {
         let c = try local.create(title: title, details: details, isPublic: isPublic, as: user)
@@ -125,11 +107,15 @@ final class CloudCollectionRepository: CollectionRepository {
     func add(_ movie: Movie, to c: MovieCollection, as user: UserAccount) throws {
         try local.add(movie, to: c, as: user)
         markDirty(c, user)
+        if !c.isSystem { markDirty(local.watchLater(of: user), user) }
     }
 
     func remove(movieID: Int, from c: MovieCollection, as user: UserAccount) throws {
+        // Удаление из «Saved» затрагивает и другие подборки: запоминаем их до изменения.
+        let others = c.isWatchLater
+            ? local.collections(ownedBy: user).filter { $0.items.contains { $0.movieID == movieID } } : []
         try local.remove(movieID: movieID, from: c, as: user)
-        markDirty(c, user)
+        for changed in [c] + others { markDirty(changed, user) }
     }
 
     func setCover(of c: MovieCollection, movieID: Int, as user: UserAccount) throws {
@@ -203,6 +189,8 @@ final class CloudCollectionRepository: CollectionRepository {
                 $0.isSystem && !result.serverIDs.contains($0.id) && !st.dirty.contains($0.id)
             }
             st.dirty.formUnion(missing.map(\.id))
+            // Только после чтения с сервера: раньше здесь могло не быть ни подборок, ни самого «Saved».
+            if local.backfillSaved(for: user) { st.dirty.insert(local.watchLater(of: user).id) }
             // Заодно отправляем личные списки, отложенные выше; у кого сменился id, `flush` просто пропустит.
             for id in st.dirty { await flush(id, userID: user.id) }
         } catch {

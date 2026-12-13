@@ -91,20 +91,29 @@ struct ReviewRow: View {
 
 // MARK: - Рейтинг сообщества
 
-struct CommunityRatingLabel: View {
-    let rating: CommunityRating?
+/// Оценки в рамочках: TMDB и наша. Только цифра, без числа отзывов; чего нет, то не показывается.
+struct RatingBadges: View {
+    let tmdb: Double?
+    let novistar: Double?
 
     var body: some View {
-        if let rating {
-            Label(
-                "Novistar \(String(format: "%.1f", rating.average)) · \(ratingsText(rating.count))",
-                systemImage: "person.2.fill"
-            )
-            .font(.subheadline.weight(.medium))
-        } else {
-            Label("No Novistar ratings yet", systemImage: "person.2")
-                .font(.subheadline).foregroundStyle(.secondary)
+        HStack(spacing: 6) {
+            if let tmdb, tmdb > 0 { badge("TMDB", tmdb, tint: .orange) }
+            if let novistar, novistar > 0 { badge("Novistar", novistar, tint: .primary) }
         }
+    }
+
+    private func badge(_ name: String, _ value: Double, tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Text(name).font(.caption2.weight(.semibold)).foregroundStyle(tint.opacity(0.8))
+            Text(String(format: "%.1f", value)).font(.subheadline.weight(.bold)).foregroundStyle(tint)
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(tint.opacity(0.45), lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -14,7 +14,6 @@ private struct CollectionDetailContent: View {
     @State private var showEdit = false
     @State private var editMode: EditMode = .inactive
     @State private var confirmDelete = false
-    @State private var movieToSave: Movie?
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
 
@@ -65,28 +64,23 @@ private struct CollectionDetailContent: View {
                     Group {
                         if model.isCompact {
                             CompactMovieRow(movie: movie, inList: true, linked: !editMode.isEditing)
+                                .contextMenu { menu(for: movie) }
                         } else {
                             MovieRow(
                                 movie: movie, rating: model.communityRating(of: movie.id), reordering: editMode.isEditing,
-                                mirrored: index % 2 == 1, rank: collection.editorialKey.isEmpty ? nil : index + 1,
-                                onSave: { movieToSave = movie }
+                                mirrored: index % 2 == 1, rank: collection.editorialKey.isEmpty ? nil : index + 1
                             )
+                            // Свайп, а не меню по долгому нажатию: в списке меню накрывает всю строку вместе с «+».
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) { menu(for: movie) }
                         }
                     }
+                    // Вне режима перестановки долгое нажатие не должно поднимать строку: оно нужно кнопке «+».
+                    .moveDisabled(!editMode.isEditing)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(
                         EdgeInsets(
                             top: model.isCompact ? 6 : 10, leading: 16, bottom: model.isCompact ? 6 : 10, trailing: 16))
-                    .contextMenu {
-                        ForEach(ownerActions(for: movie)) { a in
-                            Button(role: a.isDestructive ? .destructive : nil) {
-                                a.handler()
-                            } label: {
-                                Label(a.title, systemImage: a.systemImage)
-                            }
-                        }
-                    }
                 }
                 .onMove(perform: model.isOwner ? { model.moveItems(from: $0, to: $1) } : nil)
             }
@@ -131,18 +125,19 @@ private struct CollectionDetailContent: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { withAnimation { editMode = .inactive } }
                 }
-            } else if model.isOwner {
+            } else {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        if !collection.isSystem { Button("Edit", systemImage: "pencil") { showEdit = true } }
-                        if collection.items.count > 1 {
+                        ShareLink(item: shareText) { Label("Share collection", systemImage: "square.and.arrow.up") }
+                        if model.isOwner && !collection.isSystem { Button("Edit", systemImage: "pencil") { showEdit = true } }
+                        if model.isOwner && collection.items.count > 1 {
                             Button("Reorder movies", systemImage: "arrow.up.and.down.text.horizontal") {
                                 model.query = ""
                                 model.sort = .manual
                                 withAnimation { editMode = .active }
                             }
                         }
-                        if !collection.isSystem {
+                        if model.isOwner && !collection.isSystem {
                             Button("Delete collection", systemImage: "trash", role: .destructive) { confirmDelete = true }
                         }
                     } label: {
@@ -153,7 +148,6 @@ private struct CollectionDetailContent: View {
             }
         }
         .sheet(isPresented: $showEdit) { CollectionEditorView(collection: collection) }
-        .sheet(item: $movieToSave) { SaveToCollectionSheet(movie: $0) }
         .confirmationDialog(
             "Delete collection \"\(collection.title)\"?", isPresented: $confirmDelete, titleVisibility: .visible
         ) {
@@ -166,12 +160,21 @@ private struct CollectionDetailContent: View {
         .task { await model.backfillMissingDetails() }
     }
 
+    private var shareText: String {
+        let films = collection.sortedItems.map { item in item.year.map { "\(item.title) (\($0.prefix(4)))" } ?? item.title }
+        // Чужую приватную не открыть, поэтому ссылка только у открытых.
+        let link = collection.isPublic && !collection.isSystem
+            ? LinkedCollection(id: collection.id, ownerID: collection.owner?.id, editorialKey: collection.editorialKey)
+            : nil
+        return TitleLink.shareText(collectionTitle: collection.displayTitle, films: films, link: link)
+    }
+
     /// Название крупно под кнопкой «назад», ниже мелко число фильмов, статус и сохранения,
     /// затем автор и жанры подборки в прозрачных рамках (самые частые слева).
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
-                Text(collection.title)
+                Text(collection.displayTitle)
                     .font(.largeTitle.bold())
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -248,11 +251,24 @@ private struct CollectionDetailContent: View {
         SaveCollectionButton(isSaved: model.isSaved) { model.toggleSave() }
     }
 
+    private func menu(for movie: Movie) -> some View {
+        ForEach(ownerActions(for: movie)) { a in
+            Button(role: a.isDestructive ? .destructive : nil) {
+                a.handler()
+            } label: {
+                Label(a.title, systemImage: a.systemImage)
+            }
+        }
+    }
+
     private func ownerActions(for movie: Movie) -> [CardAction] {
         guard model.isOwner else { return [] }
         return [
             CardAction(title: "Make cover", systemImage: "photo") { model.setCover(movieID: movie.id) },
-            CardAction(title: "Remove from collection", systemImage: "trash", isDestructive: true) {
+            CardAction(
+                title: collection.isWatchLater ? "Remove from Saved and collections" : "Remove from collection",
+                systemImage: "trash", isDestructive: true
+            ) {
                 model.remove(movieID: movie.id)
             },
         ]
@@ -266,18 +282,17 @@ private struct MovieRow: View {
     let reordering: Bool
     let mirrored: Bool
     let rank: Int?
-    let onSave: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
             if mirrored {
-                if !reordering { actionButtons }
+                if !reordering { saveButton }
                 info
                 poster
             } else {
                 poster
                 info
-                if !reordering { actionButtons }
+                if !reordering { saveButton }
             }
         }
         // Высота строки всегда равна высоте обложки — ряды идут ровно при любом тексте.
@@ -289,13 +304,8 @@ private struct MovieRow: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// Кнопки по центру высоты постера: «уже смотрел» и «сохранить».
-    private var actionButtons: some View {
-        VStack(spacing: 12) {
-            WatchedButton(movie: movie)
-            SaveMovieButton(movie: movie, onTap: onSave)
-        }
-    }
+    /// Кнопка по центру высоты постера.
+    private var saveButton: some View { SaveMovieButton(movie: movie) }
 
     private var poster: some View {
         PosterImage(path: movie.posterPath, title: movie.title, size: .w500)
@@ -314,7 +324,7 @@ private struct MovieRow: View {
                 Text(g.map(\.name).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            ratings.lineLimit(1).minimumScaleFactor(0.6)
+            ratings.padding(.top, 2)
         }
         .multilineTextAlignment(mirrored ? .trailing : .leading)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mirrored ? .topTrailing : .topLeading)
@@ -327,12 +337,7 @@ private struct MovieRow: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    @ViewBuilder
     private var ratings: some View {
-        if let r = movie.voteAverage, r > 0 {
-            Label("TMDB \(String(format: "%.1f", r))", systemImage: "star.fill")
-                .font(.subheadline).foregroundStyle(.orange)
-        }
-        if let rating { CommunityRatingLabel(rating: rating) }
+        RatingBadges(tmdb: movie.voteAverage, novistar: rating?.average)
     }
 }

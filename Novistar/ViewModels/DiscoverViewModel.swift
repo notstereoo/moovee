@@ -1,6 +1,6 @@
 import Foundation
 
-/// Подбор фильмов «по-тиндеровски»: очередь карточек из каталога, свайп вправо — в «Watch later», влево — не интересно.
+/// Подбор фильмов «по-тиндеровски»: очередь карточек из каталога, свайп вправо — в «Saved», влево — не интересно.
 @MainActor @Observable
 final class DiscoverViewModel {
     enum Phase: Equatable { case intro, loading, swiping, empty, failed(String) }
@@ -15,7 +15,7 @@ final class DiscoverViewModel {
     private(set) var phase: Phase = .intro
     private(set) var queue: [Movie] = []
     private(set) var facts: [Int: Facts] = [:]
-    /// Подряд сохранённых в Watch later за текущую сессию свайпов.
+    /// Подряд сохранённых в Saved за текущую сессию свайпов.
     private(set) var saveStreak = 0
     var filter = DiscoverFilter()
 
@@ -80,15 +80,14 @@ final class DiscoverViewModel {
 
     // MARK: Свайпы
 
-    func watchLater() {
+    func save() {
         guard let movie = current, let me = session.currentUser else { return }
         do {
             try collections.add(movie, to: collections.watchLater(of: me), as: me)
             remember(liked: movie)
-            bumpSaveStreak()
+            bumpSaveStreak(movie)
         } catch {
-            // Уже лежит в списке — не ошибка для пользователя.
-            bumpSaveStreak()
+            errorMessageToast(error)
         }
         advance(movie)
     }
@@ -103,17 +102,19 @@ final class DiscoverViewModel {
     func savedElsewhere() {
         guard let movie = current else { return }
         remember(liked: movie)
-        bumpSaveStreak()
+        bumpSaveStreak(movie)
         advance(movie)
     }
 
-    private func bumpSaveStreak() {
+    private func errorMessageToast(_ error: Error) {
+        ToastCenter.shared.show(userMessage(for: error))
+    }
+
+    private func bumpSaveStreak(_ movie: Movie) {
         saveStreak += 1
-        if Self.streakMilestones.contains(saveStreak) {
-            ToastCenter.shared.show(streakToast(for: saveStreak))
-        } else {
-            ToastCenter.shared.show(String(localized: "Saved to Watch later"))
-        }
+        let message = Self.streakMilestones.contains(saveStreak)
+            ? streakToast(for: saveStreak) : String(localized: "Added to Saved")
+        SaveFlow.shared.showSaved(movie, message: message)
     }
 
     private func streakToast(for streak: Int) -> String {
@@ -121,7 +122,7 @@ final class DiscoverViewModel {
         case 3: String(localized: "3 in a row — you're cooking")
         case 5: String(localized: "5 streak! Stack looking good")
         case 10: String(localized: "10 saves — absolute menace")
-        default: String(localized: "Saved to Watch later")
+        default: String(localized: "Added to Saved")
         }
     }
 
@@ -161,10 +162,8 @@ final class DiscoverViewModel {
             totalPages = max(result.totalPages, page)
             let seen = seenIDs
             let known = Set(queue.map(\.id))
-            let me = session.currentUser
             let fresh = result.results.filter { m in
                 m.posterPath != nil && !seen.contains(m.id) && !known.contains(m.id)
-                    && !(me.map { collections.isMovieWatched(m.id, by: $0) } ?? false)
             }
             queue.append(contentsOf: fresh)
             if queue.isEmpty {

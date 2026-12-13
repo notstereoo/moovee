@@ -40,10 +40,9 @@ final class LocalCollectionRepository: CollectionRepository {
     }
 
     @ObservationIgnored private var savedIDs: (revision: Int, user: UUID, ids: Set<Int>)?
-    @ObservationIgnored private var watchedIDs: (revision: Int, user: UUID, ids: Set<Int>)?
 
     /// Набор сохранённых фильмов считается один раз на изменение данных, а не на каждый постер в ленте.
-    /// «Watched» сюда не входит: это отдельный значок «уже смотрел».
+    /// Старые списки «Watched» не в счёт.
     func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool {
         if let cache = savedIDs, cache.revision == revision, cache.user == user.id {
             return cache.ids.contains(movieID)
@@ -53,42 +52,44 @@ final class LocalCollectionRepository: CollectionRepository {
         return ids.contains(movieID)
     }
 
-    func isMovieWatched(_ movieID: Int, by user: UserAccount) -> Bool {
-        if let cache = watchedIDs, cache.revision == revision, cache.user == user.id {
-            return cache.ids.contains(movieID)
-        }
-        let ids = Set((existingWatched(of: user)?.items ?? []).map(\.movieID))
-        watchedIDs = (revision, user.id, ids)
-        return ids.contains(movieID)
-    }
-
-    func setWatched(_ watched: Bool, _ movie: Movie, as user: UserAccount) throws {
-        let collection = self.watched(of: user)
-        if watched {
-            try add(movie, to: collection, as: user)
-        } else {
-            try remove(movieID: movie.id, from: collection, as: user)
-        }
-    }
-
     func existingWatchLater(of user: UserAccount) -> MovieCollection? { user.collections.first(where: \.isWatchLater) }
-    func existingWatched(of user: UserAccount) -> MovieCollection? { user.collections.first(where: \.isWatched) }
-
     func watchLater(of user: UserAccount) -> MovieCollection {
         if let existing = existingWatchLater(of: user) { return existing }
-        return makeSystem(for: user, title: String(localized: "Watch later")) { $0.isWatchLater = true }
-    }
-
-    func watched(of user: UserAccount) -> MovieCollection {
-        if let existing = existingWatched(of: user) { return existing }
-        return makeSystem(for: user, title: String(localized: "Watched")) { $0.isWatched = true }
+        return makeSystem(for: user, title: String(localized: "Saved")) { $0.isWatchLater = true }
     }
 
     func ensureSystemCollections(for user: UserAccount) {
-        let missing = existingWatchLater(of: user) == nil || existingWatched(of: user) == nil
+        createSystemCollections(for: user)
+        backfillSaved(for: user)
+    }
+
+    func createSystemCollections(for user: UserAccount) {
+        let missing = existingWatchLater(of: user) == nil
         _ = watchLater(of: user)
-        _ = watched(of: user)
         if missing { revision += 1 }
+    }
+
+    /// Дописывает в «Saved» фильмы, которые лежат в своих подборках, но туда ещё не попали
+    /// (сохранены раньше или из веб-версии). `true` — что-то добавлено.
+    @discardableResult
+    func backfillSaved(for user: UserAccount) -> Bool {
+        let saved = watchLater(of: user)
+        var have = Set(saved.items.map(\.movieID))
+        var position = saved.items.map(\.position).max() ?? -1
+        let older = collections(ownedBy: user).filter { $0.editorialKey.isEmpty }.flatMap(\.items)
+            .sorted { $0.addedAt < $1.addedAt }
+        var added = false
+        for source in older where have.insert(source.movieID).inserted {
+            let item = CollectionItem(movie: Movie(item: source))
+            position += 1
+            item.position = position
+            item.addedAt = source.addedAt
+            context.insert(item)
+            item.collection = saved
+            added = true
+        }
+        if added { try? commit() }
+        return added
     }
 
     private func makeSystem(for user: UserAccount, title: String, _ configure: (MovieCollection) -> Void) -> MovieCollection {
@@ -156,20 +157,37 @@ final class LocalCollectionRepository: CollectionRepository {
         try authorize(c, user)
         guard !c.items.contains(where: { $0.movieID == movie.id }) else { return }
         if !c.isSystem, c.items.count >= CollectionRules.maxItems { throw CollectionError.itemLimitReached }
+        insert(movie, into: c)
+        // Всё, что лежит в своих подборках, есть и в «Saved».
+        if !c.isSystem, c.editorialKey.isEmpty {
+            let saved = watchLater(of: user)
+            if !saved.items.contains(where: { $0.movieID == movie.id }) { insert(movie, into: saved) }
+        }
+        try commit()
+    }
+
+    private func insert(_ movie: Movie, into c: MovieCollection) {
         let item = CollectionItem(movie: movie)
         item.position = (c.items.map(\.position).max() ?? -1) + 1
         context.insert(item)
         item.collection = c
-        try commit()
     }
 
     func remove(movieID: Int, from c: MovieCollection, as user: UserAccount) throws {
         try authorize(c, user)
+        delete(movieID: movieID, from: c)
+        // Убрали из «Saved» — значит, убрали отовсюду.
+        if c.isWatchLater {
+            for other in collections(ownedBy: user) { delete(movieID: movieID, from: other) }
+        }
+        try commit()
+    }
+
+    private func delete(movieID: Int, from c: MovieCollection) {
         for item in c.items where item.movieID == movieID {
             if c.coverPosterPath != nil, c.coverPosterPath == item.posterPath { c.coverPosterPath = nil }
             context.delete(item)
         }
-        try commit()
     }
 
     func setCover(of c: MovieCollection, movieID: Int, as user: UserAccount) throws {

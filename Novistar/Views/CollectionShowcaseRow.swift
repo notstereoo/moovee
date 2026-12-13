@@ -77,6 +77,55 @@ struct CollectionShowcaseCard: View {
     }
 }
 
+/// Компактная строка подборки: квадрат-значок, название и под ним число фильмов и видимость.
+struct CollectionRowLabel: View {
+    let title: String
+    let films: Int
+    let isPublic: Bool
+    /// Значок вместо градиента темы (закладка у «Saved»).
+    var symbol: String?
+    var theme: CollectionTheme?
+
+    static let coverShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+
+    var body: some View {
+        HStack(spacing: 12) {
+            cover
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                Text("\(filmsText(films)) · \(isPublic ? "public" : "private")")
+                    .font(.caption).foregroundStyle(Color.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var cover: some View {
+        if let symbol {
+            Image(systemName: symbol)
+                .font(.title3).foregroundStyle(Color.primary)
+                .frame(width: 44, height: 44)
+                .background(Color.primary.opacity(0.1), in: Self.coverShape)
+        } else if let theme {
+            Self.coverShape.fill(
+                LinearGradient(colors: [theme.top, theme.bottom], startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+    }
+}
+
+extension CollectionRowLabel {
+    init(collection: MovieCollection) {
+        self.init(
+            title: collection.displayTitle, films: collection.items.count, isPublic: collection.isPublic,
+            symbol: collection.isWatchLater ? "bookmark.fill" : nil,
+            theme: CollectionTheme.resolve(for: collection))
+    }
+}
+
 func likesText(_ n: Int) -> String { n == 1 ? "1 like" : "\(n) likes" }
 func savesText(_ n: Int) -> String { n == 1 ? "1 save" : "\(n) saves" }
 

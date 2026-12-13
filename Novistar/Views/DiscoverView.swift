@@ -197,7 +197,6 @@ private struct DiscoverIntro: View {
 private struct DiscoverDeck: View {
     let model: DiscoverViewModel
     @State private var drag: CGSize = .zero
-    @State private var movieToSave: Movie?
     @State private var opened: Movie?
     @State private var thresholdTick = 0
     @State private var pastThreshold = false
@@ -229,9 +228,6 @@ private struct DiscoverDeck: View {
         }
         .background { DiscoverBackdrop(path: model.current?.posterPath) }
         .navigationDestination(item: $opened) { MovieDetailView(movie: $0) }
-        .sheet(item: $movieToSave, onDismiss: nil) { movie in
-            SaveToCollectionSheet(movie: movie)
-        }
         .sensoryFeedback(.success, trigger: commitTick)
         .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.85), trigger: skipTick)
         .sensoryFeedback(.impact(weight: .medium), trigger: thresholdTick)
@@ -274,7 +270,7 @@ private struct DiscoverDeck: View {
                     }
                     .onEnded { value in
                         if value.translation.width > threshold || value.predictedEndTranslation.width > 280 {
-                            commit(direction: 1) { model.watchLater() }
+                            commit(direction: 1) { model.save() }
                         } else if value.translation.width < -threshold || value.predictedEndTranslation.width < -280 {
                             commit(direction: -1) { model.skip() }
                         } else {
@@ -317,7 +313,7 @@ private struct DiscoverDeck: View {
 
     private func spawnBurst(saving: Bool) {
         let symbols = saving
-            ? ["🔥", "💚", "⏰", "✨", "🎬"]
+            ? ["🔥", "💚", "🔖", "✨", "🎬"]
             : ["👋", "💨", "🙈", "➡️", "💤"]
         let burst = EmojiBurst(
             id: UUID(),
@@ -340,15 +336,15 @@ private struct DiscoverDeck: View {
             }
             round("rectangle.stack.badge.plus", tint: .white, size: 46, label: "Save to collection") {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                movieToSave = movie
+                SaveFlow.shared.openCollections(for: movie)
             }
             ShareLink(item: TitleLink.shareText(for: movie), preview: SharePreview(movie.title)) {
                 Image(systemName: "square.and.arrow.up").font(.title3.weight(.semibold)).foregroundStyle(.white)
                     .frame(width: 46, height: 46).glassCircle()
             }
             .accessibilityLabel("Share")
-            round("clock.fill", tint: .green, size: 58, label: "Watch later") {
-                commit(direction: 1) { model.watchLater() }
+            round("bookmark.fill", tint: .green, size: 58, label: "Save") {
+                commit(direction: 1) { model.save() }
             }
         }
     }

@@ -103,10 +103,7 @@ struct PosterPickerView: View {
         let favorites = dependencies.favorites.favorites(of: me).map(Movie.init(favorite:))
         if !favorites.isEmpty { list.append(Shelf(id: "favorites", title: String(localized: "Favorite movies"), movies: favorites)) }
         if let later = dependencies.collections.existingWatchLater(of: me), !later.items.isEmpty {
-            list.append(Shelf(id: "later", title: String(localized: "Watch later"), movies: later.sortedItems.map(Movie.init(item:))))
-        }
-        if let seen = dependencies.collections.existingWatched(of: me), !seen.items.isEmpty {
-            list.append(Shelf(id: "watched", title: String(localized: "Watched"), movies: seen.sortedItems.map(Movie.init(item:))))
+            list.append(Shelf(id: "later", title: String(localized: "Saved"), movies: later.sortedItems.map(Movie.init(item:))))
         }
         for c in dependencies.collections.collections(ownedBy: me) where !c.items.isEmpty {
             list.append(Shelf(id: c.id.uuidString, title: c.title, movies: c.sortedItems.map(Movie.init(item:))))

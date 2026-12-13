@@ -5,7 +5,7 @@ import SwiftUI
 struct SearchTab: View {
     @State private var path = NavigationPath()
     @State private var query = ""
-    @State private var scope: SearchScope = .movies
+    @State private var scope: SearchScope = .all
     @State private var depth: CGFloat = 0
     @FocusState private var focused: Bool
     /// Растёт, когда пользователь повторно нажимает на вкладку Search: тогда открываем поиск с клавиатурой.
@@ -58,9 +58,10 @@ struct SearchTab: View {
                 searchField
                 if showsScopes {
                     GlassSegmented(
-                        selection: $scope, options: [.movies, .series, .people, .collections]
+                        selection: $scope, options: [.all, .movies, .series, .people, .collections]
                     ) { scope in
                         switch scope {
+                        case .all: Text("All")
                         case .movies: Text("Movies")
                         case .series: Text("Series")
                         case .people: Text("People")

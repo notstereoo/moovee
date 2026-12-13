@@ -7,7 +7,7 @@ struct ProfileTab: View {
     var body: some View {
         NavigationStack {
             if let me = session.currentUser {
-                ProfileView(user: me).appDestinations()
+                ProfileView(user: me, isTabRoot: true).appDestinations()
             }
         }
     }
@@ -15,9 +15,11 @@ struct ProfileTab: View {
 
 struct ProfileView: View {
     let user: UserAccount
+    /// Корень вкладки «Profile». Открытый из другого экрана профиль (даже свой) показывает кнопку «назад».
+    var isTabRoot = false
 
     var body: some View {
-        ViewModelHost(make: { $0.makeProfileViewModel(user: user) }) { ProfileContent(model: $0) }
+        ViewModelHost(make: { $0.makeProfileViewModel(user: user) }) { ProfileContent(model: $0, isTabRoot: isTabRoot) }
     }
 }
 
@@ -34,6 +36,7 @@ private enum ProfileSection: String, CaseIterable, Identifiable {
 
 private struct ProfileContent: View {
     @Bindable var model: ProfileViewModel
+    let isTabRoot: Bool
     @Environment(AppSession.self) private var session
     @Environment(AppDependencies.self) private var dependencies
     @State private var showSettings = false
@@ -80,9 +83,9 @@ private struct ProfileContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         // Свой профиль: панели нет, кнопка настроек стоит там же, где «+» в Collections и фильтр на Home.
-        .toolbar(model.isMe ? .hidden : .automatic, for: .navigationBar)
+        .toolbar(model.isMe && isTabRoot ? .hidden : .automatic, for: .navigationBar)
         .overlay(alignment: .topTrailing) {
-            if model.isMe {
+            if model.isMe && isTabRoot {
                 HeaderCircleButton(systemImage: "gearshape", label: "Settings") { showSettings = true }
             }
         }

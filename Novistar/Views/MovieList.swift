@@ -15,7 +15,7 @@ struct CardAction: Identifiable {
 /// поэтому ряды не «скачут».
 struct MovieGrid: View {
     let movies: [Movie]
-    var onSave: ((Movie) -> Void)?
+    var showsSave = false
     var onAppearCard: ((Movie) -> Void)?
     /// Если задано, нажатие вызывает это действие (поиск запоминает открытое), иначе обычный переход.
     var onOpen: ((Movie) -> Void)?
@@ -43,8 +43,8 @@ struct MovieGrid: View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .topTrailing) {
                 open(movie) { PosterImage(path: movie.posterPath, title: movie.title, size: .w342) }
-                if let onSave {
-                    SaveMovieButton(movie: movie, size: 28, glass: false) { onSave(movie) }.padding(5)
+                if showsSave {
+                    SaveMovieButton(movie: movie, size: 28, glass: false).padding(5)
                 }
             }
             open(movie) { caption(movie) }
@@ -107,7 +107,6 @@ struct MovieListContent: View {
     var emptyTitle: String
     var emptyMessage: String
     var onOpen: ((Movie) -> Void)? = nil
-    @State private var movieToSave: Movie?
 
     var body: some View {
         ScrollView {
@@ -123,14 +122,13 @@ struct MovieListContent: View {
                 if model.isShowingCached { OfflineBanner() }
                 MovieGrid(
                     movies: model.movies,
-                    onSave: { movieToSave = $0 },
+                    showsSave: true,
                     onAppearCard: { m in Task { await model.loadMoreIfNeeded(current: m) } },
                     onOpen: onOpen)
                 footer
             }
         }
         .refreshable { await model.refresh() }
-        .sheet(item: $movieToSave) { SaveToCollectionSheet(movie: $0) }
     }
 
     @ViewBuilder
@@ -155,16 +153,62 @@ enum MediaKind: String, CaseIterable, Identifiable {
 // MARK: - Поиск
 
 enum SearchScope: String, CaseIterable, Identifiable {
-    case movies, series, people, collections
+    case all, movies, series, people, collections
     var id: String { rawValue }
 
     var prompt: LocalizedStringKey {
         switch self {
+        case .all: "Movies, series, people"
         case .movies: "Movie title"
         case .series: "Series title"
         case .people: "Actor, or @username"
         case .collections: "Title, genre, film or tag"
         }
+    }
+}
+
+/// Один результат раздела «All»: фильм, сериал или человек.
+enum SearchHit: Identifiable, Hashable {
+    case title(Movie), person(PersonSummary)
+
+    var id: String {
+        switch self {
+        case .title(let movie): "title-\(movie.id)"
+        case .person(let person): "person-\(person.id)"
+        }
+    }
+
+    private var name: String {
+        switch self {
+        case .title(let movie): movie.title
+        case .person(let person): person.name
+        }
+    }
+
+    private var popularity: Double {
+        switch self {
+        case .title(let movie): movie.popularity ?? 0
+        case .person(let person): person.popularity ?? 0
+        }
+    }
+
+    /// Самые популярные сверху; точное совпадение с запросом весит втрое больше, начало названия — в полтора раза.
+    static func ranked(query: String, movies: [Movie], series: [Movie], people: [PersonSummary]) -> [SearchHit] {
+        func normalized(_ text: String) -> String {
+            let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return folded.hasPrefix("the ") ? String(folded.dropFirst(4)) : folded
+        }
+        let wanted = normalized(query)
+        let hits = movies.map(SearchHit.title) + series.map(SearchHit.title) + people.map(SearchHit.person)
+        return hits
+            .map { hit -> (score: Double, hit: SearchHit) in
+                let name = normalized(hit.name)
+                let weight = name == wanted ? 3 : name.hasPrefix(wanted) ? 1.5 : 1
+                return (hit.popularity * weight, hit)
+            }
+            .sorted { $0.score > $1.score }
+            .map(\.hit)
     }
 }
 
@@ -186,6 +230,7 @@ struct SearchResultsView: View {
     @State private var model: MovieListModel?
     @State private var people: [PersonSummary] = []
     @State private var users: [UserHit] = []
+    @State private var hits: [SearchHit] = []
     @State private var peopleState: PeopleState = .idle
     @State private var retry = 0
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -200,6 +245,8 @@ struct SearchResultsView: View {
                 ContentUnavailableView(
                     "Search movies, series and people", systemImage: "magnifyingglass",
                     description: Text("Find a movie, a series, an actor, a collection, or a user by @username."))
+            } else if scope == .all {
+                allResults
             } else if scope == .collections {
                 collectionResults
             } else if scope != .people, let model {
@@ -221,12 +268,14 @@ struct SearchResultsView: View {
         .task(id: "\(trimmed)|\(scope.rawValue)|\(retry)") {
             let q = trimmed
             guard !q.isEmpty else {
-                model = nil; people = []; users = []; peopleState = .idle; collections = []; collectionsLoaded = false
+                model = nil; people = []; users = []; hits = []; peopleState = .idle; collections = []; collectionsLoaded = false
                 return
             }
             try? await Task.sleep(for: .milliseconds(400))  // debounce
             guard !Task.isCancelled else { return }
             switch scope {
+            case .all:
+                await searchEverything(q)
             case .collections:
                 collectionsLoaded = false
                 let found = await findCollections(q)
@@ -254,6 +303,125 @@ struct SearchResultsView: View {
                 }
             }
         }
+    }
+
+    /// Раздел «All»: фильмы, сериалы, люди и подборки разом. Ошибка показывается, только если не ответил никто.
+    private func searchEverything(_ q: String) async {
+        peopleState = .loading
+        // «@» — только пользователи приложения.
+        if q.hasPrefix("@") {
+            let found = await findUsers(q)
+            guard !Task.isCancelled else { return }
+            users = found; hits = []; collections = []
+            peopleState = .loaded
+            return
+        }
+        let catalog = dependencies.catalog
+        async let movies = catalog.search(query: q, page: 1)
+        async let series = catalog.searchSeries(query: q, page: 1)
+        async let persons = catalog.searchPeople(query: q, page: 1)
+        var failure: Error?
+        var foundMovies: [Movie] = [], foundSeries: [Movie] = [], foundPeople: [PersonSummary] = []
+        do { foundMovies = try await movies.results } catch { failure = error }
+        do { foundSeries = try await series.results } catch { failure = error }
+        do { foundPeople = try await persons.results } catch { failure = error }
+        let foundCollections = await findCollections(q)
+        guard !Task.isCancelled else { return }
+        users = []
+        hits = SearchHit.ranked(query: q, movies: foundMovies, series: foundSeries, people: foundPeople)
+        collections = foundCollections
+        if let failure, hits.isEmpty, collections.isEmpty {
+            peopleState = .failed(userMessage(for: failure))
+        } else {
+            peopleState = .loaded
+        }
+    }
+
+    @ViewBuilder
+    private var allResults: some View {
+        switch peopleState {
+        case .idle, .loading:
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .failed(let message):
+            ErrorStateView(message: message) { retry += 1 }
+        case .loaded:
+            if hits.isEmpty && users.isEmpty && collections.isEmpty {
+                ContentUnavailableView(
+                    "Nothing found", systemImage: "magnifyingglass",
+                    description: Text("Try changing your query or check the spelling."))
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if let top = hits.first {
+                            sectionTitle("Top result")
+                            hitRow(top, large: true)
+                                .padding(12)
+                                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        }
+                        if hits.count > 1 {
+                            sectionTitle("More results")
+                            ForEach(Array(hits.dropFirst().prefix(12))) { hit in
+                                hitRow(hit, large: false).padding(.vertical, 8)
+                                Divider()
+                            }
+                        }
+                        if !users.isEmpty {
+                            sectionTitle("Users")
+                            ForEach(users) { userRow($0).padding(.vertical, 8) }
+                        }
+                        if !collections.isEmpty {
+                            sectionTitle("Collections")
+                            SocialCollectionCards(collections: Array(collections.prefix(3)))
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                }
+                .scrollDismissesKeyboard(.immediately)
+            }
+        }
+    }
+
+    private func sectionTitle(_ title: LocalizedStringKey) -> some View {
+        Text(title).font(.headline).padding(.top, 14).padding(.bottom, 8)
+    }
+
+    @ViewBuilder
+    private func hitRow(_ hit: SearchHit, large: Bool) -> some View {
+        switch hit {
+        case .title(let movie):
+            openRow(.title(movie), link: movie) {
+                hitLabel(movie.title, detail: [movie.isSeries ? "Series" : "Movie", movie.year].compactMap { $0 }.joined(separator: " · "), large: large) {
+                    PosterImage(path: movie.posterPath, title: movie.title, size: .w185)
+                        .frame(width: large ? 72 : 46)
+                }
+            }
+        case .person(let person):
+            openRow(.person(person.ref), link: person.ref) {
+                let role = switch person.knownForDepartment {
+                case "Acting": "Actor"
+                case "Directing": "Director"
+                default: "Person"
+                }
+                hitLabel(person.name, detail: role, large: large) {
+                    PersonAvatar(path: person.profilePath, name: person.name, size: large ? 72 : 46)
+                }
+            }
+        }
+    }
+
+    private func hitLabel(_ name: String, detail: String, large: Bool, @ViewBuilder image: () -> some View) -> some View {
+        HStack(spacing: 14) {
+            image()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(large ? .title3.weight(.semibold) : .subheadline.weight(.semibold)).lineLimit(2)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Color.primary)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     /// Пользователи приложения по «@никнейму»: на сервере, а без него — на устройстве.

@@ -18,7 +18,6 @@ struct CuratedRoute: Hashable {
 struct FeedView: View {
     @Environment(AppDependencies.self) private var dependencies
     @State private var path = NavigationPath()
-    @State private var movieToSave: Movie?
     @State private var kind: MediaKind = .movies
     @State private var heroOnScreen = true
     @State private var stretch: CGFloat = 0
@@ -58,11 +57,11 @@ struct FeedView: View {
                     // Не ленивый стек: ряды и их положение остаются на месте, пока открыто приложение.
                     VStack(alignment: .leading, spacing: 28) {
                         if showsRow {
-                            FeedRow(title: String(localized: "Trending now"), source: trending, onSave: { movieToSave = $0 })
+                            FeedRow(title: String(localized: "Trending now"), source: trending)
                                 .padding(.top, topInset + 56)
                         } else {
                             TrendingHero(
-                                model: hero, height: heroHeight, stretch: stretch, isOnScreen: heroOnScreen && movieToSave == nil, onSave: { movieToSave = $0 }
+                                model: hero, height: heroHeight, stretch: stretch, isOnScreen: heroOnScreen && !SaveFlow.shared.isPresenting
                             )
                             .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY > heroHeight / 2 } action: {
                                 heroOnScreen = $0
@@ -71,7 +70,7 @@ struct FeedView: View {
                         ForEach(FeedSection.sections(series: series).filter { $0.id != (series ? "tv-trending" : "movie-trending") }) { section in
                             switch section {
                             case .row(_, let title, let source):
-                                FeedRow(title: title, source: source, onSave: { movieToSave = $0 })
+                                FeedRow(title: title, source: source)
                             case .collections(let ids):
                                 FeedCollections(keys: ids, series: series)
                             case .community:
@@ -95,7 +94,6 @@ struct FeedView: View {
             .background(Color.black.ignoresSafeArea())
             .environment(\.colorScheme, .dark)
             .toolbar(.hidden, for: .navigationBar)
-            .sheet(item: $movieToSave) { SaveToCollectionSheet(movie: $0) }
             .appDestinations()
         }
     }
@@ -108,7 +106,6 @@ struct CommunityRoute: Hashable {}
 private struct FeedRow: View {
     let title: String
     let source: ListSource
-    var onSave: (Movie) -> Void
     @Environment(AppDependencies.self) private var dependencies
     private var model: MovieListModel? { dependencies.feedModel(for: source) }
 
@@ -168,7 +165,7 @@ private struct FeedRow: View {
                     PosterImage(path: movie.posterPath, title: movie.title, size: .w342)
                 }
                 .buttonStyle(.plain)
-                SaveMovieButton(movie: movie, size: 28, glass: false) { onSave(movie) }.padding(5)
+                SaveMovieButton(movie: movie, size: 28, glass: false).padding(5)
             }
             NavigationLink(value: movie) {
                 VStack(alignment: .leading, spacing: 1) {

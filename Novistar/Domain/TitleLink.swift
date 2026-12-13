@@ -1,5 +1,13 @@
 import Foundation
 
+/// Подборка, на которую ведёт ссылка.
+struct LinkedCollection: Identifiable, Hashable {
+    let id: UUID
+    let ownerID: UUID?
+    /// Непусто у редакционных подборок Novistar.
+    let editorialKey: String
+}
+
 /// Ссылки на фильмы и сериалы: `novistar://movie/603`, `novistar://tv/1396`,
 /// а с настроенным веб-адресом — `https://…/movie/603`. Сериалы внутри приложения имеют отрицательный `id`.
 enum TitleLink {
@@ -31,6 +39,52 @@ enum TitleLink {
         case "tv": return -id
         default: return nil
         }
+    }
+
+    /// Ссылка на подборку. Владелец нужен, чтобы получатель мог подгрузить её с сервера; редакционные подборки
+    /// есть в каждой установке и находятся по ключу.
+    static func url(for link: LinkedCollection, base: URL?) -> URL {
+        var url: URL
+        if !link.editorialKey.isEmpty {
+            url = URL(string: "\(scheme)://collection/editorial")!
+            url.append(queryItems: [URLQueryItem(name: "key", value: link.editorialKey)])
+            return url
+        }
+        url = base?.appending(path: "collections/\(link.id.uuidString.lowercased())")
+            ?? URL(string: "\(scheme)://collection/\(link.id.uuidString.lowercased())")!
+        if let owner = link.ownerID { url.append(queryItems: [URLQueryItem(name: "owner", value: owner.uuidString.lowercased())]) }
+        return url
+    }
+
+    /// Подборка из ссылки; `nil`, если это не ссылка на подборку.
+    static func collection(from url: URL) -> LinkedCollection? {
+        let linkScheme = url.scheme?.lowercased()
+        let isOwnScheme = linkScheme == scheme
+        guard isOwnScheme || linkScheme == "https" else { return nil }
+        let parts = (isOwnScheme ? [url.host() ?? ""] : []) + url.pathComponents.filter { $0 != "/" }
+        guard parts.count >= 2, ["collection", "collections"].contains(parts[parts.count - 2]) else { return nil }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        if parts.last == "editorial" {
+            return value("key").map { LinkedCollection(id: UUID(), ownerID: nil, editorialKey: $0) }
+        }
+        guard let id = UUID(uuidString: parts[parts.count - 1]) else { return nil }
+        return LinkedCollection(id: id, ownerID: value("owner").flatMap(UUID.init(uuidString:)), editorialKey: "")
+    }
+
+    /// Текст «Поделиться» для подборки: название, фильмы списком и ссылка (у приватной ссылки нет).
+    static func shareText(collectionTitle: String, films: [String], link: LinkedCollection?, base: URL? = configuredBase) -> String {
+        let limit = 20
+        var lines = ["\(collectionTitle) — Novistar"]
+        lines += films.prefix(limit).enumerated().map { "\($0.offset + 1). \($0.element)" }
+        if films.count > limit { lines.append("…and \(films.count - limit) more") }
+        if let link { lines.append(url(for: link, base: base).absoluteString) }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Текст «Поделиться» для человека: своей страницы по ссылке у него нет, поэтому ведём в каталог TMDB.
+    static func shareText(personID: Int, name: String) -> String {
+        "\(name) — Novistar\nhttps://www.themoviedb.org/person/\(personID)"
     }
 
     /// Текст для системного меню «Поделиться».

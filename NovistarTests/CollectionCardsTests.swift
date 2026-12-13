@@ -376,6 +376,8 @@ final class MovieRowTests: XCTestCase {
         XCTAssertEqual(back.runtime, 101)
         XCTAssertEqual(back.genres?.map(\.name), ["Drama", "Crime"])
         try repo.remove(movieID: 5, from: c, as: me)
+        XCTAssertTrue(repo.isMovieSaved(5, by: me), "из подборки убрали, в Saved фильм остался")
+        try repo.remove(movieID: 5, from: repo.watchLater(of: me), as: me)
         XCTAssertFalse(repo.isMovieSaved(5, by: me))
     }
 }
@@ -405,7 +407,38 @@ final class WatchLaterTests: XCTestCase {
             id: 9, title: "Later", overview: nil, posterPath: "/l.jpg", backdropPath: nil, releaseDate: "2020-01-01",
             voteAverage: nil, runtime: nil, genres: nil)
         try repo.add(movie, to: later, as: me)
-        XCTAssertTrue(repo.isMovieSaved(9, by: me), "Watch later тоже считается «сохранено»")
+        XCTAssertTrue(repo.isMovieSaved(9, by: me), "Saved тоже считается «сохранено»")
+    }
+
+    func testSavedHoldsEverythingFromCollections() throws {
+        let container = try AppSchema.makeContainer(inMemory: true)
+        let ctx = container.mainContext
+        let secrets = InMemorySecretStore()
+        let session = AppSession(auth: LocalAuthProvider(context: ctx, secrets: secrets), secrets: secrets)
+        try session.register(username: "saver", password: "password1")
+        let me = try XCTUnwrap(session.currentUser)
+        let repo = LocalCollectionRepository(context: ctx)
+        func movie(_ id: Int) -> Movie {
+            Movie(id: id, title: "M\(id)", overview: nil, posterPath: nil, backdropPath: nil, releaseDate: nil, voteAverage: nil, runtime: nil, genres: nil)
+        }
+        let a = try repo.create(title: "A", details: "", isPublic: false, as: me)
+        let b = try repo.create(title: "B", details: "", isPublic: false, as: me)
+        try repo.add(movie(1), to: a, as: me)
+        try repo.add(movie(1), to: b, as: me)
+        let saved = repo.watchLater(of: me)
+        XCTAssertEqual(saved.items.map(\.movieID), [1], "добавили в подборку — появился в Saved один раз")
+
+        try repo.remove(movieID: 1, from: saved, as: me)
+        XCTAssertTrue(saved.items.isEmpty && a.items.isEmpty && b.items.isEmpty, "из Saved — значит отовсюду")
+
+        // Фильм, положенный в подборку до появления Saved.
+        let old = CollectionItem(movie: movie(3))
+        ctx.insert(old)
+        old.collection = a
+        try ctx.save()
+        repo.ensureSystemCollections(for: me)
+        repo.ensureSystemCollections(for: me)
+        XCTAssertEqual(saved.items.map(\.movieID), [3])
     }
 
     func testGenreRankingSortsByFrequency() throws {
@@ -663,7 +696,7 @@ final class FeedStoreTests: XCTestCase {
         XCTAssertFalse(repo.isMovieSaved(77, by: me))
         try repo.add(movie, to: c, as: me)
         XCTAssertTrue(repo.isMovieSaved(77, by: me), "кэш сбрасывается после изменения")
-        try repo.remove(movieID: 77, from: c, as: me)
+        try repo.remove(movieID: 77, from: repo.watchLater(of: me), as: me)
         XCTAssertFalse(repo.isMovieSaved(77, by: me))
     }
 }
@@ -760,7 +793,7 @@ final class ExtrasTests: XCTestCase {
 }
 
 @MainActor
-final class WatchedTests: XCTestCase {
+final class SystemCollectionTests: XCTestCase {
     /// Контейнер должен жить всё время теста, иначе SwiftData сбрасывает модели.
     private var container: ModelContainer!
 
@@ -777,33 +810,22 @@ final class WatchedTests: XCTestCase {
         Movie(id: id, title: "M\(id)", overview: nil, posterPath: "/p.jpg", backdropPath: nil, releaseDate: nil, voteAverage: nil, runtime: nil, genres: nil)
     }
 
-    func testWatchedIsSystemPrivateAndSeparateFromSaved() throws {
-        let (repo, me, _) = try setup("watcher")
+    func testOnlySavedIsCreated() throws {
+        let (repo, me, _) = try setup("saver2")
         repo.ensureSystemCollections(for: me)
         repo.ensureSystemCollections(for: me)  // идемпотентно
-        XCTAssertEqual(me.collections.filter(\.isSystem).count, 2)
-        let watched = try XCTUnwrap(repo.existingWatched(of: me))
-        XCTAssertTrue(watched.isWatched && !watched.isPublic)
+        XCTAssertEqual(me.collections.map(\.isWatchLater), [true])
         XCTAssertTrue(repo.collections(ownedBy: me).isEmpty, "системные не попадают в обычные")
         XCTAssertTrue(me.collections(visibleTo: me).isEmpty)
-
-        XCTAssertFalse(repo.isMovieWatched(5, by: me))
-        try repo.setWatched(true, movie(5), as: me)
-        XCTAssertTrue(repo.isMovieWatched(5, by: me))
-        XCTAssertFalse(repo.isMovieSaved(5, by: me), "«просмотрено» — не «сохранено в подборку»")
-        try repo.setWatched(true, movie(5), as: me)  // повтор не дублирует
-        XCTAssertEqual(watched.items.count, 1)
-        try repo.setWatched(false, movie(5), as: me)
-        XCTAssertFalse(repo.isMovieWatched(5, by: me))
     }
 
     func testSystemCollectionsCannotBeChanged() throws {
         let (repo, me, _) = try setup("guarded")
-        let watched = repo.watched(of: me)
-        XCTAssertThrowsError(try repo.delete(watched, as: me)) { XCTAssertEqual($0 as? CollectionError, .systemCollection) }
-        XCTAssertThrowsError(try repo.update(watched, title: "x", details: "", isPublic: true, as: me))
-        XCTAssertThrowsError(try repo.pin(watched, as: me))
         XCTAssertTrue(repo.existingWatchLater(of: me) == nil, "existing* ничего не создаёт")
+        let saved = repo.watchLater(of: me)
+        XCTAssertThrowsError(try repo.delete(saved, as: me)) { XCTAssertEqual($0 as? CollectionError, .systemCollection) }
+        XCTAssertThrowsError(try repo.update(saved, title: "x", details: "", isPublic: true, as: me))
+        XCTAssertThrowsError(try repo.pin(saved, as: me))
     }
 
     func testSetProfilePosterKeepsOtherFields() throws {

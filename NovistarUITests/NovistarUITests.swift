@@ -93,14 +93,15 @@ final class NovistarUITests: XCTestCase {
 
         let card = app.buttons["Poster: The Shawshank Redemption"]
         XCTAssertTrue(card.waitForExistence(timeout: 10))
-        let rate = app.buttons["Rate"]
+        let rate = app.buttons["Rate a Movie"]
         // Нажатие сразу после системного диалога иногда теряется — повторяем.
         for _ in 0..<4 {
             dismissSavePasswordPromptIfPresent()
             card.tap()
-            if rate.waitForExistence(timeout: 6) { break }
+            if app.navigationBars.buttons["More"].waitForExistence(timeout: 6) { break }
         }
-        XCTAssertTrue(rate.exists)
+        app.navigationBars.buttons["More"].tap()
+        XCTAssertTrue(rate.waitForExistence(timeout: 5))
         rate.tap()
 
         let picker = app.otherElements["Rating"].firstMatch
@@ -110,7 +111,10 @@ final class NovistarUITests: XCTestCase {
 
         let rating = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Novistar' AND label CONTAINS '9.0'"))
         XCTAssertTrue(rating.firstMatch.waitForExistence(timeout: 5), "the community rating should update")
-        XCTAssertTrue(app.buttons["My review"].exists)
+        app.navigationBars.buttons["More"].tap()
+        XCTAssertTrue(app.buttons["My Review"].waitForExistence(timeout: 5))
+        app.buttons["My Review"].tap()
+        app.buttons["Cancel"].tap()
 
         app.navigationBars.buttons.firstMatch.tap()
         tab("Profile")

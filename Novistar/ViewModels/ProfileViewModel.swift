@@ -55,13 +55,6 @@ final class ProfileViewModel {
         return collectionRepository.existingWatchLater(of: me)
     }
 
-    /// «Watched» — тоже личная подборка владельца профиля.
-    var watched: MovieCollection? {
-        _ = collectionRepository.revision
-        guard isMe, let me = session.currentUser else { return nil }
-        return collectionRepository.existingWatched(of: me)
-    }
-
     var hasMoreCollections: Bool { collections.count > featuredCollections.count }
 
     var favorites: [FavoriteMovie] {

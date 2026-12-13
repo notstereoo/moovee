@@ -8,7 +8,6 @@ struct TrendingHero: View {
     let stretch: CGFloat
     /// Блок на экране: пока его не видно, слайды не листаются.
     let isOnScreen: Bool
-    var onSave: (Movie) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -193,7 +192,7 @@ struct TrendingHero: View {
             if let key = slide.art.trailerKey {
                 TrailerButton { $trailer.present(TrailerLink(key: key)) }
             }
-            SaveMovieButton(movie: slide.movie, size: 44) { onSave(slide.movie) }
+            SaveMovieButton(movie: slide.movie, size: 44)
         }
     }
 

@@ -1,4 +1,60 @@
+import SwiftData
 import SwiftUI
+
+/// Сохранение фильма из любого места приложения: «+» сразу кладёт в «Saved», долгое нажатие или «Change»
+/// в подсказке открывает выбор подборок. Окно показывается поверх того, что сейчас на экране
+/// (в том числе поверх других окон), поэтому экранам не нужен собственный `.sheet`.
+@MainActor @Observable
+final class SaveFlow {
+    static let shared = SaveFlow()
+    private(set) var isPresenting = false
+    @ObservationIgnored private var dependencies: AppDependencies?
+    @ObservationIgnored private var container: ModelContainer?
+
+    func configure(_ dependencies: AppDependencies, container: ModelContainer) {
+        self.dependencies = dependencies
+        self.container = container
+    }
+
+    /// `scheme` — тема экрана, с которого сохраняют: Home и страница фильма тёмные и при светлой теме телефона.
+    func quickSave(_ movie: Movie, scheme: ColorScheme) {
+        guard let dependencies, let me = dependencies.session.currentUser else { return }
+        do {
+            try dependencies.collections.add(movie, to: dependencies.collections.watchLater(of: me), as: me)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            showSaved(movie, message: String(localized: "Added to Saved"), scheme: scheme)
+        } catch {
+            ToastCenter.shared.show(userMessage(for: error))
+        }
+    }
+
+    /// Подсказка о сохранении с кнопкой «Change».
+    func showSaved(_ movie: Movie, message: String, scheme: ColorScheme = .dark) {
+        ToastCenter.shared.show(message, actionTitle: String(localized: "Change")) { [weak self] in
+            self?.openCollections(for: movie, scheme: scheme)
+        }
+    }
+
+    func openCollections(for movie: Movie, scheme: ColorScheme = .dark) {
+        guard !isPresenting, let dependencies, let container,
+            var top = UIApplication.shared.connectedScenes
+                .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController
+        else { return }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        ToastCenter.shared.dismiss()
+        let sheet = SaveToCollectionSheet(movie: movie)
+            .onDisappear { SaveFlow.shared.isPresenting = false }
+            .environment(dependencies)
+            .environment(dependencies.session)
+            .environment(\.catalog, dependencies.catalog)
+            .modelContainer(container)
+        let host = UIHostingController(rootView: sheet)
+        host.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
+        host.sheetPresentationController?.detents = [.large()]
+        top.present(host, animated: true)
+        isPresenting = host.presentingViewController != nil
+    }
+}
 
 /// Выбор одной или нескольких собственных подборок для фильма.
 struct SaveToCollectionSheet: View {
@@ -13,27 +69,28 @@ private struct SaveToCollectionContent: View {
     @Bindable var model: SaveToCollectionViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var showNew = false
+    @State private var confirmUnsave: MovieCollection?
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    if let later = model.watchLater { row(later, systemImage: "clock.fill") }
-                    if let seen = model.watched { row(seen, systemImage: "eye.fill") }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    // «Saved» закреплён отдельной кнопкой над своими подборками.
+                    if let saved = model.watchLater { savedButton(saved) }
+                    Text("Collections")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.top, 18).padding(.bottom, 4).padding(.horizontal, 10)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(model.mine) { row($0) }
+                    createRow
                 }
-                Section("Collections") {
-                    let mine = model.mine
-                    ForEach(mine) { row($0, systemImage: nil) }
-                    Button("Create collection", systemImage: "plus") { showNew = true }
-                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
             .navigationTitle("Save to collection")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .secondaryAction) {
-                    Button("New collection", systemImage: "plus") { showNew = true }
-                }
             }
             .sheet(isPresented: $showNew) {
                 CollectionEditorView(onSaved: {
@@ -42,49 +99,83 @@ private struct SaveToCollectionContent: View {
                 })
             }
             .errorAlert($model.errorMessage)
+            .confirmationDialog(
+                "Remove from Saved?", isPresented: Binding(get: { confirmUnsave != nil }, set: { if !$0 { confirmUnsave = nil } }),
+                titleVisibility: .visible, presenting: confirmUnsave
+            ) { saved in
+                Button("Remove", role: .destructive) { apply(saved) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("The movie will also be removed from your collections.")
+            }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 
-    private func row(_ c: MovieCollection, systemImage: String?) -> some View {
-        Button {
+    private func savedButton(_ c: MovieCollection) -> some View {
+        choiceButton(c)
+            .padding(10)
+            .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func row(_ c: MovieCollection) -> some View {
+        choiceButton(c).padding(.horizontal, 10).padding(.vertical, 6)
+    }
+
+    private func choiceButton(_ c: MovieCollection) -> some View {
+        let added = model.contains(c)
+        return Button {
             choose(c)
         } label: {
             HStack(spacing: 12) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.title3).foregroundStyle(Color.accentColor)
-                        .frame(width: 48, height: 48)
-                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                } else {
-                    PosterImage(path: c.coverPath, title: c.title, size: .w185, ratio: 1.0).frame(width: 48)
-                }
-                VStack(alignment: .leading) {
-                    Text(c.title).foregroundStyle(.primary)
-                    Text(
-                        c.isSystem
-                            ? filmsText(c.items.count)
-                            : "\(filmsText(c.items.count)) · \(c.isPublic ? "public" : "private")"
-                    )
-                    .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: model.contains(c) ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(model.contains(c) ? Color.accentColor : .secondary)
+                CollectionRowLabel(collection: c)
+                // Отмечено — та же инверсия, что и у кнопки «+»: без цвета акцента.
+                Image(systemName: added ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .symbolRenderingMode(added ? .palette : .monochrome)
+                    .foregroundStyle(added ? Color(.systemBackground) : .secondary, Color.primary)
             }
+            .contentShape(Rectangle())
         }
-        .accessibilityValue(model.contains(c) ? "Added" : "Not added")
+        .buttonStyle(.plain)
+        .accessibilityValue(added ? "Added" : "Not added")
+    }
+
+    private var createRow: some View {
+        Button {
+            showNew = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "plus")
+                    .font(.title3.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .background(Color.primary.opacity(0.1), in: CollectionRowLabel.coverShape)
+                    .accessibilityHidden(true)
+                Text("Create collection").font(.body.weight(.medium))
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10).padding(.vertical, 6)
     }
 
     /// Выбор подборки: отклик, подсказка внизу и автоматическое закрытие окна.
     private func choose(_ c: MovieCollection) {
+        if c.isWatchLater, model.contains(c), model.mine.contains(where: model.contains) {
+            confirmUnsave = c
+        } else {
+            apply(c)
+        }
+    }
+
+    private func apply(_ c: MovieCollection) {
         guard let added = model.toggle(c) else { return }
+        let name = c.displayTitle
         finish(
             added
-                ? (c.isWatchLater
-                    ? String(localized: "Added to Watch later")
-                    : c.isWatched ? String(localized: "Added to Watched") : String(localized: "Saved to \(c.title)"))
-                : (c.isWatched ? String(localized: "Removed from Watched") : String(localized: "Removed from \(c.title)")),
+                ? (c.isWatchLater ? String(localized: "Added to Saved") : String(localized: "Saved to \(name)"))
+                : String(localized: "Removed from \(name)"),
             added: added)
     }
 

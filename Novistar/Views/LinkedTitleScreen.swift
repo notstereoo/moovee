@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 struct LinkedTitle: Identifiable, Hashable {
@@ -34,6 +35,8 @@ struct LinkedTitleScreen: View {
             }
             .appDestinations()
         }
+        // Свои подсказки: общие лежат под этим окном.
+        .overlay(alignment: .bottom) { ToastHost() }
         .task { await load() }
     }
 
@@ -41,6 +44,62 @@ struct LinkedTitleScreen: View {
         errorMessage = nil
         do { movie = try await catalog.details(id: title.id) } catch is CancellationError {} catch {
             errorMessage = userMessage(for: error)
+        }
+    }
+}
+
+/// Подборка, открытая по ссылке.
+struct LinkedCollectionScreen: View {
+    let link: LinkedCollection
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @State private var collection: MovieCollection?
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let collection {
+                    CollectionDetailView(collection: collection)
+                } else if let failure {
+                    ContentUnavailableView {
+                        Label(failure, systemImage: "exclamationmark.triangle")
+                    } actions: {
+                        Button("Retry") { Task { await load() } }
+                    }
+                } else {
+                    ProgressView()
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                }
+            }
+            .appDestinations()
+        }
+        .overlay(alignment: .bottom) { ToastHost() }
+        .task { await load() }
+    }
+
+    private func load() async {
+        failure = nil
+        do {
+            if let owner = link.ownerID { _ = try await dependencies.directory?.sync(userID: owner) }
+            let all = try modelContext.fetch(FetchDescriptor<MovieCollection>())
+            let found = all.first {
+                link.editorialKey.isEmpty ? $0.id == link.id : $0.editorialKey == link.editorialKey
+            }
+            if let found, found.isPublic || found.owner?.id == session.currentUser?.id {
+                collection = found
+            } else {
+                failure = String(localized: "This collection is private or no longer exists.")
+            }
+        } catch is CancellationError {
+        } catch {
+            failure = userMessage(for: error)
         }
     }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Личная системная подборка («Watch later», «Watched»): прозрачный блок без цвета. Слева стопка последних
+/// Личная системная подборка («Saved»): прозрачный блок без цвета. Слева стопка последних
 /// добавленных фильмов (до пяти) со свечением, справа название со стрелкой; нажатие открывает список.
 struct WatchLaterBlock: View {
     let collection: MovieCollection
@@ -34,15 +34,5 @@ struct WatchLaterBlock: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// «Watched» в профиле и на вкладке Collections.
-struct WatchedBlock: View {
-    let collection: MovieCollection
-
-    var body: some View {
-        WatchLaterBlock(
-            collection: collection, title: "Watched", emptyText: "Movies you have already seen", symbol: "eye")
     }
 }

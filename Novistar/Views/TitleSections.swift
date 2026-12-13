@@ -331,17 +331,15 @@ struct MovieGridRoute: Hashable {
 
 struct MovieGridView: View {
     let route: MovieGridRoute
-    @State private var movieToSave: Movie?
 
     var body: some View {
         ScrollView {
-            MovieGrid(movies: route.movies, onSave: { movieToSave = $0 })
+            MovieGrid(movies: route.movies, showsSave: true)
             TMDBAttribution()
         }
         .navigationTitle(route.title)
         .navigationBarTitleDisplayMode(.inline)
         .softTopEdge()
-        .sheet(item: $movieToSave) { SaveToCollectionSheet(movie: $0) }
     }
 }
 

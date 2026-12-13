@@ -392,14 +392,15 @@ extension View {
     }
 }
 
-/// Кнопка сохранения фильма: «+» пока фильм нигде не лежит, «галочка» — если он уже в одной из подборок.
-/// Нажатие открывает выбор подборок (на галочке — чтобы сменить, куда сохранён фильм).
+/// Кнопка сохранения фильма: «+», пока фильм нигде не лежит, и «галочка», если уже сохранён.
+/// «+» сразу кладёт фильм в «Saved»; «галочка» или долгое нажатие открывают выбор подборок.
 struct SaveMovieButton: View {
     let movie: Movie
     var size: CGFloat = 36
     /// Liquid Glass дорогой для прокрутки; в плотных рядах используем лёгкую подложку.
     var glass = true
-    var onTap: () -> Void
+    @State private var pressed = false
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
 
@@ -411,15 +412,41 @@ struct SaveMovieButton: View {
 
     var body: some View {
         let saved = isSaved
-        Button(action: onTap) {
-            Image(systemName: saved ? "checkmark" : "plus")
-                .font((size < 32 ? Font.caption : Font.subheadline).weight(.bold))
-                .foregroundStyle(saved ? Color.accentColor : .primary)
-                .frame(width: size, height: size)
-                .modifier(CircleBackdrop(glass: glass))
+        Image(systemName: saved ? "checkmark" : "plus")
+            .font((size < 32 ? Font.caption : size < 48 ? Font.subheadline : Font.title3).weight(.bold))
+            .foregroundStyle(saved ? Color.black.opacity(0.75) : .primary)
+            .frame(width: size, height: size)
+            .modifier(SavedFill(saved: saved))
+            .modifier(CircleBackdrop(glass: glass))
+            .contentTransition(.symbolEffect(.replace))
+            .contentShape(Circle())
+            .scaleEffect(pressed ? 0.88 : 1)
+            .animation(.snappy(duration: 0.2), value: pressed)
+            // Не `Button`: у него долгое нажатие заканчивалось бы ещё и обычным.
+            .onTapGesture { tap(saved: saved) }
+            .onLongPressGesture(minimumDuration: 0.35) {
+                openCollections()
+            } onPressingChanged: {
+                pressed = $0
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(saved ? "Saved. Change collections for \"\(movie.title)\"" : "Save \"\(movie.title)\"")
+            .accessibilityAction { tap(saved: saved) }
+            .accessibilityAction(named: "Choose collections") { openCollections() }
+    }
+
+    private func tap(saved: Bool) {
+        if saved {
+            SaveFlow.shared.openCollections(for: movie, scheme: colorScheme)
+        } else {
+            SaveFlow.shared.quickSave(movie, scheme: colorScheme)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(saved ? "Saved. Change collections for \"\(movie.title)\"" : "Save \"\(movie.title)\" to a collection")
+    }
+
+    private func openCollections() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        SaveFlow.shared.openCollections(for: movie, scheme: colorScheme)
     }
 }
 
@@ -479,6 +506,15 @@ struct FlowLayout: Layout {
 }
 
 
+/// «Сохранено» — приглушённая инверсия: полупрозрачный светлый кружок под тёмной галочкой.
+private struct SavedFill: ViewModifier {
+    let saved: Bool
+
+    func body(content: Content) -> some View {
+        content.background(Color.white.opacity(saved ? 0.5 : 0), in: Circle())
+    }
+}
+
 private struct CircleBackdrop: ViewModifier {
     let glass: Bool
 
@@ -496,41 +532,62 @@ private struct CircleBackdrop: ViewModifier {
 @MainActor @Observable
 final class ToastCenter {
     static let shared = ToastCenter()
-    var message: String?
+    struct Action {
+        let title: String
+        let run: () -> Void
+    }
+    private(set) var message: String?
+    private(set) var action: Action?
     private var dismissal: Task<Void, Never>?
 
-    /// Каждый показ перезапускает таймер: при серии сохранений подряд подсказка не залипает и исчезает через 2 секунды
-    /// после последнего.
-    func show(_ text: String) {
+    /// Каждый показ перезапускает таймер: при серии сохранений подряд подсказка не залипает и исчезает
+    /// после последнего. С кнопкой висит дольше, чтобы успеть нажать.
+    func show(_ text: String, actionTitle: String? = nil, perform: (() -> Void)? = nil) {
         message = text
+        action = actionTitle.flatMap { title in perform.map { Action(title: title, run: $0) } }
         dismissal?.cancel()
+        let delay: Duration = .seconds(action == nil ? 2 : 4)
         dismissal = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
-            withAnimation(.snappy) { self?.message = nil }
+            withAnimation(.snappy) { self?.dismiss() }
         }
+    }
+
+    func dismiss() {
+        dismissal?.cancel()
+        message = nil
+        action = nil
     }
 }
 
 struct ToastHost: View {
+    var bottom: CGFloat = 100
     private let center = ToastCenter.shared
 
     var body: some View {
         Group {
             if let message = center.message {
-                Text(message)
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 18).padding(.vertical, 11)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.12)))
-                    .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .accessibilityAddTraits(.updatesFrequently)
+                HStack(spacing: 14) {
+                    Text(message).accessibilityAddTraits(.updatesFrequently)
+                    if let action = center.action {
+                        Button(action.title) { action.run() }
+                            .fontWeight(.bold)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 18).padding(.vertical, 11)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.primary.opacity(0.12)))
+                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy, value: center.message)
-        .padding(.bottom, 100)
-        .allowsHitTesting(false)
+        .padding(.horizontal, 16)
+        .padding(.bottom, bottom)
+        .allowsHitTesting(center.action != nil)
     }
 }
 
@@ -548,8 +605,9 @@ struct SaveCollectionButton: View {
         } label: {
             Image(systemName: isSaved ? "checkmark" : "plus")
                 .font(.system(size: size * 0.42, weight: .bold))
-                .foregroundStyle(isSaved ? Color.accentColor : .primary)
+                .foregroundStyle(isSaved ? Color.black.opacity(0.75) : .primary)
                 .frame(width: size, height: size)
+                .modifier(SavedFill(saved: isSaved))
                 .glassCircle()
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -559,45 +617,6 @@ struct SaveCollectionButton: View {
     }
 }
 
-
-/// Значок «Watched» (уже смотрел) — слева сверху на постере: глаз → заполненный зелёный, отклик и подсказка внизу.
-struct WatchedButton: View {
-    let movie: Movie
-    var size: CGFloat = 36
-    var glass = true
-    @Environment(AppDependencies.self) private var dependencies
-    @Environment(AppSession.self) private var session
-
-    private var isWatched: Bool {
-        _ = dependencies.collections.revision
-        guard let me = session.currentUser else { return false }
-        return dependencies.collections.isMovieWatched(movie.id, by: me)
-    }
-
-    var body: some View {
-        let watched = isWatched
-        Button {
-            guard let me = session.currentUser else { return }
-            do {
-                try dependencies.collections.setWatched(!watched, movie, as: me)
-                ToastCenter.shared.show(
-                    watched ? String(localized: "Removed from Watched") : String(localized: "Added to Watched"))
-            } catch {
-                ToastCenter.shared.show(userMessage(for: error))
-            }
-        } label: {
-            Image(systemName: watched ? "eye.fill" : "eye")
-                .font((size < 32 ? Font.caption : Font.subheadline).weight(.bold))
-                .foregroundStyle(watched ? Color.green : .primary)
-                .frame(width: size, height: size)
-                .modifier(CircleBackdrop(glass: glass))
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(trigger: watched) { _, now in now ? .success : .impact(weight: .light) }
-        .accessibilityLabel(watched ? "Watched. Tap to remove \"\(movie.title)\" from Watched" : "Mark \"\(movie.title)\" as watched")
-    }
-}
 
 /// При первом показе лента чуть прокручена, поэтому системная строка поиска свёрнута; она появляется, когда потянуть ленту вниз.
 @available(iOS 18.0, *)
@@ -707,6 +726,8 @@ extension View {
 struct GlassSegmented<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [Value]
+    /// Сколько строк может занимать название пункта.
+    var lines = 1
     let title: (Value) -> Text
     @Namespace private var ns
 
@@ -720,10 +741,11 @@ struct GlassSegmented<Value: Hashable>: View {
                     title(option)
                         .font(.subheadline.weight(isOn ? .semibold : .regular))
                         .foregroundStyle(isOn ? Color.primary : Color.secondary)
-                        .lineLimit(1)
+                        .lineLimit(lines)
+                        .multilineTextAlignment(.center)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 36)
+                        .frame(height: lines > 1 ? 44 : 36)
                         .background {
                             if isOn {
                                 Capsule().fill(Color.primary.opacity(0.16))

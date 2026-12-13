@@ -80,6 +80,7 @@ struct PersonSummary: Codable, Hashable, Identifiable, Sendable {
     let name: String
     let profilePath: String?
     let knownForDepartment: String?
+    var popularity: Double? = nil
 
     var ref: PersonRef { PersonRef(id: id, name: name, profilePath: profilePath) }
 }

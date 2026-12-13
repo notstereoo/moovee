@@ -20,18 +20,11 @@ final class SaveToCollectionViewModel {
         return repository.collections(ownedBy: me).filter { !$0.isSystem }
     }
 
-    /// «Watch later» всегда наверху и отдельно от обычных подборок.
+    /// «Saved» всегда наверху и отдельно от обычных подборок.
     var watchLater: MovieCollection? {
         _ = repository.revision
         guard let me = session.currentUser else { return nil }
         return repository.watchLater(of: me)
-    }
-
-    /// «Watched» закреплён рядом с «Watch later».
-    var watched: MovieCollection? {
-        _ = repository.revision
-        guard let me = session.currentUser else { return nil }
-        return repository.watched(of: me)
     }
 
     func contains(_ c: MovieCollection) -> Bool { c.items.contains { $0.movieID == movie.id } }

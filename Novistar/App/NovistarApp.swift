@@ -57,6 +57,7 @@ struct NovistarApp: App {
                 .environment(dependencies)
                 .environment(dependencies.session)
                 .environment(\.catalog, dependencies.catalog)
+                .onAppear { SaveFlow.shared.configure(dependencies, container: container) }
                 .task { await SnapshotRefresher.refreshStale(context: container.mainContext, catalog: dependencies.catalog) }
         }
         .modelContainer(container)

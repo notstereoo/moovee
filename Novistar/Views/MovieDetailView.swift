@@ -10,17 +10,8 @@ struct MovieDetailView: View {
 
 private struct MovieDetailContent: View {
     @Bindable var model: MovieDetailViewModel
-    @State private var showSave = false
     @State private var showReviewEditor = false
     @State private var trailer: TrailerLink?
-    @Environment(AppDependencies.self) private var dependencies
-    @Environment(AppSession.self) private var session
-
-    private var isSavedSomewhere: Bool {
-        _ = dependencies.collections.revision
-        guard let me = session.currentUser else { return false }
-        return dependencies.collections.isMovieSaved(shown.id, by: me)
-    }
 
     private var shown: Movie { model.shown }
     private var hasHeader: Bool { !model.extrasFinished || model.headerPath != nil }
@@ -32,12 +23,12 @@ private struct MovieDetailContent: View {
                 headerBlock
                     .padding(.top, hasHeader ? -135 : 0)
                     .padding(.horizontal)
+                genreChips
+                    .padding(.horizontal)
                 actionRow
-                    .padding(.top, 6)
+                    .padding(.top, 2)
                     .padding(.horizontal, 8)
                 ratingBoxes
-                    .padding(.horizontal)
-                genreChips
                     .padding(.horizontal)
 
                 VStack(alignment: .leading, spacing: 16) {
@@ -82,14 +73,9 @@ private struct MovieDetailContent: View {
         .navigationTitle(hasHeader ? "" : shown.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                ShareLink(item: TitleLink.shareText(for: shown), preview: SharePreview(shown.title)) {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .accessibilityLabel("Share")
-            }
+            ToolbarItem(placement: .topBarTrailing) { moreMenu }
         }
-        .sheet(isPresented: $showSave) { SaveToCollectionSheet(movie: shown) }
+        .sensoryFeedback(trigger: model.isFavorite) { _, now in now ? .success : .impact(weight: .light) }
         .sheet(isPresented: $showReviewEditor) { ReviewEditorView(movie: shown) }
         .trailerPlayer($trailer)
         .errorAlert($model.actionError)
@@ -181,23 +167,44 @@ private struct MovieDetailContent: View {
         }
     }
 
-    /// Ряд под обложкой: избранное, оценить, трейлер (посередине), просмотрено, сохранить.
+    /// Троеточие справа сверху: поделиться, любимое, оценка.
+    private var moreMenu: some View {
+        Menu {
+            ShareLink(item: TitleLink.shareText(for: shown), preview: SharePreview(shown.title)) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+            Button { toggleFavorite() } label: {
+                Label(
+                    model.isFavorite ? LocalizedStringKey("Remove from Favorites") : "Add to Favorites",
+                    systemImage: model.isFavorite ? "heart.slash" : "heart")
+            }
+            Button { showReviewEditor = true } label: {
+                Label(rateTitle, systemImage: model.myReview == nil ? "star" : "star.fill")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel("More")
+    }
+
+    private var rateTitle: LocalizedStringKey {
+        if model.myReview != nil { return "My Review" }
+        return shown.isSeries ? "Rate a Series" : "Rate a Movie"
+    }
+
+    private func toggleFavorite() {
+        let was = model.isFavorite
+        model.toggleFavorite()
+        guard model.isFavorite != was else { return }
+        ToastCenter.shared.show(
+            was ? String(localized: "Removed from Favorites") : String(localized: "Added to Favorites"))
+    }
+
+    /// Ряд под жанрами: трейлер и сохранить.
     private var actionRow: some View {
         HStack(spacing: 10) {
-            roundButton(
-                systemImage: model.isFavorite ? "heart.fill" : "heart", tint: model.isFavorite ? .pink : .primary,
-                label: model.isFavorite ? "Remove from favorites" : "Add to favorites", feedback: model.isFavorite
-            ) { model.toggleFavorite() }
-            roundButton(
-                systemImage: model.myReview == nil ? "star" : "star.fill", tint: model.myReview == nil ? .primary : .yellow,
-                label: model.myReview == nil ? "Rate" : "My review", feedback: model.myReview != nil
-            ) { showReviewEditor = true }
             trailerButton
-            WatchedButton(movie: shown, size: 52)
-            roundButton(
-                systemImage: isSavedSomewhere ? "checkmark" : "plus", tint: isSavedSomewhere ? Color.accentColor : .primary,
-                label: isSavedSomewhere ? "Saved. Change collections" : "Save to collection", feedback: isSavedSomewhere
-            ) { showSave = true }
+            SaveMovieButton(movie: shown, size: 52)
         }
         .frame(maxWidth: .infinity)
     }
@@ -213,22 +220,6 @@ private struct MovieDetailContent: View {
             .disabled(key == nil)
             .opacity(key == nil ? 0.5 : 1)
         }
-    }
-
-    private func roundButton(
-        systemImage: String, tint: Color, label: LocalizedStringKey, feedback: Bool, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(tint)
-                .frame(width: 52, height: 52)
-                .glassCircle()
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(trigger: feedback) { _, now in now ? .success : .impact(weight: .light) }
-        .accessibilityLabel(label)
     }
 
     @ViewBuilder
