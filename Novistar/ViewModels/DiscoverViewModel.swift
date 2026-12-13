@@ -15,6 +15,8 @@ final class DiscoverViewModel {
     private(set) var phase: Phase = .intro
     private(set) var queue: [Movie] = []
     private(set) var facts: [Int: Facts] = [:]
+    /// Подряд сохранённых в Watch later за текущую сессию свайпов.
+    private(set) var saveStreak = 0
     var filter = DiscoverFilter()
 
     private let catalog: any MovieCatalog
@@ -27,6 +29,7 @@ final class DiscoverViewModel {
     private var generation = 0
     private var requested: Set<Int> = []
     private let defaults = UserDefaults.standard
+    private static let streakMilestones: Set<Int> = [3, 5, 10]
 
     init(catalog: any MovieCatalog, collections: any CollectionRepository, reviews: any ReviewRepository, session: AppSession) {
         self.catalog = catalog
@@ -60,6 +63,7 @@ final class DiscoverViewModel {
     func backToIntro() {
         generation += 1
         queue = []
+        saveStreak = 0
         phase = .intro
     }
 
@@ -69,6 +73,7 @@ final class DiscoverViewModel {
         page = 0
         totalPages = 1
         isFetching = false
+        saveStreak = 0
         phase = .loading
         Task { await fetchMore() }
     }
@@ -80,15 +85,17 @@ final class DiscoverViewModel {
         do {
             try collections.add(movie, to: collections.watchLater(of: me), as: me)
             remember(liked: movie)
-            ToastCenter.shared.show(String(localized: "Saved to Watch later"))
+            bumpSaveStreak()
         } catch {
             // Уже лежит в списке — не ошибка для пользователя.
+            bumpSaveStreak()
         }
         advance(movie)
     }
 
     func skip() {
         guard let movie = current else { return }
+        saveStreak = 0
         advance(movie)
     }
 
@@ -96,7 +103,26 @@ final class DiscoverViewModel {
     func savedElsewhere() {
         guard let movie = current else { return }
         remember(liked: movie)
+        bumpSaveStreak()
         advance(movie)
+    }
+
+    private func bumpSaveStreak() {
+        saveStreak += 1
+        if Self.streakMilestones.contains(saveStreak) {
+            ToastCenter.shared.show(streakToast(for: saveStreak))
+        } else {
+            ToastCenter.shared.show(String(localized: "Saved to Watch later"))
+        }
+    }
+
+    private func streakToast(for streak: Int) -> String {
+        switch streak {
+        case 3: String(localized: "3 in a row — you're cooking")
+        case 5: String(localized: "5 streak! Stack looking good")
+        case 10: String(localized: "10 saves — absolute menace")
+        default: String(localized: "Saved to Watch later")
+        }
     }
 
     private func advance(_ movie: Movie) {

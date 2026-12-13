@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CollectionEditor } from "@/components/CollectionEditor";
+import { EngagementBar } from "@/components/EngagementBar";
 import { PosterFan } from "@/components/PosterFan";
 import { SaveCollectionButton } from "@/components/SaveCollectionButton";
 import { getCollection, getCollectionItems, upsertMedia } from "@/lib/collections";
@@ -183,6 +184,13 @@ export default async function CollectionDetailPage({
               </p>
               {collection.details ? (
                 <p className="collection-desc">{collection.details}</p>
+              ) : null}
+              {!curated && !DEMO_MODE ? (
+                <EngagementBar
+                  target="collection"
+                  id={collection.id}
+                  ownerId={collection.owner_id}
+                />
               ) : null}
             </div>
             <div className="collection-hero-actions">

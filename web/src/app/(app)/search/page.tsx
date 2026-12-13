@@ -1,14 +1,19 @@
-import { redirect } from "next/navigation";
+import { SearchPanel, type SearchScope } from "@/components/SearchPanel";
 
-/** Поиск живёт на Home (как раньше) — scopes people/collections тоже уходят туда через q. */
+function scopeOf(value: string | undefined): SearchScope {
+  if (value === "series" || value === "tv") return "series";
+  if (value === "people" || value === "person") return "people";
+  if (value === "collections" || value === "collection") return "collections";
+  if (value === "users" || value === "user") return "users";
+  return "movies";
+}
+
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; kind?: string; scope?: string }>;
+  searchParams: Promise<{ q?: string; scope?: string; kind?: string }>;
 }) {
   const params = await searchParams;
-  const qs = new URLSearchParams();
-  if (params.q) qs.set("q", params.q);
-  if (params.kind === "tv" || params.scope === "series") qs.set("kind", "tv");
-  redirect(`/home${qs.toString() ? `?${qs}` : ""}`);
+  const scope = scopeOf(params.scope ?? (params.kind === "tv" ? "series" : params.kind));
+  return <SearchPanel query={params.q ?? ""} scope={scope} />;
 }

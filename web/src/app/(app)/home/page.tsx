@@ -65,8 +65,8 @@ export default async function HomePage({
           </div>
         </div>
 
-        <form method="get" className="shell mobile-only home-search">
-          <input type="hidden" name="kind" value={series ? "tv" : "movie"} />
+        <form method="get" action="/search" className="shell mobile-only home-search">
+          <input type="hidden" name="scope" value={series ? "series" : "movies"} />
           <label className="search-field">
             <span className="search-ico" aria-hidden>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { Settings } from "lucide-react";
 import { CollectionCard } from "./CollectionCard";
 import { FollowButton } from "./FollowButton";
 import { PosterFan } from "./PosterFan";
 import { ProfileEditor } from "./ProfileEditor";
 import { peopleText, themeCssVars, themeForId } from "@/lib/themes";
-import { backdropUrl } from "@/lib/media";
+import { avatarPublicUrl, backdropUrl } from "@/lib/media";
 import type { Collection, Profile } from "@/lib/types";
 
 function seedHue(seed: string) {
@@ -27,6 +28,8 @@ export function ProfileView({
   collections,
   favPosters,
   peopleCount,
+  likes = 0,
+  openEditor = false,
   postersById = {},
   countsById = {},
   savesById = {},
@@ -44,6 +47,8 @@ export function ProfileView({
   collections: Collection[];
   favPosters: (string | null)[];
   peopleCount: number;
+  likes?: number;
+  openEditor?: boolean;
   postersById?: Record<string, (string | null)[]>;
   countsById?: Record<string, number>;
   savesById?: Record<string, number>;
@@ -57,6 +62,7 @@ export function ProfileView({
   const favTheme = themeForId(profile.favorites_theme_id || "", profile.username);
   const initial = (name || "?").slice(0, 1).toUpperCase();
   const avatarHue = seedHue(name);
+  const avatarSrc = avatarPublicUrl(profile.avatar_path);
 
   const collectionsEmpty = (
     <p className="profile-empty">
@@ -99,10 +105,15 @@ export function ProfileView({
               <div className="profile-header">
                 <div
                   className="profile-avatar"
-                  style={{ background: `hsl(${avatarHue} 45% 58%)` }}
+                  style={avatarSrc ? undefined : { background: `hsl(${avatarHue} 45% 58%)` }}
                   aria-hidden
                 >
-                  {initial}
+                  {avatarSrc ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={avatarSrc} alt="" />
+                  ) : (
+                    initial
+                  )}
                 </div>
 
                 <div className="profile-identity">
@@ -116,15 +127,26 @@ export function ProfileView({
                     </div>
                     <div className="profile-actions">
                       {isMe ? (
-                        <ProfileEditor
-                          compact
-                          initial={{
-                            display_name: profile.display_name,
-                            bio: profile.bio,
-                            is_private: profile.is_private,
-                            banner_backdrop: profile.banner_backdrop,
-                          }}
-                        />
+                        <>
+                          <ProfileEditor
+                            compact
+                            startOpen={openEditor}
+                            initial={{
+                              display_name: profile.display_name,
+                              bio: profile.bio,
+                              is_private: profile.is_private,
+                              banner_backdrop: profile.banner_backdrop,
+                              banner_poster: profile.banner_poster,
+                              banner_title: profile.banner_title,
+                              banner_media_type: profile.banner_media_type ?? null,
+                              banner_tmdb_id: profile.banner_tmdb_id ?? null,
+                              avatar_path: profile.avatar_path,
+                            }}
+                          />
+                          <Link href="/settings" className="profile-edit-btn" aria-label="Settings" title="Settings">
+                            <Settings size={20} strokeWidth={1.75} aria-hidden />
+                          </Link>
+                        </>
                       ) : viewerId ? (
                         <FollowButton
                           viewerId={viewerId}
@@ -160,6 +182,9 @@ export function ProfileView({
                 )}
                 <span className="profile-stat">
                   <strong>{saves}</strong> Saves
+                </span>
+                <span className="profile-stat">
+                  <strong>{likes}</strong> Likes
                 </span>
               </div>
 

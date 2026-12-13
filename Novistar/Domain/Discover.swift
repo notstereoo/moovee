@@ -136,6 +136,46 @@ enum DiscoverOptions {
 
     static func genres(series: Bool) -> [GenreOption] { series ? seriesGenres : movieGenres }
 
+    /// Эмодзи-префикс для жанровых чипов в Discover.
+    static func genreEmoji(id: Int) -> String {
+        switch id {
+        case 28, 10759: "💥"
+        case 12: "🧭"
+        case 16: "✨"
+        case 35: "😂"
+        case 80: "🔫"
+        case 99: "🎥"
+        case 18: "🎭"
+        case 10751: "🏠"
+        case 14, 10765: "🐉"
+        case 36: "📜"
+        case 27: "👻"
+        case 10402: "🎵"
+        case 9648: "🔍"
+        case 10749: "💕"
+        case 878: "🚀"
+        case 53: "😱"
+        case 10752, 10768: "⚔️"
+        case 37: "🤠"
+        case 10762: "🧒"
+        case 10764: "📺"
+        default: "🎬"
+        }
+    }
+
+    /// Эпохи для быстрых year-чипов вместо wheel picker.
+    static let eras: [(id: String, title: String, from: Int?, to: Int?)] = {
+        let current = Calendar.current.component(.year, from: .now)
+        return [
+            ("any", "Any", nil, nil),
+            ("2020s", "2020s", 2020, current + 1),
+            ("2010s", "2010s", 2010, 2019),
+            ("2000s", "2000s", 2000, 2009),
+            ("90s", "90s", 1990, 1999),
+            ("classic", "Classic", nil, 1989),
+        ]
+    }()
+
     static let languages: [(code: String, name: String)] = [
         ("en", "English"), ("ko", "Korean"), ("ja", "Japanese"), ("fr", "French"), ("es", "Spanish"),
         ("de", "German"), ("it", "Italian"), ("hi", "Hindi"), ("zh", "Chinese"), ("ru", "Russian"), ("tr", "Turkish"),

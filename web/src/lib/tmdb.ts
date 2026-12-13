@@ -1,12 +1,27 @@
 import { DEMO_MODE, demoMovieById, demoMovies, demoPage, demoSearch } from "./demo";
 import { appMediaId } from "./media";
-import type { Credit, Movie, MoviePage, Person } from "./types";
+import type {
+  Credit,
+  Episode,
+  Franchise,
+  Movie,
+  MoviePage,
+  Person,
+  SeasonDetail,
+  SeasonSummary,
+  TitleExtras,
+  TitleImage,
+  TitleVideo,
+  WatchProvider,
+  WatchProviders,
+} from "./types";
 
 type TmdbMovie = {
   id: number;
   title?: string;
   name?: string;
   overview?: string | null;
+  tagline?: string | null;
   poster_path?: string | null;
   backdrop_path?: string | null;
   release_date?: string | null;
@@ -15,6 +30,17 @@ type TmdbMovie = {
   runtime?: number | null;
   episode_run_time?: number[] | null;
   genres?: { id: number; name: string }[] | null;
+  genre_ids?: number[] | null;
+  belongs_to_collection?: { id: number; name: string } | null;
+  seasons?: {
+    season_number?: number;
+    name?: string;
+    overview?: string | null;
+    episode_count?: number;
+    air_date?: string | null;
+    poster_path?: string | null;
+    vote_average?: number | null;
+  }[];
 };
 
 type TmdbPage = {
@@ -24,6 +50,11 @@ type TmdbPage = {
 };
 
 function mapMovie(raw: TmdbMovie, series = false): Movie {
+  const genres =
+    raw.genres ??
+    (raw.genre_ids?.length
+      ? raw.genre_ids.map((id) => ({ id, name: String(id) }))
+      : null);
   return {
     id: appMediaId(series ? "tv" : "movie", raw.id),
     title: raw.title ?? raw.name ?? "Untitled",
@@ -33,7 +64,8 @@ function mapMovie(raw: TmdbMovie, series = false): Movie {
     releaseDate: raw.release_date ?? raw.first_air_date ?? null,
     voteAverage: raw.vote_average ?? null,
     runtime: raw.runtime ?? raw.episode_run_time?.[0] ?? null,
-    genres: raw.genres ?? null,
+    genres,
+    tagline: raw.tagline ?? null,
   };
 }
 
@@ -272,7 +304,11 @@ export async function discover(opts: {
   "first_air_date.gte"?: string;
   "first_air_date.lte"?: string;
   with_original_language?: string;
+  "with_runtime.gte"?: number;
   "with_runtime.lte"?: number;
+  with_cast?: number | string;
+  certification_country?: string;
+  "certification.lte"?: string;
 }): Promise<MoviePage> {
   if (DEMO_MODE) {
     const series = opts.series ?? false;
@@ -373,5 +409,300 @@ export async function homeCatalog(series: boolean): Promise<{
     soonOrAnime: soonOrAnime.results.slice(0, 12),
     gems: gems.results.slice(0, 12),
     shortOrExtra: shortOrExtra.results.slice(0, 12),
+  };
+}
+
+type TmdbVideo = {
+  key: string;
+  name: string;
+  site?: string;
+  type?: string;
+  official?: boolean;
+  iso_639_1?: string | null;
+  published_at?: string | null;
+};
+
+type TmdbImage = {
+  file_path: string;
+  width?: number;
+  height?: number;
+};
+
+type TmdbProvider = {
+  provider_id: number;
+  provider_name: string;
+  logo_path?: string | null;
+};
+
+type TmdbExtrasRaw = TmdbMovie & {
+  videos?: { results?: TmdbVideo[] };
+  images?: { backdrops?: TmdbImage[]; posters?: TmdbImage[] };
+  similar?: TmdbPage;
+  recommendations?: TmdbPage;
+  "watch/providers"?: {
+    results?: Record<
+      string,
+      {
+        link?: string | null;
+        flatrate?: TmdbProvider[];
+        rent?: TmdbProvider[];
+        buy?: TmdbProvider[];
+      }
+    >;
+  };
+  release_dates?: {
+    results?: { iso_3166_1: string; release_dates?: { certification?: string | null }[] }[];
+  };
+  content_ratings?: {
+    results?: { iso_3166_1: string; rating?: string | null }[];
+  };
+};
+
+function mapProvider(p: TmdbProvider): WatchProvider {
+  return {
+    id: p.provider_id,
+    name: p.provider_name,
+    logoPath: p.logo_path ?? null,
+  };
+}
+
+function pickTrailer(videos: TmdbVideo[]): TitleVideo | null {
+  const youtube = videos.filter((v) => v.site === "YouTube" && v.key);
+  function best(type: string): TitleVideo | null {
+    const ranked = youtube
+      .filter((v) => v.type === type)
+      .sort((a, b) => {
+        if (Boolean(a.official) !== Boolean(b.official)) return a.official ? -1 : 1;
+        const aEn = a.iso_639_1 === "en" || a.iso_639_1 == null;
+        const bEn = b.iso_639_1 === "en" || b.iso_639_1 == null;
+        if (aEn !== bEn) return aEn ? -1 : 1;
+        return (b.published_at ?? "").localeCompare(a.published_at ?? "");
+      });
+    const hit = ranked[0];
+    if (!hit) return null;
+    return {
+      key: hit.key,
+      name: hit.name,
+      type: hit.type ?? type,
+      official: Boolean(hit.official),
+      language: hit.iso_639_1 ?? null,
+      publishedAt: hit.published_at ?? null,
+    };
+  }
+  return best("Trailer") ?? best("Teaser");
+}
+
+function pickCertification(
+  region: string,
+  releases: TmdbExtrasRaw["release_dates"],
+  ratings: TmdbExtrasRaw["content_ratings"],
+): string | null {
+  if (ratings?.results?.length) {
+    const hit =
+      ratings.results.find((r) => r.iso_3166_1 === region) ??
+      ratings.results.find((r) => r.iso_3166_1 === "US");
+    if (hit?.rating) return hit.rating;
+  }
+  if (releases?.results?.length) {
+    for (const code of [region, "US"]) {
+      const country = releases.results.find((r) => r.iso_3166_1 === code);
+      if (!country) continue;
+      const cert = (country.release_dates ?? [])
+        .map((d) => d.certification ?? "")
+        .find((c) => c.length > 0);
+      if (cert) return cert;
+    }
+  }
+  return null;
+}
+
+function mapImage(img: TmdbImage): TitleImage {
+  return {
+    path: img.file_path,
+    width: img.width ?? 0,
+    height: img.height ?? 0,
+  };
+}
+
+function mapProviders(
+  raw: TmdbExtrasRaw["watch/providers"],
+  region: string,
+): WatchProviders | null {
+  const results = raw?.results;
+  if (!results) return null;
+  const regionData = results[region] ?? results.US;
+  if (!regionData) return null;
+  const out: WatchProviders = {
+    link: regionData.link ?? null,
+    stream: (regionData.flatrate ?? []).map(mapProvider),
+    rent: (regionData.rent ?? []).map(mapProvider),
+    buy: (regionData.buy ?? []).map(mapProvider),
+  };
+  if (!out.stream.length && !out.rent.length && !out.buy.length) return null;
+  return out;
+}
+
+function mapSeasons(raw: TmdbMovie["seasons"]): SeasonSummary[] {
+  return (raw ?? [])
+    .filter((s) => (s.season_number ?? 0) > 0)
+    .map((s) => ({
+      number: s.season_number ?? 0,
+      name: s.name ?? `Season ${s.season_number}`,
+      overview: s.overview ?? null,
+      episodeCount: s.episode_count ?? 0,
+      airDate: s.air_date ?? null,
+      posterPath: s.poster_path ?? null,
+      voteAverage: s.vote_average ?? null,
+    }));
+}
+
+/** Extras для страницы фильма: трейлер, провайдеры, кадры, similar и т.д. */
+export async function titleExtras(id: number, region = "US"): Promise<TitleExtras> {
+  if (DEMO_MODE) {
+    const movie = demoMovieById(id);
+    return {
+      trailer: movie ? { key: "dQw4w9WgXcQ", name: "Trailer", type: "Trailer", official: true, language: "en", publishedAt: null } : null,
+      certification: movie ? "R" : null,
+      tagline: movie?.title ? `Demo tagline for ${movie.title}` : null,
+      providers: {
+        link: null,
+        stream: [{ id: 8, name: "Netflix", logoPath: null }],
+        rent: [],
+        buy: [],
+      },
+      backdrops: movie?.backdropPath
+        ? [{ path: movie.backdropPath, width: 1280, height: 720 }]
+        : [],
+      posters: movie?.posterPath ? [{ path: movie.posterPath, width: 500, height: 750 }] : [],
+      similar: demoMovies.filter((m) => m.id !== id).slice(0, 8),
+      recommendations: demoMovies.filter((m) => m.id !== id).slice(2, 10),
+      seasons:
+        id < 0
+          ? [
+              {
+                number: 1,
+                name: "Season 1",
+                overview: "Demo season",
+                episodeCount: 8,
+                airDate: "2020-01-01",
+                posterPath: movie?.posterPath ?? null,
+                voteAverage: 8.1,
+              },
+            ]
+          : [],
+      franchise: null,
+    };
+  }
+
+  const series = id < 0;
+  const path = series ? `/tv/${Math.abs(id)}` : `/movie/${id}`;
+  const append = series
+    ? "videos,images,similar,recommendations,keywords,watch/providers,content_ratings"
+    : "videos,images,similar,recommendations,keywords,watch/providers,release_dates";
+
+  const raw = await tmdbGet<TmdbExtrasRaw>(path, {
+    append_to_response: append,
+    include_image_language: "en,null",
+    include_video_language: "en,null",
+  });
+
+  const similar = (raw.similar?.results ?? [])
+    .filter((m) => m.poster_path)
+    .map((m) => mapMovie(m, Boolean(m.name && !m.title)));
+  const recommendations = (raw.recommendations?.results ?? [])
+    .filter((m) => m.poster_path)
+    .map((m) => mapMovie(m, Boolean(m.name && !m.title)));
+
+  return {
+    trailer: pickTrailer(raw.videos?.results ?? []),
+    certification: pickCertification(region, raw.release_dates, raw.content_ratings),
+    tagline: raw.tagline?.trim() ? raw.tagline : null,
+    providers: mapProviders(raw["watch/providers"], region),
+    backdrops: (raw.images?.backdrops ?? []).slice(0, 30).map(mapImage),
+    posters: (raw.images?.posters ?? []).slice(0, 30).map(mapImage),
+    similar: similar.slice(0, 20),
+    recommendations: recommendations.slice(0, 20),
+    seasons: series ? mapSeasons(raw.seasons) : [],
+    franchise: raw.belongs_to_collection
+      ? { id: raw.belongs_to_collection.id, name: raw.belongs_to_collection.name }
+      : null,
+  };
+}
+
+export async function collectionParts(collectionId: number): Promise<Franchise> {
+  if (DEMO_MODE) {
+    return {
+      id: collectionId,
+      name: "Demo Franchise",
+      parts: demoMovies.slice(0, 4),
+    };
+  }
+  const raw = await tmdbGet<{
+    id: number;
+    name: string;
+    parts?: TmdbMovie[];
+  }>(`/collection/${collectionId}`);
+  const parts = (raw.parts ?? [])
+    .map((m) => mapMovie(m, false))
+    .sort((a, b) => (a.releaseDate ?? "9999").localeCompare(b.releaseDate ?? "9999"));
+  return { id: raw.id, name: raw.name, parts };
+}
+
+export async function seasonDetails(tvId: number, seasonNumber: number): Promise<SeasonDetail> {
+  const abs = Math.abs(tvId);
+  if (DEMO_MODE) {
+    return {
+      id: seasonNumber,
+      name: `Season ${seasonNumber}`,
+      overview: "Demo season overview",
+      seasonNumber,
+      episodes: Array.from({ length: 5 }, (_, i) => ({
+        id: i + 1,
+        name: `Episode ${i + 1}`,
+        overview: "Demo episode",
+        airDate: null,
+        episodeNumber: i + 1,
+        runtime: 45,
+        stillPath: null,
+        voteAverage: 7.5,
+        voteCount: 10,
+      })),
+    };
+  }
+  const raw = await tmdbGet<{
+    id: number;
+    name: string;
+    overview?: string | null;
+    season_number: number;
+    episodes?: {
+      id: number;
+      name: string;
+      overview?: string | null;
+      air_date?: string | null;
+      episode_number: number;
+      runtime?: number | null;
+      still_path?: string | null;
+      vote_average?: number | null;
+      vote_count?: number | null;
+    }[];
+  }>(`/tv/${abs}/season/${seasonNumber}`);
+  return {
+    id: raw.id,
+    name: raw.name,
+    overview: raw.overview ?? null,
+    seasonNumber: raw.season_number,
+    episodes: (raw.episodes ?? []).map(
+      (e): Episode => ({
+        id: e.id,
+        name: e.name,
+        overview: e.overview ?? null,
+        airDate: e.air_date ?? null,
+        episodeNumber: e.episode_number,
+        runtime: e.runtime ?? null,
+        stillPath: e.still_path ?? null,
+        voteAverage: e.vote_average ?? null,
+        voteCount: e.vote_count ?? null,
+      }),
+    ),
   };
 }

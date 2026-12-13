@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { ProfileView } from "@/components/ProfileView";
 import { getAuthedClient } from "@/lib/auth";
+import { totalLikesForUser } from "@/lib/engagement";
 import { collectionCardStats } from "@/lib/collections";
 import { DEMO_MODE, demoProfile } from "@/lib/demo";
 import { listAllFavoriteTitles, listFavoritePeople } from "@/lib/favorites";
@@ -36,11 +37,14 @@ export default async function PublicProfilePage({
   if (user?.id === profile.id) redirect("/profile");
 
   const canSee = !profile.is_private || user?.id === profile.id;
-  const counts = await followCounts(supabase, profile.id).catch(() => ({
-    followers: 0,
-    following: 0,
-  }));
-  const saves = await profileSavesCount(supabase, profile.id).catch(() => 0);
+  const [counts, saves, likes] = await Promise.all([
+    followCounts(supabase, profile.id).catch(() => ({
+      followers: 0,
+      following: 0,
+    })),
+    profileSavesCount(supabase, profile.id).catch(() => 0),
+    totalLikesForUser(supabase, profile.id).catch(() => 0),
+  ]);
 
   let following = false;
   let friends = false;
@@ -93,6 +97,7 @@ export default async function PublicProfilePage({
       followers={counts.followers}
       following={counts.following}
       saves={saves}
+      likes={likes}
       isFollowing={following}
       isFriend={friends}
       canSeeContent={canSee}

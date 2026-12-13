@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
-import { Clapperboard, Home, User } from "lucide-react";
+import { Clapperboard, Home, Sparkles, User } from "lucide-react";
 import { DEMO_MODE, demoProfile } from "@/lib/demo";
 import { createClient } from "@/lib/supabase/client";
 import { useLogoEmojiBurst } from "./LogoEmojiBurst";
@@ -12,6 +12,7 @@ import { ToastHost } from "./Toast";
 
 const tabs = [
   { href: "/home", label: "Home", match: ["/home"], Icon: Home },
+  { href: "/discover", label: "Discover", match: ["/discover"], Icon: Sparkles },
   { href: "/collections", label: "Collections", match: ["/collections"], Icon: Clapperboard },
   { href: "/profile", label: "Profile", match: ["/profile", "/u", "/favorites", "/person"], Icon: User },
 ] as const;
@@ -77,7 +78,7 @@ export function AppChrome({ demo = false }: { demo?: boolean }) {
   function onSearch(e: FormEvent) {
     e.preventDefault();
     const query = q.trim();
-    router.push(query ? `/home?q=${encodeURIComponent(query)}` : "/home");
+    router.push(query ? `/search?q=${encodeURIComponent(query)}` : "/search");
   }
 
   return (
@@ -93,9 +94,9 @@ export function AppChrome({ demo = false }: { demo?: boolean }) {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search titles…"
+            placeholder="Search movies, people…"
             className="search-input"
-            aria-label="Search titles"
+            aria-label="Search"
           />
         </form>
         <div className="desktop-meta">

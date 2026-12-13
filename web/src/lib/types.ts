@@ -7,6 +7,8 @@ export type Profile = {
   bio: string;
   is_private: boolean;
   avatar_path: string | null;
+  banner_media_type?: MediaType | null;
+  banner_tmdb_id?: number | null;
   banner_backdrop: string;
   banner_poster: string;
   banner_title: string;
@@ -23,6 +25,85 @@ export type Movie = {
   voteAverage: number | null;
   runtime: number | null;
   genres: { id: number; name: string }[] | null;
+  tagline?: string | null;
+  certification?: string | null;
+};
+
+export type TitleVideo = {
+  key: string;
+  name: string;
+  type: string;
+  official: boolean;
+  language: string | null;
+  publishedAt: string | null;
+};
+
+export type WatchProvider = {
+  id: number;
+  name: string;
+  logoPath: string | null;
+};
+
+export type WatchProviders = {
+  link: string | null;
+  stream: WatchProvider[];
+  rent: WatchProvider[];
+  buy: WatchProvider[];
+};
+
+export type TitleImage = {
+  path: string;
+  width: number;
+  height: number;
+};
+
+export type SeasonSummary = {
+  number: number;
+  name: string;
+  overview: string | null;
+  episodeCount: number;
+  airDate: string | null;
+  posterPath: string | null;
+  voteAverage: number | null;
+};
+
+export type Episode = {
+  id: number;
+  name: string;
+  overview: string | null;
+  airDate: string | null;
+  episodeNumber: number;
+  runtime: number | null;
+  stillPath: string | null;
+  voteAverage: number | null;
+  voteCount: number | null;
+};
+
+export type SeasonDetail = {
+  id: number;
+  name: string;
+  overview: string | null;
+  seasonNumber: number;
+  episodes: Episode[];
+};
+
+export type Franchise = {
+  id: number;
+  name: string;
+  parts: Movie[];
+};
+
+export type TitleExtras = {
+  trailer: TitleVideo | null;
+  certification: string | null;
+  tagline: string | null;
+  providers: WatchProviders | null;
+  backdrops: TitleImage[];
+  posters: TitleImage[];
+  similar: Movie[];
+  recommendations: Movie[];
+  seasons: SeasonSummary[];
+  franchise: { id: number; name: string } | null;
 };
 
 export type MoviePage = {

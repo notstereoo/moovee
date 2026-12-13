@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Poster } from "@/components/Poster";
+import { ReorderableFavorites } from "@/components/ReorderableFavorites";
 import { DEMO_MODE, demoMovies } from "@/lib/demo";
 import { listAllFavoriteTitles, listFavoritePeople } from "@/lib/favorites";
 import { appMediaId, profileUrl } from "@/lib/media";
@@ -22,13 +22,7 @@ export default async function FavoritesPage({
           ‹ Profile
         </Link>
         <h1 className="text-2xl font-bold">Favorites</h1>
-        <div className="grid grid-cols-3 gap-3 md:grid-cols-5">
-          {demoMovies.slice(0, 8).map((m) => (
-            <Link key={m.id} href={`/title/${m.id}`}>
-              <Poster movie={m} />
-            </Link>
-          ))}
-        </div>
+        <ReorderableFavorites movies={demoMovies.slice(0, 8)} />
       </div>
     );
   }
@@ -77,14 +71,7 @@ export default async function FavoritesPage({
         movies.length === 0 ? (
           <p className="text-[var(--secondary)]">No favorite titles yet</p>
         ) : (
-          <div className="grid grid-cols-3 gap-3 md:grid-cols-5">
-            {movies.map((m) => (
-              <Link key={m.id} href={`/title/${m.id}`}>
-                <Poster movie={m} />
-                <p className="mt-1 truncate text-xs font-medium">{m.title}</p>
-              </Link>
-            ))}
-          </div>
+          <ReorderableFavorites movies={movies} />
         )
       ) : people.length === 0 ? (
         <p className="text-[var(--secondary)]">No favorite people yet</p>
