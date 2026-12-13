@@ -75,7 +75,7 @@ export function CollectionCard({
       </div>
 
       {showsSave ? (
-        <span className={`showcase-save${mirrored ? " leading" : ""}`} aria-hidden>
+        <span className={`showcase-save${mirrored ? " leading" : ""}${isSaved ? " is-saved" : ""}`} aria-hidden>
           {isSaved ? "✓" : "+"}
         </span>
       ) : null}

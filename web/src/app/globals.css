@@ -5056,3 +5056,13 @@ select {
   font-size: 12px;
   font-weight: 500;
 }
+
+
+/* Сохранено: чёрная галочка на светлом круге (как в iOS), без синего. В конце файла, чтобы перебить :hover */
+.save-chip.is-saved,
+.glass-circle.is-saved,
+.showcase-save.is-saved {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: transparent;
+  color: #000;
+}

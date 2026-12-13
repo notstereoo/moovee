@@ -45,7 +45,7 @@ export function SaveCollectionButton({
       type="button"
       disabled={pending}
       onClick={toggle}
-      className="glass-circle"
+      className={`glass-circle${saved ? " is-saved" : ""}`}
       style={{ width: size, height: size, fontSize: size > 36 ? 18 : 14 }}
       aria-label={saved ? "Unsave collection" : "Save collection"}
       title={saved ? "Saved" : "Save"}
