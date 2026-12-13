@@ -135,6 +135,26 @@ export function getCuratedRow(id: string): { title: string; movies: Movie[] } | 
   return { title: entry.title, movies: curatedMovies(entry).slice(0, 12) };
 }
 
+/** Редакционные подборки: название → жанр → фильм → описание. */
+export function searchCuratedCollections(query: string): Collection[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const tag = q.startsWith("#") ? q.slice(1) : q;
+  const ranked: { rank: number; collection: Collection }[] = [];
+  for (const entry of entries) {
+    let rank: number | null = null;
+    if (entry.title.toLowerCase().includes(q)) rank = 0;
+    else if (entry.items.some((item) => item.genres.some((g) => g.toLowerCase().includes(q)))) rank = 1;
+    else if (entry.items.some((item) => item.title.toLowerCase().includes(q))) rank = 2;
+    else if (tag && entry.description.toLowerCase().includes(tag)) rank = 3;
+    if (rank != null) ranked.push({ rank, collection: curatedAsCollection(entry) });
+  }
+  ranked.sort(
+    (a, b) => a.rank - b.rank || a.collection.title.localeCompare(b.collection.title),
+  );
+  return ranked.map((row) => row.collection);
+}
+
 export function allCuratedCollections(series?: boolean): Collection[] {
   return entries
     .filter((e) => (series === undefined ? true : series ? e.kind === "tv" : e.kind === "movie"))

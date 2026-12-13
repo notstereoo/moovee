@@ -37,6 +37,15 @@ export function profileUrl(
   return `https://image.tmdb.org/t/p/${size}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+/** Публичный URL аватара в бакете `avatars`. */
+export function avatarPublicUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (path.startsWith("http")) return path;
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+  if (!base) return null;
+  return `${base}/storage/v1/object/public/avatars/${path.replace(/^\//, "")}`;
+}
+
 export function isValidUsername(name: string): boolean {
   return /^[a-z0-9_]{3,20}$/.test(name);
 }

@@ -1,39 +1,64 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import { ExpandableText } from "@/components/ExpandableText";
+import { MovieRow } from "@/components/MovieRow";
+import { EngagementBar } from "@/components/EngagementBar";
 import { RatingForm } from "@/components/RatingForm";
+import { SeasonEpisodes } from "@/components/SeasonEpisodes";
+import { StillsGallery } from "@/components/StillsGallery";
 import { TitleActions } from "@/components/TitleActions";
+import { WhereToWatch } from "@/components/WhereToWatch";
 import { DEMO_MODE, demoReviews } from "@/lib/demo";
+import { formatCertification } from "@/lib/discover";
 import { getAuthedClient } from "@/lib/auth";
 import { isFavorite, isInWatched } from "@/lib/favorites";
 import { backdropUrl, mediaParts, posterUrl, profileUrl, yearOf } from "@/lib/media";
 import { communityRating, listReviews, myRating } from "@/lib/reviews";
-import { detailsWithCredits } from "@/lib/tmdb";
-import type { Credit } from "@/lib/types";
+import { collectionParts, detailsWithCredits, titleExtras } from "@/lib/tmdb";
+import type { Credit, Movie } from "@/lib/types";
+
+function pickBackdrop(movie: Movie, paths: string[]): string | null {
+  const pool = paths.slice(0, 10).filter(Boolean);
+  if (!pool.length) return movie.backdropPath;
+  return pool[Math.floor(Math.random() * pool.length)] ?? movie.backdropPath;
+}
 
 export default async function TitlePage({ params }: { params: Promise<{ id: string }> }) {
   const { id: raw } = await params;
   const id = Number(raw);
   if (!Number.isFinite(id) || id === 0) notFound();
 
-  let movie;
-  let cast: Credit[] = [];
-  let crew: Credit[] = [];
+  let packed: Awaited<ReturnType<typeof detailsWithCredits>>;
+  let extras: Awaited<ReturnType<typeof titleExtras>> | null = null;
   try {
-    const packed = await detailsWithCredits(id);
-    movie = packed.movie;
-    cast = packed.cast.slice(0, 16);
-    crew = packed.crew
-      .filter((p) => p.job === "Director" || p.department === "Directing")
-      .slice(0, 8);
+    [packed, extras] = await Promise.all([
+      detailsWithCredits(id),
+      titleExtras(id).catch(() => null),
+    ]);
   } catch {
     notFound();
   }
 
+  const movie: Movie = {
+    ...packed.movie,
+    tagline: extras?.tagline ?? packed.movie.tagline ?? null,
+    certification: extras?.certification ?? packed.movie.certification ?? null,
+  };
+  const cast: Credit[] = packed.cast.slice(0, 16);
+  const crew: Credit[] = packed.crew
+    .filter((person) => person.job === "Director" || person.department === "Directing")
+    .slice(0, 8);
+
+  const franchise = extras?.franchise
+    ? await collectionParts(extras.franchise.id).catch(() => null)
+    : null;
+
   let community = { average: null as number | null, votes: 0 };
   let mine: { rating: number } | null = null;
-  let reviews = demoReviews.filter((r) => {
+  let reviews = demoReviews.filter((review) => {
     const parts = mediaParts(id);
-    return r.media_type === parts.mediaType && r.tmdb_id === parts.tmdbId;
+    return review.media_type === parts.mediaType && review.tmdb_id === parts.tmdbId;
   });
   let viewerId: string | null = null;
   let watched = false;
@@ -66,13 +91,32 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
     mine = { rating: 9 };
   }
 
-  const backdrop = backdropUrl(movie.backdropPath);
+  const backdrop = backdropUrl(pickBackdrop(movie, extras?.backdrops.map((image) => image.path) ?? []));
   const poster = posterUrl(movie.posterPath, "w500");
   const year = yearOf(movie);
+  const cert = formatCertification(movie.certification);
+  const runtimeLabel =
+    movie.runtime && movie.runtime > 0 ? (movie.id < 0 ? `${movie.runtime} min/ep` : `${movie.runtime} min`) : null;
+  const facts: { key: string; node: ReactNode }[] = [];
+  if (year) facts.push({ key: "year", node: year });
+  if (cert) {
+    facts.push({
+      key: "cert",
+      node: (
+        <span className="cert-chip" aria-label={`Age rating ${cert}`}>
+          {cert}
+        </span>
+      ),
+    });
+  }
+  if (runtimeLabel) facts.push({ key: "runtime", node: runtimeLabel });
+
+  const series = id < 0;
+  const showFranchise = (franchise?.parts.length ?? 0) > 1;
+  const showRails = showFranchise || (extras?.similar.length ?? 0) > 0 || (extras?.recommendations.length ?? 0) > 0;
 
   return (
     <div className="detail-dark min-h-screen">
-      {/* Backdrop */}
       <div className="relative aspect-[5/4] w-full overflow-hidden md:aspect-[21/9] md:max-h-[440px]">
         {backdrop ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -83,8 +127,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
         <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_35%,rgba(0,0,0,0.72)_78%,#000_100%)]" />
       </div>
 
-      {/* Content: mobile overlap −135; desktop sticky poster left */}
-      <div className="shell relative z-[1] -mt-[135px] pb-12 md:-mt-[180px]">
+      <div className="shell relative z-[1] -mt-[135px] pb-8 md:-mt-[180px]">
         <div className="md:grid md:grid-cols-[220px_minmax(0,1fr)] md:items-start md:gap-10">
           {poster ? (
             <div className="mx-auto mb-5 w-[205px] md:sticky md:top-20 md:mx-0 md:mb-0 md:w-[220px]">
@@ -96,7 +139,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
           ) : null}
 
           <div className="space-y-[18px] text-center md:pt-2 md:text-left">
-            {id < 0 ? (
+            {series ? (
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--secondary)]">
                 Series
               </p>
@@ -104,15 +147,23 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
             <h1 className="text-[28px] font-bold leading-[1.1] tracking-[-0.03em] md:text-[44px]">
               {movie.title}
             </h1>
-            <p className="text-[14px] text-[var(--secondary)]">
-              {[year, movie.runtime ? `${movie.runtime} min` : null].filter(Boolean).join(" · ")}
-            </p>
+            {facts.length ? (
+              <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-[14px] text-[var(--secondary)] md:justify-start">
+                {facts.map((fact, index) => (
+                  <span key={fact.key} className="inline-flex items-center gap-1.5">
+                    {index > 0 ? <span aria-hidden>·</span> : null}
+                    {fact.node}
+                  </span>
+                ))}
+              </p>
+            ) : null}
 
             <TitleActions
               movie={movie}
               viewerId={viewerId}
               initiallyWatched={watched}
               initiallyFavorite={favorite}
+              trailerKey={extras?.trailer?.key ?? null}
             />
 
             <div className="flex justify-center gap-3 md:justify-start">
@@ -135,12 +186,12 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
 
             {movie.genres?.length ? (
               <div className="flex flex-wrap justify-center gap-1.5 md:justify-start">
-                {movie.genres.map((g) => (
+                {movie.genres.map((genre) => (
                   <span
-                    key={g.id}
+                    key={genre.id}
                     className="rounded-full border border-white/35 px-[9px] py-1 text-xs font-medium"
                   >
-                    {g.name}
+                    {genre.name}
                   </span>
                 ))}
               </div>
@@ -150,12 +201,13 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
 
         <div className="mt-10 grid gap-8 md:grid-cols-[minmax(0,1.15fr)_minmax(280px,360px)] md:gap-10">
           <div className="space-y-8">
-            {movie.overview ? (
+            {movie.tagline || movie.overview ? (
               <section className="space-y-2">
                 <h2 className="text-[17px] font-semibold">Description</h2>
-                <p className="max-w-3xl text-[15px] leading-6 text-[var(--secondary)]">
-                  {movie.overview}
-                </p>
+                {movie.tagline ? (
+                  <p className="max-w-3xl text-[15px] italic leading-6 text-[var(--secondary)]">“{movie.tagline}”</p>
+                ) : null}
+                {movie.overview ? <ExpandableText text={movie.overview} /> : null}
               </section>
             ) : null}
 
@@ -163,29 +215,29 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
               <section className="space-y-3">
                 <h2 className="text-[17px] font-semibold">Cast</h2>
                 <div className="rail !px-0" style={{ paddingInline: 0 }}>
-                  {cast.map((p) => (
+                  {cast.map((person) => (
                     <Link
-                      key={`${p.id}-${p.character ?? ""}`}
-                      href={`/person/${p.id}`}
+                      key={`${person.id}-${person.character ?? ""}`}
+                      href={`/person/${person.id}`}
                       className="w-[88px] shrink-0 text-center"
                     >
                       <div className="mx-auto h-[88px] w-[88px] overflow-hidden rounded-full bg-[var(--bg-secondary)]">
-                        {profileUrl(p.profilePath) ? (
+                        {profileUrl(person.profilePath) ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
-                            src={profileUrl(p.profilePath) ?? ""}
+                            src={profileUrl(person.profilePath) ?? ""}
                             alt=""
                             className="h-full w-full object-cover"
                           />
                         ) : (
                           <div className="grid h-full place-items-center text-lg font-bold text-[var(--secondary)]">
-                            {p.name.slice(0, 1)}
+                            {person.name.slice(0, 1)}
                           </div>
                         )}
                       </div>
-                      <p className="mt-2 truncate text-xs font-semibold">{p.name}</p>
-                      {p.character ? (
-                        <p className="truncate text-[11px] text-[var(--secondary)]">{p.character}</p>
+                      <p className="mt-2 truncate text-xs font-semibold">{person.name}</p>
+                      {person.character ? (
+                        <p className="truncate text-[11px] text-[var(--secondary)]">{person.character}</p>
                       ) : null}
                     </Link>
                   ))}
@@ -197,14 +249,14 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
               <section className="space-y-3">
                 <h2 className="text-[17px] font-semibold">Crew</h2>
                 <div className="flex flex-wrap gap-2">
-                  {crew.map((p) => (
+                  {crew.map((person) => (
                     <Link
-                      key={`${p.id}-${p.job}`}
-                      href={`/person/${p.id}`}
+                      key={`${person.id}-${person.job}`}
+                      href={`/person/${person.id}`}
                       className="rounded-full border border-white/25 px-3 py-1.5 text-xs font-medium"
                     >
-                      {p.name}
-                      {p.job ? ` · ${p.job}` : ""}
+                      {person.name}
+                      {person.job ? ` · ${person.job}` : ""}
                     </Link>
                   ))}
                 </div>
@@ -232,6 +284,12 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
                         <span className="text-[var(--orange)]">★</span>
                       </div>
                       <p className="text-[14px] text-[var(--secondary)]">{review.body}</p>
+                      <EngagementBar
+                        target="review"
+                        id={review.id}
+                        ownerId={review.author_id}
+                        compact
+                      />
                     </li>
                   ))}
                 </ul>
@@ -244,10 +302,31 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
           </div>
         </div>
 
-        <p className="mt-10 text-center text-[11px] text-[var(--secondary)]">
-          This product uses the TMDB API but is not endorsed or certified by TMDB.
-        </p>
+        <div className="mt-10 space-y-10">
+          {extras?.providers ? <WhereToWatch providers={extras.providers} /> : null}
+          {series && extras?.seasons.length ? <SeasonEpisodes tvId={id} seasons={extras.seasons} /> : null}
+          {extras?.backdrops.length ? (
+            <StillsGallery paths={extras.backdrops.map((image) => image.path)} />
+          ) : null}
+        </div>
       </div>
+
+      {showRails ? (
+        <div className="title-rails">
+          {showFranchise && franchise ? (
+            <MovieRow title={franchise.name} movies={franchise.parts} highlightId={movie.id} />
+          ) : null}
+          <MovieRow
+            title={series ? "Similar series" : "Similar movies"}
+            movies={extras?.similar ?? []}
+          />
+          <MovieRow title="Recommended for you" movies={extras?.recommendations ?? []} />
+        </div>
+      ) : null}
+
+      <p className="shell pb-10 text-center text-[11px] text-[var(--secondary)]">
+        This product uses the TMDB API but is not endorsed or certified by TMDB.
+      </p>
     </div>
   );
 }

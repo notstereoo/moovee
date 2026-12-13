@@ -202,6 +202,29 @@ export async function profileSavesCount(
   return count ?? 0;
 }
 
+function usernameTerm(raw: string): string | null {
+  const q = raw.trim().replace(/^@+/, "").replace(/[%_\\,()*"]/g, "").trim();
+  return q ? `%${q}%` : null;
+}
+
+/** Пользователи по нику (`@query` и вкладка Users). */
+export async function searchProfiles(
+  supabase: SupabaseClient,
+  query: string,
+  limit = 20,
+): Promise<Profile[]> {
+  const pattern = usernameTerm(query);
+  if (!pattern) return [];
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .ilike("username", pattern)
+    .order("username")
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []) as Profile[];
+}
+
 export async function discoverProfiles(
   supabase: SupabaseClient,
   viewerId: string,

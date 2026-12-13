@@ -87,6 +87,32 @@ export async function collectionCardStats(
   return out;
 }
 
+function ilikeTerm(raw: string): string | null {
+  const q = raw.trim().replace(/^[@#]+/, "").replace(/[%_\\,()*"]/g, "").trim();
+  return q ? `%${q}%` : null;
+}
+
+/** Открытые подборки по названию. Системные (watch later / watched) не входят. */
+export async function searchPublicCollections(
+  supabase: SupabaseClient,
+  query: string,
+  limit = 24,
+): Promise<Collection[]> {
+  const pattern = ilikeTerm(query);
+  if (!pattern) return [];
+  const { data, error } = await supabase
+    .from("collections")
+    .select("*")
+    .eq("is_public", true)
+    .eq("is_watch_later", false)
+    .eq("is_watched", false)
+    .ilike("title", pattern)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []) as Collection[];
+}
+
 export async function getCollection(
   supabase: SupabaseClient,
   id: string,

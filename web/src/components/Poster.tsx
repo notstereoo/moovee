@@ -7,17 +7,19 @@ export function Poster({
   showMeta = true,
   saveSlot,
   wide = false,
+  highlight = false,
 }: {
   movie: Pick<Movie, "id" | "title" | "posterPath" | "releaseDate">;
   showMeta?: boolean;
   saveSlot?: React.ReactNode;
   wide?: boolean;
+  highlight?: boolean;
 }) {
   const src = posterUrl(movie.posterPath, wide ? "w500" : "w342");
   const year = yearOf(movie);
 
   return (
-    <article className={wide ? "poster-card poster-card-wide" : "poster-card"}>
+    <article className={`${wide ? "poster-card poster-card-wide" : "poster-card"}${highlight ? " is-current" : ""}`}>
       <div className="poster-frame">
         <Link href={`/title/${movie.id}`} className="poster-link" aria-label={movie.title}>
           <span className="poster">

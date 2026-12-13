@@ -8,7 +8,7 @@
 moovee/
   Novistar/     # iOS (SwiftUI)
   web/          # этот клиент (Next.js + React)
-  supabase/     # общая БД, мигра, edge-функции
+  supabase/     # общая БД, RLS, edge-функции
 ```
 
 Правило: схема данных меняется в `supabase/migrations`; UI каждого клиента — отдельно.
@@ -39,13 +39,15 @@ npm run dev
 
 - Вход / регистрация (тот же Supabase Auth + `username` в метаданных)
 - Home: ряды каталога через TMDB proxy
-- Search на Home (+ `/person/[id]`, cast на title)
-- Оценка и отзыв, Watched / Favorite / Save
-- Подборки: Mine / Saved / Discover, редактор тем (32 + custom), системные Watch later / Watched
-- Лента Following / Discover, лайки и комментарии к постам
-- Профиль: редактор, favorites, follows, публичный `/u/[username]`
-- Дизайн: adaptive collection themes, animated showcase blobs, glass actions, toast
+- Discover: свайп-колода, фильтры, Watch later / skip, локальная память вкуса
+- Search: Movies / Series / People / Collections / Users, история в `search_history`
+- Страница фильма: трейлер, where to watch, сезоны, галерея, франшиза, similar / recommended, возраст, tagline
+- Оценка и отзыв с лайками и комментариями
+- Подборки: Mine / Saved / Discover, лайки и комментарии, редактор тем, Watch later / Watched
+- Профиль: редактор, аватар (crop + Storage), баннер из пресета или кадра фильма, favorites с reorder, follows, `/u/[username]`
+- Settings: выход, удаление аккаунта
+- Дизайн: adaptive collection themes, glass actions, toast
 
-## Что позже
+## Паритет с iOS
 
-Трейлер-плеер, crop аватара из файла, seasons/episodes / watch providers, drag-reorder favorites.
+Один продукт и один бэкенд; UI не шарится. Лента постов снята с обеих сторон.

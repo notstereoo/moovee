@@ -10,10 +10,12 @@ export function MovieRow({
   title,
   movies,
   href,
+  highlightId,
 }: {
   title: string;
   movies: Movie[];
   href?: string;
+  highlightId?: number;
 }) {
   const [saveMovie, setSaveMovie] = useState<Movie | null>(null);
 
@@ -38,6 +40,7 @@ export function MovieRow({
           <Poster
             key={movie.id}
             movie={movie}
+            highlight={highlightId != null && movie.id === highlightId}
             saveSlot={<SaveChip onClick={() => setSaveMovie(movie)} />}
           />
         ))}

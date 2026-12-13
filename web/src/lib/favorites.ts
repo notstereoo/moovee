@@ -52,6 +52,25 @@ export async function listAllFavoriteTitles(supabase: SupabaseClient, userId: st
   return [...movies, ...series].sort((a, b) => a.position - b.position);
 }
 
+/** Переставить избранные тайтлы: position = индекс в новом порядке. */
+export async function reorderFavoriteTitles(
+  supabase: SupabaseClient,
+  userId: string,
+  ordered: { mediaType: "movie" | "tv"; tmdbId: number }[],
+): Promise<void> {
+  await Promise.all(
+    ordered.map(async (item, position) => {
+      const table = item.mediaType === "tv" ? "favorite_series" : "favorite_movies";
+      const { error } = await supabase
+        .from(table)
+        .update({ position })
+        .eq("user_id", userId)
+        .eq("tmdb_id", item.tmdbId);
+      if (error) throw error;
+    }),
+  );
+}
+
 export async function isFavorite(
   supabase: SupabaseClient,
   userId: string,

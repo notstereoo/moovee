@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Вкладка Discover: «что посмотрим сегодня?», затем свайп-карточки фильмов.
 struct DiscoverTab: View {
@@ -26,9 +27,20 @@ private struct DiscoverContent: View {
             case .swiping:
                 DiscoverDeck(model: model)
             case .empty:
-                message("No more movies for these filters", "Try changing the filters or start over.", action: ("Reset history", { model.resetHistory() }))
+                message(
+                    "Deck’s empty",
+                    "These vibes ran dry. Shake the filters or wipe history.",
+                    actions: [
+                        ("Tweaks", { showFilters = true }),
+                        ("Reset history", { model.resetHistory() }),
+                    ]
+                )
             case .failed(let text):
-                message("Could not load movies", text, action: ("Try again", { model.retry() }))
+                message(
+                    "Couldn’t load the deck",
+                    text,
+                    actions: [("Try again", { model.retry() })]
+                )
             }
         }
         .environment(\.colorScheme, .dark)
@@ -51,16 +63,30 @@ private struct DiscoverContent: View {
         }
         .sheet(isPresented: $showFilters) {
             DiscoverFilterSheet(filter: model.filter) { model.apply($0) }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
     }
 
-    private func message(_ title: LocalizedStringKey, _ text: String, action: (LocalizedStringKey, () -> Void)) -> some View {
+    private func message(
+        _ title: LocalizedStringKey,
+        _ text: String,
+        actions: [(LocalizedStringKey, () -> Void)]
+    ) -> some View {
         ZStack {
             DiscoverBackdrop(path: nil)
-            VStack(spacing: 12) {
+            VStack(spacing: 14) {
                 Text(title).font(.title3.bold())
                 Text(text).font(.subheadline).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
-                Button(action.0, action: action.1).buttonStyle(.borderedProminent).padding(.top, 6)
+                HStack(spacing: 10) {
+                    ForEach(Array(actions.enumerated()), id: \.offset) { index, item in
+                        Button(item.0, action: item.1)
+                            .buttonStyle(.borderedProminent)
+                            .tint(index == 0 ? .white : .white.opacity(0.35))
+                            .foregroundStyle(index == 0 ? .black : .white)
+                    }
+                }
+                .padding(.top, 6)
             }
             .foregroundStyle(.white).padding(32)
         }
@@ -101,6 +127,7 @@ private struct DiscoverIntro: View {
     let model: DiscoverViewModel
     @State private var selected: Set<Int> = []
     @State private var series = false
+    @State private var startPulse = 0
 
     var body: some View {
         ZStack {
@@ -108,8 +135,10 @@ private struct DiscoverIntro: View {
             VStack(alignment: .leading, spacing: 20) {
                 Spacer(minLength: 30)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("What do you want to watch today?").font(.largeTitle.bold()).fixedSize(horizontal: false, vertical: true)
-                    Text("Pick a mood or genre. Swipe right to save for later, left to skip.")
+                    Text("What are we watching?")
+                        .font(.largeTitle.bold())
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Pick genres. Swipe right to save, left to skip — feel it.")
                         .font(.subheadline).foregroundStyle(.white.opacity(0.7))
                 }
                 Picker("Type", selection: $series) {
@@ -117,6 +146,8 @@ private struct DiscoverIntro: View {
                     Text("Series").tag(true)
                 }
                 .pickerStyle(.segmented)
+                .sensoryFeedback(.selection, trigger: series)
+
                 ScrollView {
                     FlowLayout(spacing: 10) {
                         ForEach(DiscoverOptions.genres(series: series)) { genre in
@@ -124,7 +155,7 @@ private struct DiscoverIntro: View {
                             Button {
                                 if on { selected.remove(genre.id) } else { selected.insert(genre.id) }
                             } label: {
-                                Text(genre.name)
+                                Text("\(DiscoverOptions.genreEmoji(id: genre.id)) \(genre.name)")
                                     .font(.subheadline.weight(.semibold))
                                     .padding(.horizontal, 16).padding(.vertical, 10)
                                     .foregroundStyle(on ? Color.black : .white)
@@ -136,12 +167,19 @@ private struct DiscoverIntro: View {
                     }
                 }
                 .scrollIndicators(.hidden)
+
                 VStack(spacing: 10) {
-                    Button { go() } label: {
-                        Text(selected.isEmpty ? "Surprise me" : "Show me movies").font(.headline).frame(maxWidth: .infinity)
+                    Button {
+                        startPulse += 1
+                        go()
+                    } label: {
+                        Text(selected.isEmpty ? "Surprise me" : "Let’s go")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .tint(.white).foregroundStyle(.black)
+                    .sensoryFeedback(.success, trigger: startPulse)
                 }
                 .padding(.bottom, 8)
             }
@@ -161,70 +199,135 @@ private struct DiscoverDeck: View {
     @State private var drag: CGSize = .zero
     @State private var movieToSave: Movie?
     @State private var opened: Movie?
+    @State private var thresholdTick = 0
+    @State private var pastThreshold = false
+    @State private var commitTick = 0
+    @State private var skipTick = 0
+    @State private var bursts: [EmojiBurst] = []
     private let threshold: CGFloat = 110
 
     var body: some View {
         GeometryReader { geo in
-            VStack(spacing: 0) {
-                if let movie = model.current {
-                    Spacer(minLength: 54)
-                    card(movie)
-                        .frame(width: geo.size.width - 36)
-                    buttons(movie)
-                        .padding(.top, 10).padding(.bottom, 8)
+            ZStack {
+                VStack(spacing: 0) {
+                    if let movie = model.current {
+                        Spacer(minLength: 54)
+                        card(movie)
+                            .frame(width: geo.size.width - 36)
+                        buttons(movie)
+                            .padding(.top, 10).padding(.bottom, 8)
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+
+                ForEach(bursts) { burst in
+                    EmojiBurstView(burst: burst)
+                        .position(x: geo.size.width / 2, y: geo.size.height * 0.42)
+                        .allowsHitTesting(false)
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height)
         }
         .background { DiscoverBackdrop(path: model.current?.posterPath) }
         .navigationDestination(item: $opened) { MovieDetailView(movie: $0) }
         .sheet(item: $movieToSave, onDismiss: nil) { movie in
             SaveToCollectionSheet(movie: movie)
         }
+        .sensoryFeedback(.success, trigger: commitTick)
+        .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.85), trigger: skipTick)
+        .sensoryFeedback(.impact(weight: .medium), trigger: thresholdTick)
     }
 
     // MARK: Карточка
 
     private func card(_ movie: Movie) -> some View {
         let progress = max(-1, min(1, drag.width / threshold))
+        let showLater = progress > 0.25
+        let showSkip = progress < -0.25
         return DiscoverCardContent(movie: movie, facts: model.facts[movie.id], community: model.communityRating(for: movie))
-        .onTapGesture { opened = movie }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Opens the movie")
-        .id(movie.id)
-        .overlay(alignment: .topLeading) { stamp("WATCH LATER", color: .green, show: progress > 0.25).padding(26).rotationEffect(.degrees(-12)) }
-        .overlay(alignment: .topTrailing) { stamp("SKIP", color: .red, show: progress < -0.25).padding(26).rotationEffect(.degrees(12)) }
-        .offset(x: drag.width, y: drag.height * 0.3)
-        .rotationEffect(.degrees(Double(drag.width) / 22), anchor: .bottom)
-        .gesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { drag = $0.translation }
-                .onEnded { value in
-                    if value.translation.width > threshold || value.predictedEndTranslation.width > 320 {
-                        fling(to: 1) { model.watchLater() }
-                    } else if value.translation.width < -threshold || value.predictedEndTranslation.width < -320 {
-                        fling(to: -1) { model.skip() }
-                    } else {
-                        withAnimation(.spring(duration: 0.35)) { drag = .zero }
+            .onTapGesture { opened = movie }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Opens the movie")
+            .id(movie.id)
+            .overlay(alignment: .topLeading) {
+                stamp("HELL YES", color: .green, show: showLater, progress: progress)
+                    .padding(22)
+                    .rotationEffect(.degrees(-14))
+            }
+            .overlay(alignment: .topTrailing) {
+                stamp("NAH", color: .red, show: showSkip, progress: -progress)
+                    .padding(22)
+                    .rotationEffect(.degrees(14))
+            }
+            .offset(x: drag.width, y: drag.height * 0.3)
+            .rotationEffect(.degrees(Double(drag.width) / 22), anchor: .bottom)
+            .gesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { value in
+                        drag = value.translation
+                        let crossed = abs(value.translation.width) >= threshold
+                        if crossed && !pastThreshold {
+                            pastThreshold = true
+                            thresholdTick += 1
+                        } else if !crossed {
+                            pastThreshold = false
+                        }
                     }
-                }
-        )
-        .sensoryFeedback(.impact(weight: .light), trigger: abs(progress) >= 1)
+                    .onEnded { value in
+                        if value.translation.width > threshold || value.predictedEndTranslation.width > 280 {
+                            commit(direction: 1) { model.watchLater() }
+                        } else if value.translation.width < -threshold || value.predictedEndTranslation.width < -280 {
+                            commit(direction: -1) { model.skip() }
+                        } else {
+                            pastThreshold = false
+                            withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { drag = .zero }
+                        }
+                    }
+            )
     }
 
-    private func stamp(_ text: String, color: Color, show: Bool) -> some View {
-        Text(text).font(.title3.weight(.heavy)).foregroundStyle(color)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(color, lineWidth: 3))
-            .opacity(show ? 1 : 0)
+    private func stamp(_ text: String, color: Color, show: Bool, progress: CGFloat) -> some View {
+        let t = max(0, min(1, (progress - 0.25) / 0.75))
+        return Text(text)
+            .font(.title2.weight(.heavy))
+            .foregroundStyle(color)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(color, lineWidth: 3.5))
+            .scaleEffect(show ? 0.85 + 0.2 * t : 0.7)
+            .opacity(show ? Double(0.35 + 0.65 * t) : 0)
+            .animation(.spring(response: 0.28, dampingFraction: 0.72), value: show)
     }
 
-    private func fling(to direction: CGFloat, then action: @escaping () -> Void) {
-        withAnimation(.easeIn(duration: 0.22)) { drag = CGSize(width: direction * 600, height: drag.height) }
+    private func commit(direction: CGFloat, then action: @escaping () -> Void) {
+        spawnBurst(saving: direction > 0)
+        if direction > 0 {
+            commitTick += 1
+        } else {
+            skipTick += 1
+        }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+            drag = CGSize(width: direction * 640, height: drag.height * 0.35)
+        }
         Task {
-            try? await Task.sleep(for: .milliseconds(200))
+            try? await Task.sleep(for: .milliseconds(220))
             action()
             drag = .zero
+            pastThreshold = false
+        }
+    }
+
+    private func spawnBurst(saving: Bool) {
+        let symbols = saving
+            ? ["🔥", "💚", "⏰", "✨", "🎬"]
+            : ["👋", "💨", "🙈", "➡️", "💤"]
+        let burst = EmojiBurst(
+            id: UUID(),
+            symbols: symbols.shuffled(),
+            tint: saving ? .green : .red
+        )
+        bursts.append(burst)
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            bursts.removeAll { $0.id == burst.id }
         }
     }
 
@@ -232,14 +335,21 @@ private struct DiscoverDeck: View {
 
     private func buttons(_ movie: Movie) -> some View {
         HStack(spacing: 18) {
-            round("xmark", tint: .red, size: 58, label: "Not interested") { fling(to: -1) { model.skip() } }
-            round("rectangle.stack.badge.plus", tint: .white, size: 46, label: "Save to collection") { movieToSave = movie }
+            round("xmark", tint: .red, size: 58, label: "Not interested") {
+                commit(direction: -1) { model.skip() }
+            }
+            round("rectangle.stack.badge.plus", tint: .white, size: 46, label: "Save to collection") {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                movieToSave = movie
+            }
             ShareLink(item: TitleLink.shareText(for: movie), preview: SharePreview(movie.title)) {
                 Image(systemName: "square.and.arrow.up").font(.title3.weight(.semibold)).foregroundStyle(.white)
                     .frame(width: 46, height: 46).glassCircle()
             }
             .accessibilityLabel("Share")
-            round("clock.fill", tint: .green, size: 58, label: "Watch later") { fling(to: 1) { model.watchLater() } }
+            round("clock.fill", tint: .green, size: 58, label: "Watch later") {
+                commit(direction: 1) { model.watchLater() }
+            }
         }
     }
 
@@ -249,6 +359,41 @@ private struct DiscoverDeck: View {
                 .frame(width: size, height: size).glassCircle()
         }
         .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Emoji burst
+
+private struct EmojiBurst: Identifiable {
+    let id: UUID
+    let symbols: [String]
+    let tint: Color
+}
+
+private struct EmojiBurstView: View {
+    let burst: EmojiBurst
+    @State private var launched = false
+
+    var body: some View {
+        ZStack {
+            ForEach(Array(burst.symbols.prefix(5).enumerated()), id: \.offset) { index, symbol in
+                let angle = Double(index) / 5.0 * .pi * 2 - .pi / 2
+                let radius: CGFloat = launched ? 78 + CGFloat(index % 2) * 18 : 8
+                Text(symbol)
+                    .font(.system(size: launched ? 28 : 14))
+                    .opacity(launched ? 0 : 1)
+                    .offset(
+                        x: launched ? CGFloat(cos(angle)) * radius : 0,
+                        y: launched ? CGFloat(sin(angle)) * radius - 20 : 0
+                    )
+                    .scaleEffect(launched ? 1.15 : 0.4)
+            }
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.68)) {
+                launched = true
+            }
+        }
     }
 }
 
@@ -307,7 +452,7 @@ private struct DiscoverCardContent: View {
     }
 }
 
-// MARK: - Фильтры
+// MARK: - Фильтры (кастомный sheet)
 
 struct DiscoverFilterSheet: View {
     @State var filter: DiscoverFilter
@@ -317,101 +462,89 @@ struct DiscoverFilterSheet: View {
     @State private var actorQuery = ""
     @State private var actorName: String?
     @State private var actorResults: [PersonSummary] = []
+    @State private var applyPulse = 0
+    @State private var chipPulse = 0
 
     private let ages = ["G", "PG", "PG-13", "R", "NC-17"]
-    private let runtimes: [(title: LocalizedStringKey, max: Int?)] = [("Any", nil), ("Under 90 min", 90), ("Under 2 hours", 120), ("Under 3 hours", 180)]
+    private let ratingSnacks: [(title: String, value: Double)] = [
+        ("Any", 0), ("6+", 6), ("7+", 7), ("8+", 8),
+    ]
+    private let runtimeSnacks: [(title: String, max: Int?)] = [
+        ("Any", nil), ("< 90m", 90), ("< 2h", 120), ("< 3h", 180),
+    ]
+
+    private var selectedEraId: String {
+        for era in DiscoverOptions.eras {
+            if filter.yearFrom == era.from && filter.yearTo == era.to { return era.id }
+        }
+        if filter.yearFrom != nil || filter.yearTo != nil { return "custom" }
+        return "any"
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Type") {
-                    Picker("Type", selection: $filter.series) {
-                        Text("Movies").tag(false)
-                        Text("Series").tag(true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    typeSection
+                    sectionTitle("Genres")
+                    genreChips
+                    sectionTitle("Era")
+                    eraChips
+                    if selectedEraId == "custom" {
+                        yearSteppers
                     }
-                    .pickerStyle(.segmented)
-                }
-                Section("Genres") {
-                    FlowLayout(spacing: 8) {
-                        ForEach(DiscoverOptions.genres(series: filter.series)) { genre in
-                            let on = filter.genres.contains(genre.id)
-                            Button {
-                                if on { filter.genres.removeAll { $0 == genre.id } } else { filter.genres.append(genre.id) }
-                            } label: {
-                                Text(genre.name).font(.footnote.weight(.medium))
-                                    .padding(.horizontal, 12).padding(.vertical, 7)
-                                    .foregroundStyle(on ? Color(.systemBackground) : .primary)
-                                    .background(on ? Color.primary : .clear, in: Capsule())
-                                    .overlay(Capsule().stroke(Color.primary.opacity(on ? 0 : 0.3)))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                if !filter.series {
-                    Section("Actor") {
-                        if let actorName {
-                            HStack {
-                                Text(actorName)
-                                Spacer()
-                                Button("Remove") { filter.withCast = nil; self.actorName = nil }
-                            }
-                        } else {
-                            TextField("Search actors", text: $actorQuery).autocorrectionDisabled()
-                            ForEach(actorResults.prefix(5)) { p in
-                                Button(p.name) {
-                                    filter.withCast = p.id; actorName = p.name; actorQuery = ""; actorResults = []
-                                }
-                            }
-                        }
-                    }
-                    Section("Age rating") {
-                        Picker("Up to", selection: $filter.maxCertification) {
-                            Text("Any").tag(String?.none)
-                            ForEach(ages, id: \.self) { Text($0).tag(String?.some($0)) }
-                        }
+                    sectionTitle("Minimum rating")
+                    ratingChips
+                    sectionTitle("Length")
+                    runtimeChips
+                    sectionTitle("Language")
+                    languageChips
+                    if !filter.series {
+                        sectionTitle("Age rating")
+                        ageChips
+                        actorBlock
                     }
                 }
-                Section("Year") {
-                    Picker("From", selection: $filter.yearFrom) {
-                        Text("Any").tag(Int?.none)
-                        ForEach(DiscoverOptions.years, id: \.self) { Text(String($0)).tag(Int?.some($0)) }
-                    }
-                    Picker("To", selection: $filter.yearTo) {
-                        Text("Any").tag(Int?.none)
-                        ForEach(DiscoverOptions.years, id: \.self) { Text(String($0)).tag(Int?.some($0)) }
-                    }
-                }
-                Section("Minimum rating") {
-                    Stepper(filter.minRating == 0 ? String(localized: "Any") : String(format: "%.1f+", filter.minRating),
-                            value: $filter.minRating, in: 0...9, step: 0.5)
-                }
-                Section("Length") {
-                    Picker("Length", selection: $filter.maxRuntime) {
-                        ForEach(runtimes, id: \.max) { Text($0.title).tag($0.max) }
-                    }
-                }
-                Section("Language") {
-                    Picker("Original language", selection: $filter.language) {
-                        Text("Any").tag(String?.none)
-                        ForEach(DiscoverOptions.languages, id: \.code) { Text($0.name).tag(String?.some($0.code)) }
-                    }
-                }
-                Section {
-                    Button("Reset filters", role: .destructive) {
-                        filter = DiscoverFilter(series: filter.series); actorName = nil
-                    }
-                }
+                .padding(20)
+                .padding(.bottom, 88)
             }
-            .navigationTitle("Filters")
+            .background(Color(red: 0.07, green: 0.06, blue: 0.1).ignoresSafeArea())
+            .navigationTitle("Tune it")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") { onApply(filter); dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Reset") {
+                        filter = DiscoverFilter(series: filter.series)
+                        actorName = nil
+                        actorQuery = ""
+                        chipPulse += 1
+                    }
+                    .foregroundStyle(.secondary)
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    applyPulse += 1
+                    onApply(filter)
+                    dismiss()
+                } label: {
+                    Text("Apply")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.white)
+                .foregroundStyle(.black)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(.ultraThinMaterial)
+                .sensoryFeedback(.success, trigger: applyPulse)
+            }
+            .sensoryFeedback(.selection, trigger: chipPulse)
             .task(id: actorQuery) {
                 let q = actorQuery.trimmingCharacters(in: .whitespaces)
                 guard q.count >= 2 else { actorResults = []; return }
@@ -421,8 +554,212 @@ struct DiscoverFilterSheet: View {
             }
             .onChange(of: filter.series) { _, series in
                 filter.genres = []
-                if series { filter.withCast = nil; filter.maxCertification = nil; actorName = nil }
+                if series {
+                    filter.withCast = nil
+                    filter.maxCertification = nil
+                    actorName = nil
+                }
             }
         }
+        .preferredColorScheme(.dark)
+    }
+
+    // MARK: Sections
+
+    private var typeSection: some View {
+        Picker("Type", selection: $filter.series) {
+            Text("Movies").tag(false)
+            Text("Series").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .sensoryFeedback(.selection, trigger: filter.series)
+    }
+
+    private var genreChips: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(DiscoverOptions.genres(series: filter.series)) { genre in
+                let on = filter.genres.contains(genre.id)
+                DiscoverSnackChip(
+                    title: "\(DiscoverOptions.genreEmoji(id: genre.id)) \(genre.name)",
+                    selected: on
+                ) {
+                    if on {
+                        filter.genres.removeAll { $0 == genre.id }
+                    } else {
+                        filter.genres.append(genre.id)
+                    }
+                    chipPulse += 1
+                }
+            }
+        }
+    }
+
+    private var eraChips: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(DiscoverOptions.eras, id: \.id) { era in
+                DiscoverSnackChip(title: era.title, selected: selectedEraId == era.id) {
+                    filter.yearFrom = era.from
+                    filter.yearTo = era.to
+                    chipPulse += 1
+                }
+            }
+        }
+    }
+
+    private var yearSteppers: some View {
+        HStack(spacing: 12) {
+            yearNudge(title: "From", value: $filter.yearFrom, fallback: 1980)
+            yearNudge(title: "To", value: $filter.yearTo, fallback: Calendar.current.component(.year, from: .now))
+        }
+    }
+
+    private func yearNudge(title: String, value: Binding<Int?>, fallback: Int) -> some View {
+        let current = value.wrappedValue ?? fallback
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button {
+                    value.wrappedValue = max(1950, current - 1)
+                    chipPulse += 1
+                } label: {
+                    Image(systemName: "minus").frame(width: 36, height: 36)
+                }
+                .buttonStyle(.bordered)
+                Text(String(current))
+                    .font(.headline.monospacedDigit())
+                    .frame(minWidth: 52)
+                Button {
+                    let maxYear = Calendar.current.component(.year, from: .now) + 1
+                    value.wrappedValue = min(maxYear, current + 1)
+                    chipPulse += 1
+                } label: {
+                    Image(systemName: "plus").frame(width: 36, height: 36)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var ratingChips: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(ratingSnacks, id: \.value) { snack in
+                DiscoverSnackChip(title: snack.title, selected: filter.minRating == snack.value) {
+                    filter.minRating = snack.value
+                    chipPulse += 1
+                }
+            }
+        }
+    }
+
+    private var runtimeChips: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(runtimeSnacks, id: \.title) { snack in
+                DiscoverSnackChip(title: snack.title, selected: filter.maxRuntime == snack.max && filter.minRuntime == nil) {
+                    filter.minRuntime = nil
+                    filter.maxRuntime = snack.max
+                    chipPulse += 1
+                }
+            }
+        }
+    }
+
+    private var languageChips: some View {
+        FlowLayout(spacing: 8) {
+            DiscoverSnackChip(title: "Any", selected: filter.language == nil) {
+                filter.language = nil
+                chipPulse += 1
+            }
+            ForEach(DiscoverOptions.languages, id: \.code) { lang in
+                DiscoverSnackChip(title: lang.name, selected: filter.language == lang.code) {
+                    filter.language = lang.code
+                    chipPulse += 1
+                }
+            }
+        }
+    }
+
+    private var ageChips: some View {
+        FlowLayout(spacing: 8) {
+            DiscoverSnackChip(title: "Any", selected: filter.maxCertification == nil) {
+                filter.maxCertification = nil
+                chipPulse += 1
+            }
+            ForEach(ages, id: \.self) { age in
+                DiscoverSnackChip(title: age, selected: filter.maxCertification == age) {
+                    filter.maxCertification = age
+                    chipPulse += 1
+                }
+            }
+        }
+    }
+
+    private var actorBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Actor")
+            if let actorName {
+                HStack {
+                    Text(actorName).font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button("Clear") {
+                        filter.withCast = nil
+                        self.actorName = nil
+                        chipPulse += 1
+                    }
+                    .font(.subheadline.weight(.semibold))
+                }
+                .padding(12)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                TextField("Search actors", text: $actorQuery)
+                    .textFieldStyle(.plain)
+                    .padding(12)
+                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .autocorrectionDisabled()
+                ForEach(actorResults.prefix(5)) { person in
+                    Button {
+                        filter.withCast = person.id
+                        actorName = person.name
+                        actorQuery = ""
+                        actorResults = []
+                        chipPulse += 1
+                    } label: {
+                        Text(person.name)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func sectionTitle(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white.opacity(0.55))
+    }
+}
+
+// MARK: - Chip
+
+private struct DiscoverSnackChip: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .foregroundStyle(selected ? Color.black : .white)
+                .background(selected ? Color.white : Color.white.opacity(0.1), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(selected ? 0 : 0.18)))
+        }
+        .buttonStyle(.plain)
     }
 }

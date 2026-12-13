@@ -1,9 +1,11 @@
 "use client";
 
+import { Play } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { SaveToCollection } from "./SaveToCollection";
 import { toast } from "./Toast";
+import { TrailerModal } from "./TrailerModal";
 import { createClient } from "@/lib/supabase/client";
 import { toggleFavorite, toggleWatched } from "@/lib/favorites";
 import { rememberFavoriteForBurst } from "@/lib/logoBurst";
@@ -14,15 +16,18 @@ export function TitleActions({
   viewerId,
   initiallyWatched = false,
   initiallyFavorite = false,
+  trailerKey = null,
 }: {
   movie: Movie;
   viewerId: string | null;
   initiallyWatched?: boolean;
   initiallyFavorite?: boolean;
+  trailerKey?: string | null;
 }) {
   const router = useRouter();
   const [watched, setWatched] = useState(initiallyWatched);
   const [favorite, setFavorite] = useState(initiallyFavorite);
+  const [trailerOpen, setTrailerOpen] = useState(false);
   const [pending, start] = useTransition();
 
   function onWatched() {
@@ -67,23 +72,12 @@ export function TitleActions({
   }
 
   return (
-    <div className="flex items-center justify-center gap-[18px] md:justify-start">
-      <button
-        type="button"
-        className={`glass-circle${watched ? " is-on text-[var(--green)]" : ""}`}
-        title="Watched"
-        aria-label="Watched"
-        disabled={!viewerId || pending}
-        onClick={onWatched}
-      >
-        <EyeIcon />
-      </button>
-      <SaveToCollection movie={movie} variant="glass" />
+    <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start md:gap-[18px]">
       <button
         type="button"
         className={`glass-circle text-[var(--pink)]${favorite ? " is-on" : ""}`}
         title="Favorite"
-        aria-label="Favorite"
+        aria-label={favorite ? "Remove from favorites" : "Add to favorites"}
         disabled={!viewerId || pending}
         onClick={onFavorite}
       >
@@ -98,6 +92,28 @@ export function TitleActions({
       >
         <StarIcon />
       </button>
+      {trailerKey ? (
+        <button type="button" className="glass-pill" aria-label="Trailer" onClick={() => setTrailerOpen(true)}>
+          <Play size={15} fill="currentColor" strokeWidth={2} aria-hidden />
+          <span className="glass-pill-label" aria-hidden>
+            Trailer
+          </span>
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={`glass-circle${watched ? " is-on text-[var(--green)]" : ""}`}
+        title="Watched"
+        aria-label="Watched"
+        disabled={!viewerId || pending}
+        onClick={onWatched}
+      >
+        <EyeIcon />
+      </button>
+      <SaveToCollection movie={movie} variant="glass" />
+      {trailerOpen && trailerKey ? (
+        <TrailerModal videoKey={trailerKey} onClose={() => setTrailerOpen(false)} />
+      ) : null}
     </div>
   );
 }
