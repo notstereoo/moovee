@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useLogoEmojiBurst } from "./LogoEmojiBurst";
 import { RoomInviteBanner } from "./RoomInviteBanner";
 import { ThemeToggle } from "./ThemeToggle";
+import { SaveDialogHost } from "./SaveToCollection";
 import { ToastHost } from "./Toast";
 
 const tabs = [
@@ -160,6 +161,7 @@ export function AppChrome({ demo = false }: { demo?: boolean }) {
           <ThemeToggle className="nav-theme" />
         </div>
       </nav>
+      <SaveDialogHost />
       <ToastHost />
       <RoomInviteBanner />
       {logoBurstLayer}

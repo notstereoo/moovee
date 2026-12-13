@@ -372,7 +372,7 @@ export function RoomSwipeScreen({
       </div>
 
       {saving ? (
-        <SaveToCollection movie={saving} variant="controlled" open onOpenChange={(open) => !open && setSaving(null)} />
+        <SaveToCollection movie={saving} open onOpenChange={(open) => !open && setSaving(null)} />
       ) : null}
       {trailer ? <TrailerModal videoKey={trailer} onClose={() => setTrailer(null)} /> : null}
     </div>

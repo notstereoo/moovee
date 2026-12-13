@@ -276,6 +276,19 @@ select {
   }
 }
 
+.save-button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* Галочка видна без наведения: это состояние, а не действие */
+.save-chip.is-saved {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* ——— chrome ——— */
 
 .soft-top {
@@ -408,6 +421,18 @@ select {
 .page-head-seg {
   width: 210px;
   flex-shrink: 0;
+}
+
+.collections-seg {
+  width: 100%;
+  max-width: 520px;
+}
+
+.collections-seg a {
+  display: grid;
+  place-items: center;
+  padding-inline: 4px;
+  line-height: 1.2;
 }
 
 .compose-bar {
@@ -1194,7 +1219,7 @@ select {
   position: fixed;
   left: 50%;
   bottom: calc(var(--tab-h) + 44px);
-  z-index: 80;
+  z-index: 95;
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -1212,6 +1237,7 @@ select {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
   font-size: 14px;
   font-weight: 550;
+  white-space: nowrap;
   animation: toast-in 0.28s var(--ease);
 }
 
@@ -1268,17 +1294,6 @@ select {
     grid-template-columns: 1fr 1fr;
     gap: 18px;
   }
-}
-
-.system-block {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 120px;
-  padding: 14px;
-  border-radius: 28px;
-  border: 1px solid var(--separator);
-  background: var(--bg-elevated);
 }
 
 .collection-detail {
@@ -2705,6 +2720,19 @@ select {
 }
 
 /* ——— sheets / save picker ——— */
+
+.save-confirm {
+  padding: 8px 4px;
+  text-align: center;
+}
+
+.save-confirm-title {
+  font-weight: 700;
+}
+
+.sheet-link.is-danger {
+  color: var(--red);
+}
 
 .sheet-scrim {
   position: fixed;

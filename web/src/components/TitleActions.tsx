@@ -3,7 +3,7 @@
 import { Play } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { SaveToCollection } from "./SaveToCollection";
+import { SaveButton } from "./SaveToCollection";
 import { toast } from "./Toast";
 import { TrailerModal } from "./TrailerModal";
 import { createClient } from "@/lib/supabase/client";
@@ -110,7 +110,7 @@ export function TitleActions({
       >
         <EyeIcon />
       </button>
-      <SaveToCollection movie={movie} variant="glass" />
+      <SaveButton movie={movie} className="glass-circle text-lg font-light" />
       {trailerOpen && trailerKey ? (
         <TrailerModal videoKey={trailerKey} onClose={() => setTrailerOpen(false)} />
       ) : null}

@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Poster, SaveChip } from "./Poster";
-import { SaveToCollection } from "./SaveToCollection";
+import { Poster } from "./Poster";
+import { SaveButton } from "./SaveToCollection";
 import type { Movie } from "@/lib/types";
 
 export function MovieRow({
@@ -17,8 +16,6 @@ export function MovieRow({
   href?: string;
   highlightId?: number;
 }) {
-  const [saveMovie, setSaveMovie] = useState<Movie | null>(null);
-
   if (!movies.length) return null;
 
   return (
@@ -41,20 +38,10 @@ export function MovieRow({
             key={movie.id}
             movie={movie}
             highlight={highlightId != null && movie.id === highlightId}
-            saveSlot={<SaveChip onClick={() => setSaveMovie(movie)} />}
+            saveSlot={<SaveButton movie={movie} className="save-chip" />}
           />
         ))}
       </div>
-      {saveMovie ? (
-        <SaveToCollection
-          movie={saveMovie}
-          variant="controlled"
-          open
-          onOpenChange={(open) => {
-            if (!open) setSaveMovie(null);
-          }}
-        />
-      ) : null}
     </section>
   );
 }

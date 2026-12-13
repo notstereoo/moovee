@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { collectionTitle } from "@/lib/collections";
 import { posterUrl } from "@/lib/media";
 import { filmsText, savesText, themeCssVars, themeForId } from "@/lib/themes";
 import type { Collection } from "@/lib/types";
@@ -44,7 +45,7 @@ export function CollectionCard({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={coverSrc} alt="" className="showcase-cover" />
         ) : (
-          <span className="showcase-fallback">{collection.title.slice(0, 1).toUpperCase()}</span>
+          <span className="showcase-fallback">{collectionTitle(collection).slice(0, 1).toUpperCase()}</span>
         )}
         <span className="showcase-wash" />
         <span className="showcase-scrim" />
@@ -52,7 +53,7 @@ export function CollectionCard({
 
       <div className="showcase-content">
         <div className="showcase-info">
-          <h3>{collection.title}</h3>
+          <h3>{collectionTitle(collection)}</h3>
           <p className="meta">
             {!collection.is_public ? "Private · " : null}
             {filmsText(count)} · {savesText(saves)}

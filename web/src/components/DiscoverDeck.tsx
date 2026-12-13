@@ -14,6 +14,7 @@ import {
 import { DiscoverTunePanel } from "./DiscoverTunePanel";
 import "./rooms.css";
 import { SaveToCollection } from "./SaveToCollection";
+import { setMovieSaved } from "@/lib/savedStore";
 import { toast } from "./Toast";
 import {
   activeFilterCount,
@@ -41,6 +42,7 @@ import {
 import { DEMO_MODE } from "@/lib/demo";
 import {
   addMovieToCollection,
+  collectionIdsContainingMovie,
   ensureSystemCollections,
   listMyCollections,
   removeMovieFromCollection,
@@ -160,6 +162,7 @@ export function DiscoverDeck() {
   const exclusionsReady = useRef(false);
   const exclusionsLoading = useRef<Promise<void> | null>(null);
   const watchLaterIdRef = useRef<string | null>(null);
+  const wasSavedRef = useRef<Promise<boolean>>(Promise.resolve(true));
 
   useEffect(() => {
     queueRef.current = queue;
@@ -599,8 +602,10 @@ export function DiscoverDeck() {
     });
   }
 
-  async function persistSave(movie: Movie) {
-    if (DEMO_MODE || !userIdRef.current) return;
+  /** Возвращает, был ли фильм сохранён ещё до свайпа: такую отмена не трогает. */
+  async function persistSave(movie: Movie): Promise<boolean> {
+    if (DEMO_MODE || !userIdRef.current) return false;
+    let wasSaved = true;
     try {
       const supabase = createClient();
       let wlId = watchLaterIdRef.current;
@@ -610,10 +615,16 @@ export function DiscoverDeck() {
         wlId = cols.find((c) => c.is_watch_later)?.id ?? null;
         watchLaterIdRef.current = wlId;
       }
-      if (wlId) await addMovieToCollection(supabase, wlId, movie);
+      if (wlId) {
+        const ids = await collectionIdsContainingMovie(supabase, userIdRef.current, movie);
+        wasSaved = ids.size > 0;
+        await addMovieToCollection(supabase, wlId, movie);
+        setMovieSaved(movie.id, true);
+      }
     } catch {
       toast("Could not save");
     }
+    return wasSaved;
   }
 
   async function persistSkip(movie: Movie) {
@@ -642,7 +653,7 @@ export function DiscoverDeck() {
     if (!movie) return;
     bumpSaveStreak(movie);
     advance(movie, "save");
-    void persistSave(movie);
+    wasSavedRef.current = persistSave(movie);
   }
 
   function skipNow() {
@@ -654,9 +665,10 @@ export function DiscoverDeck() {
     void persistSkip(movie);
   }
 
-  function savedElsewhere() {
+  function savedElsewhere(wasSaved: boolean) {
     const movie = queueRef.current[0];
     if (!movie) return;
+    wasSavedRef.current = Promise.resolve(wasSaved);
     bumpSaveStreak(movie);
     advance(movie, "save");
   }
@@ -694,7 +706,11 @@ export function DiscoverDeck() {
           wlId = cols.find((c) => c.is_watch_later)?.id ?? null;
           watchLaterIdRef.current = wlId;
         }
-        if (wlId) await removeMovieFromCollection(supabase, wlId, item.movie);
+        // Удаление из «Saved» чистит и все подборки, поэтому убираем только то, что добавил этот свайп.
+        if (wlId && !(await wasSavedRef.current)) {
+          await removeMovieFromCollection(supabase, wlId, item.movie);
+          setMovieSaved(item.movie.id, false);
+        }
       } catch {
         /* ignore */
       }
@@ -1124,16 +1140,15 @@ export function DiscoverDeck() {
       {(changeMovie || current) && (
         <SaveToCollection
           movie={changeMovie ?? current!}
-          variant="controlled"
           open={saveOpen}
           onOpenChange={(open) => {
             setSaveOpen(open);
             if (!open) setChangeMovie(null);
           }}
-          onSaved={() => {
+          onSaved={(wasSaved) => {
             if (changeMovie) return;
             setSaveOpen(false);
-            savedElsewhere();
+            savedElsewhere(wasSaved);
           }}
         />
       )}

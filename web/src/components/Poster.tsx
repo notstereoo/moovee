@@ -42,20 +42,3 @@ export function Poster({
     </article>
   );
 }
-
-export function SaveChip({ onClick }: { onClick?: () => void }) {
-  return (
-    <button
-      type="button"
-      className="save-chip"
-      aria-label="Save"
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onClick?.();
-      }}
-    >
-      +
-    </button>
-  );
-}

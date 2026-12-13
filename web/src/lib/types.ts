@@ -132,6 +132,7 @@ export type CollectionItem = {
   media_type: MediaType;
   tmdb_id: number;
   position: number;
+  added_at?: string;
   media?: {
     title: string;
     year: string | null;

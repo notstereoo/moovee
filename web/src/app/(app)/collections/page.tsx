@@ -1,20 +1,31 @@
 import Link from "next/link";
 import { CollectionCard } from "@/components/CollectionCard";
 import { CreateCollectionForm } from "@/components/CreateCollectionForm";
-import { PosterFan } from "@/components/PosterFan";
+import { Poster } from "@/components/Poster";
 import { SaveCollectionButton } from "@/components/SaveCollectionButton";
+import { SaveButton } from "@/components/SaveToCollection";
 import {
+  backfillSaved,
   collectionCardStats,
   ensureSystemCollections,
   getCollectionItems,
+  itemMovie,
   listMyCollections,
   type CollectionCardStats,
 } from "@/lib/collections";
 import { allCuratedCollections, getCuratedEntry } from "@/lib/curated";
-import { DEMO_MODE, demoCollections, demoItems } from "@/lib/demo";
+import { DEMO_MODE, demoCollections, demoItems, demoMovieById } from "@/lib/demo";
 import { getAuthedClient } from "@/lib/auth";
 import { listCommunityCollections, listSavedCollections } from "@/lib/social";
-import type { Collection } from "@/lib/types";
+import type { Collection, CollectionItem } from "@/lib/types";
+
+// «discover» — не вкладка: туда ведёт ссылка с главной.
+const TABS = [
+  { id: "mine", label: "My collections" },
+  { id: "collections", label: "Saved collections" },
+  { id: "saved", label: "Saved" },
+  { id: "watched", label: "Watched" },
+] as const;
 
 export default async function CollectionsPage({
   searchParams,
@@ -22,14 +33,17 @@ export default async function CollectionsPage({
   searchParams: Promise<{ tab?: string; kind?: string }>;
 }) {
   const params = await searchParams;
-  const tab = params.tab === "saved" || params.tab === "discover" ? params.tab : "mine";
+  const tab =
+    params.tab === "discover"
+      ? "discover"
+      : (TABS.find((t) => t.id === params.tab)?.id ?? "mine");
   const series = params.kind === "tv";
 
   let viewerId: string | null = null;
   let collections = demoCollections;
   let saved: Collection[] = [];
   let community: Collection[] = [];
-  let systemPosters: Record<string, (string | null)[]> = {};
+  let movieItems: CollectionItem[] = [];
   let savedIds = new Set<string>();
   let statsById: Record<string, CollectionCardStats> = {};
 
@@ -40,23 +54,20 @@ export default async function CollectionsPage({
       if (tab === "mine") {
         await ensureSystemCollections(supabase, user.id);
         collections = await listMyCollections(supabase, user.id);
-        const system = collections.filter((c) => c.is_watch_later || c.is_watched);
-        const mineOnly = collections.filter((c) => !c.is_watch_later && !c.is_watched);
-        await Promise.all([
-          ...system.map(async (c) => {
-            const items = await getCollectionItems(supabase, c.id).catch(() => []);
-            systemPosters[c.id] = items
-              .map((i) => i.media?.poster_path ?? null)
-              .filter(Boolean)
-              .slice(0, 5);
-          }),
-          collectionCardStats(supabase, mineOnly).then((s) => {
-            statsById = s;
-          }),
-        ]);
-      } else if (tab === "saved") {
+        statsById = await collectionCardStats(
+          supabase,
+          collections.filter((c) => !c.is_watch_later && !c.is_watched),
+        );
+      } else if (tab === "collections") {
         saved = await listSavedCollections(supabase, user.id).catch(() => []);
         statsById = await collectionCardStats(supabase, saved);
+      } else if (tab === "saved" || tab === "watched") {
+        await ensureSystemCollections(supabase, user.id);
+        if (tab === "saved") await backfillSaved(supabase, user.id).catch(() => {});
+        const list = (await listMyCollections(supabase, user.id)).find((c) =>
+          tab === "saved" ? c.is_watch_later : c.is_watched,
+        );
+        if (list) movieItems = await getCollectionItems(supabase, list.id);
       } else {
         community = await listCommunityCollections(supabase, user.id).catch(() => []);
         statsById = await collectionCardStats(supabase, community);
@@ -74,11 +85,10 @@ export default async function CollectionsPage({
       }
     }
   } else {
-    systemPosters = Object.fromEntries(
-      demoCollections
-        .filter((c) => c.is_watch_later || c.is_watched)
-        .map((c) => [c.id, (demoItems[c.id] ?? []).map((x) => x.media?.poster_path ?? null)]),
+    const system = demoCollections.find((c) =>
+      tab === "saved" ? c.is_watch_later : tab === "watched" ? c.is_watched : false,
     );
+    movieItems = system ? (demoItems[system.id] ?? []) : [];
     statsById = Object.fromEntries(
       demoCollections.map((c) => [
         c.id,
@@ -91,9 +101,14 @@ export default async function CollectionsPage({
     );
   }
 
-  const watchLater = collections.find((c) => c.is_watch_later);
-  const watched = collections.find((c) => c.is_watched);
   const mine = collections.filter((c) => !c.is_watch_later && !c.is_watched);
+  // Новые сверху, как в приложении.
+  const movies = [...movieItems]
+    .sort((a, b) => (b.added_at ?? "").localeCompare(a.added_at ?? ""))
+    .map((item) => {
+      const movie = itemMovie(item);
+      return demoMovieById(movie.id) ?? movie;
+    });
 
   return (
     <div>
@@ -106,53 +121,23 @@ export default async function CollectionsPage({
           {!DEMO_MODE ? <CreateCollectionForm /> : null}
         </div>
         <div className="shell page-head-tabs">
-          <div className="segmented page-head-seg">
-            <Link href="/collections" className={tab === "mine" ? "active" : undefined}>
-              Mine
-            </Link>
-            <Link href="/collections?tab=saved" className={tab === "saved" ? "active" : undefined}>
-              Saved
-            </Link>
-            <Link
-              href="/collections?tab=discover"
-              className={tab === "discover" ? "active" : undefined}
-            >
-              Discover
-            </Link>
-          </div>
+          <nav className="segmented collections-seg" aria-label="Collections sections">
+            {TABS.map((t) => (
+              <Link
+                key={t.id}
+                href={t.id === "mine" ? "/collections" : `/collections?tab=${t.id}`}
+                className={tab === t.id ? "active" : undefined}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </nav>
         </div>
       </header>
 
       <div className="shell space-y-[18px] py-4 md:py-2">
         {tab === "mine" ? (
           <>
-            <div className="grid gap-3 md:grid-cols-2 md:gap-4">
-              {watchLater ? (
-                <SystemBlock
-                  href={`/collections/${watchLater.id}`}
-                  title="Watch later"
-                  empty="Movies you save for later"
-                  paths={
-                    DEMO_MODE
-                      ? (demoItems[watchLater.id] ?? []).map((i) => i.media?.poster_path)
-                      : systemPosters[watchLater.id] ?? [watchLater.cover_poster_path]
-                  }
-                />
-              ) : null}
-              {watched ? (
-                <SystemBlock
-                  href={`/collections/${watched.id}`}
-                  title="Watched"
-                  empty="Movies you have already seen"
-                  paths={
-                    DEMO_MODE
-                      ? (demoItems[watched.id] ?? []).map((i) => i.media?.poster_path)
-                      : systemPosters[watched.id] ?? [watched.cover_poster_path]
-                  }
-                />
-              ) : null}
-            </div>
-
             {mine.length === 0 ? (
               <p className="py-8 text-center text-[var(--secondary)]">
                 No collections yet — tap <strong>New collection</strong> above
@@ -174,12 +159,31 @@ export default async function CollectionsPage({
           </>
         ) : null}
 
-        {tab === "saved" ? (
+        {tab === "saved" || tab === "watched" ? (
+          movies.length === 0 ? (
+            <p className="py-10 text-center text-[var(--secondary)]">
+              {tab === "saved" ? "Movies you save" : "Movies you have already seen"}
+            </p>
+          ) : (
+            <div className="grid grid-cols-3 gap-2.5 md:grid-cols-6 md:gap-4">
+              {movies.map((movie) => (
+                <Poster
+                  key={movie.id}
+                  movie={movie}
+                  wide
+                  saveSlot={<SaveButton movie={movie} className="save-chip" />}
+                />
+              ))}
+            </div>
+          )
+        ) : null}
+
+        {tab === "collections" ? (
           saved.length === 0 && !DEMO_MODE ? (
             <p className="py-10 text-center text-[var(--secondary)]">No saved collections</p>
           ) : (
             <div className="cards-stack">
-              {(DEMO_MODE ? demoCollections.slice(0, 2) : saved).map((c, i) => (
+              {(DEMO_MODE ? demoCollections.filter((c) => !c.is_watch_later && !c.is_watched) : saved).map((c, i) => (
                 <CollectionCard
                   key={c.id}
                   collection={c}
@@ -269,42 +273,5 @@ export default async function CollectionsPage({
         ) : null}
       </div>
     </div>
-  );
-}
-
-function SystemBlock({
-  href,
-  title,
-  empty,
-  paths,
-}: {
-  href: string;
-  title: string;
-  empty: string;
-  paths: (string | null | undefined)[];
-}) {
-  const has = paths.filter(Boolean).length > 0;
-  return (
-    <Link href={href} className="system-block">
-      {has ? (
-        <PosterFan paths={paths} title={title} mainWidth={72} glow />
-      ) : (
-        <div
-          className="grid place-items-center rounded-[12px] bg-[var(--bg-secondary)] text-[var(--secondary)]"
-          style={{ width: 72, height: 108 }}
-        >
-          ···
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="row-title">
-          <h2 className="title3">{title}</h2>
-          <span className="chev">›</span>
-        </div>
-        <p className="mt-1 text-[13px] text-[var(--secondary)]">
-          {has ? `${paths.filter(Boolean).length} films` : empty}
-        </p>
-      </div>
-    </Link>
   );
 }

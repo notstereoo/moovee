@@ -1,22 +1,44 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { mediaParts, yearOf } from "./media";
+import { appMediaId, mediaParts, yearOf } from "./media";
 import type { Collection, CollectionItem, Movie } from "./types";
+
+/** Название для экрана. У системной «Saved» в базе может лежать старое «Watch later». */
+export function collectionTitle(c: Pick<Collection, "title" | "is_watch_later">): string {
+  return c.is_watch_later ? "Saved" : c.title;
+}
+
+export function itemMovie(item: CollectionItem): Movie {
+  const id = appMediaId(item.media_type, item.tmdb_id);
+  return {
+    id,
+    title: item.media?.title ?? `Title ${item.tmdb_id}`,
+    overview: null,
+    posterPath: item.media?.poster_path ?? null,
+    backdropPath: null,
+    releaseDate: item.media?.year ?? null,
+    voteAverage: null,
+    runtime: null,
+    genres: null,
+  };
+}
 
 export async function ensureSystemCollections(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<void> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("collections")
     .select("id, is_watch_later, is_watched")
     .eq("owner_id", userId);
+  // Без этого ошибка чтения выглядела бы как «списков нет» и создала бы второй «Saved».
+  if (error) throw error;
 
   const rows = data ?? [];
   if (!rows.some((c) => c.is_watch_later)) {
     await supabase.from("collections").insert({
       id: crypto.randomUUID(),
       owner_id: userId,
-      title: "Watch later",
+      title: "Saved",
       details: "",
       is_public: false,
       is_watch_later: true,
@@ -126,7 +148,7 @@ function ilikeTerm(raw: string): string | null {
   return q ? `%${q}%` : null;
 }
 
-/** Открытые подборки по названию. Системные (watch later / watched) не входят. */
+/** Открытые подборки по названию. Системные (saved / watched) не входят. */
 export async function searchPublicCollections(
   supabase: SupabaseClient,
   query: string,
@@ -226,12 +248,35 @@ export async function upsertMedia(supabase: SupabaseClient, movie: Movie) {
   }
 }
 
-export async function addMovieToCollection(
+export async function savedCollectionId(
   supabase: SupabaseClient,
-  collectionId: string,
-  movie: Movie,
-) {
-  await upsertMedia(supabase, movie);
+  userId: string,
+): Promise<string> {
+  await ensureSystemCollections(supabase, userId);
+  const { data, error } = await supabase
+    .from("collections")
+    .select("id")
+    .eq("owner_id", userId)
+    .eq("is_watch_later", true)
+    .order("created_at", { ascending: true })
+    .limit(1);
+  if (error) throw error;
+  const id = data?.[0]?.id as string | undefined;
+  if (!id) throw new Error("Saved list missing");
+  return id;
+}
+
+async function collectionFlags(supabase: SupabaseClient, collectionId: string) {
+  const { data, error } = await supabase
+    .from("collections")
+    .select("owner_id, is_watch_later, is_watched")
+    .eq("id", collectionId)
+    .single();
+  if (error) throw error;
+  return data as Pick<Collection, "owner_id" | "is_watch_later" | "is_watched">;
+}
+
+async function insertItem(supabase: SupabaseClient, collectionId: string, movie: Movie) {
   const { mediaType, tmdbId } = mediaParts(movie.id);
 
   const { data: existing } = await supabase
@@ -267,18 +312,115 @@ export async function addMovieToCollection(
   }
 }
 
+/** Всё, что лежит в своих подборках, есть и в «Saved». «Watched» — отдельный список. */
+export async function addMovieToCollection(
+  supabase: SupabaseClient,
+  collectionId: string,
+  movie: Movie,
+) {
+  await upsertMedia(supabase, movie);
+  const target = await collectionFlags(supabase, collectionId);
+  await insertItem(supabase, collectionId, movie);
+  if (target.is_watch_later || target.is_watched) return;
+  await insertItem(supabase, await savedCollectionId(supabase, target.owner_id), movie);
+}
+
+/** Удаление из «Saved» убирает фильм и из всех своих подборок. */
 export async function removeMovieFromCollection(
   supabase: SupabaseClient,
   collectionId: string,
   movie: Movie,
 ) {
   const { mediaType, tmdbId } = mediaParts(movie.id);
-  const { error } = await supabase
-    .from("collection_items")
-    .delete()
-    .eq("collection_id", collectionId)
-    .eq("media_type", mediaType)
-    .eq("tmdb_id", tmdbId);
+  const target = await collectionFlags(supabase, collectionId);
+  const remove = async (ids: string[]) => {
+    const { error } = await supabase
+      .from("collection_items")
+      .delete()
+      .in("collection_id", ids)
+      .eq("media_type", mediaType)
+      .eq("tmdb_id", tmdbId);
+    if (error) throw error;
+  };
+
+  if (target.is_watch_later) {
+    // Сначала из подборок: при сбое на полпути «Saved» остаётся надмножеством.
+    const others = await ownCollectionIds(supabase, target.owner_id);
+    const rest = others.filter((id) => id !== collectionId);
+    if (rest.length > 0) await remove(rest);
+  } else if (!target.is_watched) {
+    // Из «Saved» фильм не пропадает, даже если был добавлен в подборку ещё до этого правила.
+    await insertItem(supabase, await savedCollectionId(supabase, target.owner_id), movie);
+  }
+  await remove([collectionId]);
+}
+
+/** Свои списки, кроме «Watched»: именно они делают фильм «сохранённым». */
+async function ownCollectionIds(supabase: SupabaseClient, userId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("collections")
+    .select("id")
+    .eq("owner_id", userId)
+    .eq("is_watched", false);
+  if (error) throw error;
+  return (data ?? []).map((c) => c.id as string);
+}
+
+type ItemRef = Pick<CollectionItem, "collection_id" | "media_type" | "tmdb_id" | "position"> & {
+  added_at: string;
+};
+
+/** Все записи из списков, старые сначала (PostgREST отдаёт не больше 1000 строк за раз). */
+async function itemRefs(supabase: SupabaseClient, collectionIds: string[]): Promise<ItemRef[]> {
+  const out: ItemRef[] = [];
+  if (collectionIds.length === 0) return out;
+  const page = 1000;
+  for (let from = 0; ; from += page) {
+    const { data, error } = await supabase
+      .from("collection_items")
+      .select("collection_id, media_type, tmdb_id, added_at, position")
+      .in("collection_id", collectionIds)
+      .order("added_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + page - 1);
+    if (error) throw error;
+    out.push(...((data ?? []) as ItemRef[]));
+    if (!data || data.length < page) return out;
+  }
+}
+
+/** id фильмов (сериалы отрицательные), сохранённых пользователем. */
+export async function savedMovieIds(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<Set<number>> {
+  const refs = await itemRefs(supabase, await ownCollectionIds(supabase, userId));
+  return new Set(refs.map((r) => appMediaId(r.media_type, r.tmdb_id)));
+}
+
+/** Дописывает в «Saved» фильмы из своих подборок, сохранённые до появления этого правила. */
+export async function backfillSaved(supabase: SupabaseClient, userId: string): Promise<void> {
+  const savedId = await savedCollectionId(supabase, userId);
+  const refs = await itemRefs(supabase, await ownCollectionIds(supabase, userId));
+  const saved = refs.filter((r) => r.collection_id === savedId);
+  const have = new Set(saved.map((r) => appMediaId(r.media_type, r.tmdb_id)));
+  let position = saved.reduce((max, r) => Math.max(max, r.position), -1);
+  const missing = refs.flatMap((r) => {
+    const id = appMediaId(r.media_type, r.tmdb_id);
+    if (have.has(id)) return [];
+    have.add(id);
+    position += 1;
+    return {
+      id: crypto.randomUUID(),
+      collection_id: savedId,
+      media_type: r.media_type,
+      tmdb_id: r.tmdb_id,
+      added_at: r.added_at,
+      position,
+    };
+  });
+  if (missing.length === 0) return;
+  const { error } = await supabase.from("collection_items").insert(missing);
   if (error) throw error;
 }
 

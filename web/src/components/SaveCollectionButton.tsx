@@ -31,7 +31,7 @@ export function SaveCollectionButton({
         const supabase = createClient();
         if (next) await saveCollection(supabase, viewerId, collectionId);
         else await unsaveCollection(supabase, viewerId, collectionId);
-        toast(next ? "Saved" : "Removed from Saved");
+        toast(next ? "Added to Saved collections" : "Removed from Saved collections");
         router.refresh();
       } catch {
         setSaved(!next);

@@ -5,7 +5,13 @@ import { EngagementBar } from "@/components/EngagementBar";
 import { PosterFan } from "@/components/PosterFan";
 import { SaveCollectionButton } from "@/components/SaveCollectionButton";
 import { getAuthedClient } from "@/lib/auth";
-import { getCollection, getCollectionItems, upsertMedia } from "@/lib/collections";
+import {
+  collectionTitle,
+  getCollection,
+  getCollectionItems,
+  itemMovie,
+  upsertMedia,
+} from "@/lib/collections";
 import {
   curatedAsCollection,
   curatedMovies,
@@ -13,7 +19,7 @@ import {
   isCuratedCollectionId,
 } from "@/lib/curated";
 import { DEMO_MODE, demoCollections, demoItems, demoMovieById } from "@/lib/demo";
-import { appMediaId, posterUrl, yearOf } from "@/lib/media";
+import { posterUrl, yearOf } from "@/lib/media";
 import { isCollectionSaved } from "@/lib/social";
 import { details } from "@/lib/tmdb";
 import { filmsText, themeCssVars, themeForId } from "@/lib/themes";
@@ -111,20 +117,8 @@ export default async function CollectionDetailPage({
 
   if (!curated) {
     movies = items.map((item) => {
-      const movieId = appMediaId(item.media_type, item.tmdb_id);
-      return (
-        demoMovieById(movieId) ?? {
-          id: movieId,
-          title: item.media?.title ?? `Title ${item.tmdb_id}`,
-          overview: null,
-          posterPath: item.media?.poster_path ?? null,
-          backdropPath: null,
-          releaseDate: item.media?.year ?? null,
-          voteAverage: null,
-          runtime: null,
-          genres: null,
-        }
-      );
+      const movie = itemMovie(item);
+      return demoMovieById(movie.id) ?? movie;
     });
   }
 
@@ -139,6 +133,7 @@ export default async function CollectionDetailPage({
     if (filled.coverPath) collection = { ...collection, cover_poster_path: filled.coverPath };
   }
 
+  const title = collectionTitle(collection);
   const theme = themeForId(collection.theme_id, collection.title);
   const coverPaths = [
     collection.cover_poster_path,
@@ -163,20 +158,20 @@ export default async function CollectionDetailPage({
         <header className="collection-hero">
           <div className="collection-hero-art">
             {coverPaths.length > 1 ? (
-              <PosterFan paths={coverPaths} title={collection.title} mainWidth={112} glow />
+              <PosterFan paths={coverPaths} title={title} mainWidth={112} glow />
             ) : heroCover ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={heroCover} alt="" className="collection-hero-cover" />
             ) : (
               <div className="collection-hero-cover collection-hero-cover-empty">
-                {collection.title.slice(0, 1).toUpperCase()}
+                {title.slice(0, 1).toUpperCase()}
               </div>
             )}
           </div>
 
           <div className="collection-hero-main">
             <div className="collection-hero-copy">
-              <h1 className="collection-title">{collection.title}</h1>
+              <h1 className="collection-title">{title}</h1>
               <p className="collection-meta">
                 {filmsText(movies.length)} · {collection.is_public ? "Public" : "Private"}
               </p>
