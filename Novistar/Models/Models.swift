@@ -211,7 +211,7 @@ final class MovieCollection {
 
     /// Название для экрана. У встроенных подборок в базе может лежать старое («Watch later»).
     var displayTitle: String {
-        if isWatchLater { return String(localized: "Saved") }
+        if isWatchLater { return String(localized: "All Saved") }
         return title
     }
 

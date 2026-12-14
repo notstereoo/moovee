@@ -160,7 +160,7 @@ private struct SaveToCollectionContent: View {
         .padding(.horizontal, 10).padding(.vertical, 6)
     }
 
-    /// Выбор подборки: отклик, подсказка внизу и автоматическое закрытие окна.
+    /// Выбор подборки: отклик и отметка в строке. Окно не закрывается само — только «Done» или свайп вниз.
     private func choose(_ c: MovieCollection) {
         if c.isWatchLater, model.contains(c), model.mine.contains(where: model.contains) {
             confirmUnsave = c
@@ -186,9 +186,5 @@ private struct SaveToCollectionContent: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
         ToastCenter.shared.show(message)
-        Task {
-            try? await Task.sleep(for: .milliseconds(350))
-            dismiss()
-        }
     }
 }

@@ -208,26 +208,8 @@ private struct ProfileContent: View {
         }
     }
 
-    /// Переключатель разделов: две «таблетки», выбранная залита.
     private var sectionPicker: some View {
-        HStack(spacing: 6) {
-            ForEach(ProfileSection.allCases) { item in
-                let on = item == section
-                Button {
-                    withAnimation(.snappy(duration: 0.25)) { section = item }
-                } label: {
-                    Text(item.title)
-                        .font(.footnote.weight(on ? .bold : .medium))
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .foregroundStyle(on ? Color(.systemBackground) : .primary)
-                        .background(on ? Color.primary : Color.primary.opacity(0.08), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
+        PillPicker(selection: $section, options: ProfileSection.allCases) { Text($0.title) }
     }
 
     private var collectionsSection: some View {

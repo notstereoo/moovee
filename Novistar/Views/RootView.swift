@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     @Environment(AppSession.self) private var session
@@ -46,12 +47,16 @@ struct MainTabView: View {
                 tab = new
             })
         ) {
-            FeedView().tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
-            DiscoverTab().tabItem { Label("Discover", systemImage: "sparkles.rectangle.stack") }.tag(Tab.discover)
-            CollectionsView().tabItem { Label("Collections", systemImage: "square.grid.2x2") }.tag(Tab.collections)
-            SearchTab(focusTick: searchFocusTick).tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
-            ProfileTab().tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
+            // Внутри вкладок возвращаем синий: малиновый нужен только меню. (tint(nil) его не сбрасывает.)
+            FeedView().tint(Color.blue).tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
+            DiscoverTab().tint(Color.blue).tabItem { Label("Discover", systemImage: "sparkles.rectangle.stack") }.tag(Tab.discover)
+            CollectionsView().tint(Color.blue).tabItem { Label("Collections", systemImage: "square.grid.2x2") }.tag(Tab.collections)
+            SearchTab(focusTick: searchFocusTick).tint(Color.blue)
+                .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
+            ProfileTab().tint(Color.blue).tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
         }
+        .tint(Color.brand)
+        .modifier(MinimizingTabBar())
         // В Discover снизу свои кнопки: подсказка с «Change» не должна их закрывать.
         .overlay(alignment: .bottom) { ToastHost(bottom: tab == .discover ? 165 : 100) }
         // Подборки других людей и свои с другого устройства: обновляем при возврате в приложение и при открытии вкладки.
@@ -79,6 +84,114 @@ struct MainTabView: View {
                 _ = await (collections, favorites, people, reviews)
             }
         }
+    }
+}
+
+/// Системное меню сворачивается в кружок, когда листаем вниз (iOS 26). Само оно раскрывается только нажатием
+/// или у самого верха списка, поэтому по движению пальца вниз «нажимаем» на кружок сами: тогда раскрытие идёт
+/// той же системной анимацией, что и сворачивание.
+private struct MinimizingTabBar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .tabBarMinimizeBehavior(.onScrollDown)
+                .background(ScrollDirectionObserver { TabBarExpander.expand() })
+        } else {
+            content
+        }
+    }
+}
+
+@MainActor
+private enum TabBarExpander {
+    private static var lastExpand = Date.distantPast
+
+    static func expand() {
+        // Пока идёт раскрытие, второй раз не нажимаем: по уже открытой вкладке это перемотало бы список наверх.
+        guard Date().timeIntervalSince(lastExpand) > 0.8, let button = button() else { return }
+        lastExpand = Date()
+        button.sendActions(for: .primaryActionTriggered)
+    }
+
+    private static func button() -> UIControl? {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let tabBar = window?.rootViewController.flatMap(tabs)?.tabBar else { return nil }
+        return collapsedButton(of: tabBar)
+    }
+
+    private static func tabs(in controller: UIViewController) -> UITabBarController? {
+        if let tabs = controller as? UITabBarController { return tabs }
+        return controller.children.lazy.compactMap { tabs(in: $0) }.first
+    }
+
+    /// Свёрнутое меню — маленькая круглая подложка с одной кнопкой. Ищем по форме, а не по внутренним именам
+    /// системы: если в новой iOS меню устроят иначе, просто ничего не найдём (нажатие на кружок останется).
+    private static func collapsedButton(of tabBar: UITabBar) -> UIControl? {
+        let circle = tabBar.subviews.first {
+            !$0.isHidden && $0.alpha > 0.01 && $0.bounds.width > 30 && $0.bounds.width < 80
+                && abs($0.bounds.width - $0.bounds.height) < 2
+        }
+        return circle.flatMap(firstControl)
+    }
+
+    private static func firstControl(in view: UIView) -> UIControl? {
+        if let control = view as? UIControl { return control }
+        return view.subviews.lazy.compactMap { firstControl(in: $0) }.first
+    }
+}
+
+/// Следит за вертикальной прокруткой по всему окну, не мешая ей и нажатиям: сообщает, когда палец идёт вниз
+/// (листаем назад, к началу списка).
+private struct ScrollDirectionObserver: UIViewRepresentable {
+    let onScrollBack: () -> Void
+
+    func makeUIView(context: Context) -> ObserverView { ObserverView() }
+    func updateUIView(_ view: ObserverView, context: Context) { view.onScrollBack = onScrollBack }
+
+    final class ObserverView: UIView, UIGestureRecognizerDelegate {
+        var onScrollBack: () -> Void = {}
+        private weak var scrollView: UIScrollView?
+        private lazy var pan: UIPanGestureRecognizer = {
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(moved))
+            pan.cancelsTouchesInView = false
+            pan.delaysTouchesEnded = false
+            pan.delegate = self
+            return pan
+        }()
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            pan.view?.removeGestureRecognizer(pan)
+            window?.addGestureRecognizer(pan)
+        }
+
+        @objc private func moved(_ pan: UIPanGestureRecognizer) {
+            guard let window, window.rootViewController?.presentedViewController == nil else { return }
+            if pan.state == .began {
+                scrollView = Self.verticalScrollView(at: pan.location(in: window), in: window)
+            }
+            guard pan.state == .changed, scrollView != nil else { return }
+            let move = pan.translation(in: window)
+            guard abs(move.y) > abs(move.x), abs(move.y) > 12 else { return }
+            if move.y > 0 { onScrollBack() }
+        }
+
+        /// Прокрутка под пальцем, которой есть куда листаться по вертикали (горизонтальные ряды пропускаются).
+        private static func verticalScrollView(at point: CGPoint, in window: UIWindow) -> UIScrollView? {
+            var view = window.hitTest(point, with: nil)
+            while let current = view {
+                if let scroll = current as? UIScrollView, scroll.contentSize.height > scroll.bounds.height + 40 {
+                    return scroll
+                }
+                view = current.superview
+            }
+            return nil
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool { true }
     }
 }
 

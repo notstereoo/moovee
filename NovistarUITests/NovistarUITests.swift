@@ -79,9 +79,10 @@ final class NovistarUITests: XCTestCase {
         title.typeText("My collection")
         app.buttons["Save"].tap()
 
-        // Окно выбора закрывается само после сохранения в новую подборку.
+        // Окно выбора само не закрывается — закрываем кнопкой.
+        app.buttons["Done"].tap()
         let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Saved'")).firstMatch
-        XCTAssertTrue(saved.waitForExistence(timeout: 8), "the check mark appears and the sheet closes by itself")
+        XCTAssertTrue(saved.waitForExistence(timeout: 8), "the check mark appears after the sheet is closed")
 
         tab("Collections")
         XCTAssertTrue(app.staticTexts["My collection"].waitForExistence(timeout: 5))

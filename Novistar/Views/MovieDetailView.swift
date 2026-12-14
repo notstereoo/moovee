@@ -12,24 +12,35 @@ private struct MovieDetailContent: View {
     @Bindable var model: MovieDetailViewModel
     @State private var showReviewEditor = false
     @State private var trailer: TrailerLink?
+    @State private var depth: CGFloat = 0
+    @Environment(\.colorScheme) private var colorScheme
 
     private var shown: Movie { model.shown }
+    /// Обложка — та же, что была на карточке, по которой открыли: не подменяется после загрузки описания.
+    private var posterPath: String? { model.movie.posterPath ?? model.shown.posterPath }
     private var hasHeader: Bool { !model.extrasFinished || model.headerPath != nil }
+    /// Светлая тема: вместо резкого кадра сверху — большая обложка на размытом фоне.
+    private var light: Bool { colorScheme == .light }
+    private var edgeToEdge: Bool { light || hasHeader }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if hasHeader { DetailHeader(path: model.headerPath) }
-                headerBlock
-                    .padding(.top, hasHeader ? -135 : 0)
-                    .padding(.horizontal)
-                genreChips
-                    .padding(.horizontal)
-                actionRow
-                    .padding(.top, 2)
-                    .padding(.horizontal, 8)
-                ratingBoxes
-                    .padding(.horizontal)
+                if !light && hasHeader { DetailHeader(path: model.headerPath) }
+                VStack(alignment: .leading, spacing: 16) {
+                    headerBlock
+                        .padding(.top, light ? 108 : hasHeader ? -135 : 0)
+                        .padding(.horizontal)
+                    genreChips
+                        .padding(.horizontal)
+                    actionRow
+                        .padding(.top, 2)
+                        .padding(.horizontal, 8)
+                    ratingBoxes
+                        .padding(.horizontal)
+                }
+                // Светлая тема: за всем верхом, до самого описания, лежит размытая обложка.
+                .background { if light { BlurredHeader(path: posterPath) } }
 
                 VStack(alignment: .leading, spacing: 16) {
                     if model.isLoading && model.detail == nil {
@@ -58,19 +69,17 @@ private struct MovieDetailContent: View {
                 }
                 .padding(.horizontal)
             }
-            .padding(.top, hasHeader ? 0 : 16)
+            .padding(.top, edgeToEdge ? 0 : 16)
             .padding(.bottom)
         }
         .coordinateSpace(name: DetailHeader.scrollSpace)
-        // Страница фильма всегда тёмная. Не `preferredColorScheme`: он переопределяет тему всего окна и после ухода
-        // со страницы иногда «залипает», из-за чего смена светлой/тёмной темы в приложении не срабатывает.
-        .environment(\.colorScheme, .dark)
-        .background(Color(.systemBackground).environment(\.colorScheme, .dark).ignoresSafeArea())
-        .toolbarColorScheme(.dark, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .tabBar)
-        .ignoresSafeArea(edges: hasHeader ? .top : [])
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .navigationTitle(hasHeader ? "" : shown.title)
+        .background(Color(.systemBackground).ignoresSafeArea())
+        .toolbarColorScheme(colorScheme == .dark ? .dark : nil, for: .navigationBar)
+        .ignoresSafeArea(edges: edgeToEdge ? .top : [])
+        // Как на главной: в покое кадр чистый, размытие сверху проявляется при прокрутке.
+        .reportsScrollDepth($depth)
+        .softTopEdge(strength: min(1, max(0, (depth - 6) / 50)), height: 110)
+        .navigationTitle(edgeToEdge ? "" : shown.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { moreMenu }
@@ -87,8 +96,8 @@ private struct MovieDetailContent: View {
 
     private var headerBlock: some View {
         VStack(spacing: 12) {
-            PosterImage(path: shown.posterPath, title: shown.title, size: .w500)
-                .frame(width: 205)
+            PosterImage(path: posterPath, title: shown.title, size: .w500)
+                .frame(width: light ? 268 : 205)
                 .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
             Text(shown.title).font(.title.bold()).multilineTextAlignment(.center)
             if shown.isSeries {
@@ -99,12 +108,16 @@ private struct MovieDetailContent: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Две одинаковые рамки под кнопками: оценка пользователей Novistar (синяя звезда) и TMDB.
+    /// Две одинаковые рамки под кнопками: оценка пользователей Novistar (малиновая звезда) и TMDB.
     private var ratingBoxes: some View {
         HStack(spacing: 12) {
-            ratingBox(
-                tint: .blue, value: model.communityRating.map { String(format: "%.1f", $0.average) } ?? "—",
-                caption: "Novistar")
+            Button { showReviewEditor = true } label: {
+                ratingBox(
+                    tint: .brand, value: model.communityRating.map { String(format: "%.1f", $0.average) } ?? "—",
+                    caption: "Novistar", tappable: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(model.myReview == nil ? "Rate" : "My review")
             if let r = shown.voteAverage, r > 0 {
                 ratingBox(tint: .orange, value: String(format: "%.1f", r), caption: "TMDB")
             }
@@ -112,8 +125,10 @@ private struct MovieDetailContent: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func ratingBox(tint: Color, value: String, caption: String) -> some View {
-        VStack(spacing: 3) {
+    /// `tappable`: яркая рамка показывает, что на неё можно нажать.
+    private func ratingBox(tint: Color, value: String, caption: String, tappable: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return VStack(spacing: 3) {
             HStack(spacing: 5) {
                 Image(systemName: "star.fill").font(.subheadline).foregroundStyle(tint)
                 Text(value).font(.title3.weight(.bold))
@@ -122,8 +137,9 @@ private struct MovieDetailContent: View {
         }
         .padding(.vertical, 10)
         .frame(width: 118)
-        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.25), lineWidth: 1))
+        .background(Color.primary.opacity(0.07), in: shape)
+        .overlay(shape.stroke(Color.primary.opacity(tappable ? 0.85 : 0.25), lineWidth: 1))
+        .contentShape(shape)
         .accessibilityElement(children: .combine)
     }
 
@@ -135,7 +151,7 @@ private struct MovieDetailContent: View {
                     Text(genre.name)
                         .font(.caption.weight(.medium))
                         .padding(.horizontal, 9).padding(.vertical, 4)
-                        .overlay(Capsule().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.35), lineWidth: 1))
                 }
             }
             .frame(maxWidth: .infinity)
@@ -153,9 +169,9 @@ private struct MovieDetailContent: View {
                 if let cert {
                     if shown.year != nil { Text("·") }
                     Text(cert)
-                        .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                        .font(.caption.weight(.semibold)).foregroundStyle(.primary)
                         .padding(.horizontal, 6).padding(.vertical, 2)
-                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.white.opacity(0.8), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.8), lineWidth: 1))
                         .accessibilityLabel("Age rating \(cert)")
                 }
                 if let runtime {
@@ -163,7 +179,8 @@ private struct MovieDetailContent: View {
                     Text(runtime)
                 }
             }
-            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            .foregroundStyle(light ? AnyShapeStyle(Color.primary.opacity(0.65)) : AnyShapeStyle(.secondary))
+            .lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 

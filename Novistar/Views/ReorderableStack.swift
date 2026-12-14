@@ -8,6 +8,8 @@ struct ReorderableStack<Item: Identifiable, Content: View>: View {
     var axis: Axis = .vertical
     var spacing: CGFloat = 0
     var enabled = true
+    /// Строить только видимые элементы (для длинных списков больших карточек).
+    var lazy = false
     /// `true`, пока идёт перенос: родителю стоит отключить прокрутку.
     @Binding var isDragging: Bool
     /// Индексы: откуда и в какую позицию встал элемент (как в `List.onMove`: `to` — позиция вставки).
@@ -47,7 +49,9 @@ struct ReorderableStack<Item: Identifiable, Content: View>: View {
 
     @ViewBuilder
     private func layout<V: View>(@ViewBuilder _ body: () -> V) -> some View {
-        if axis == .vertical {
+        if axis == .vertical && lazy {
+            LazyVStack(alignment: .leading, spacing: spacing, content: body)
+        } else if axis == .vertical {
             VStack(alignment: .leading, spacing: spacing, content: body)
         } else {
             HStack(alignment: .top, spacing: spacing, content: body)
@@ -65,12 +69,12 @@ struct ReorderableStack<Item: Identifiable, Content: View>: View {
         var travelled: CGFloat = 0
         if translation > 0 {
             while index + 1 < items.count {
-                let h = (sizes[items[index + 1].id] ?? 0) + spacing
+                let h = (sizes[items[index + 1].id] ?? sizes[items[d].id] ?? 0) + spacing
                 if translation > travelled + h / 2 { travelled += h; index += 1 } else { break }
             }
         } else if translation < 0 {
             while index > 0 {
-                let h = (sizes[items[index - 1].id] ?? 0) + spacing
+                let h = (sizes[items[index - 1].id] ?? sizes[items[d].id] ?? 0) + spacing
                 if -translation > travelled + h / 2 { travelled += h; index -= 1 } else { break }
             }
         }

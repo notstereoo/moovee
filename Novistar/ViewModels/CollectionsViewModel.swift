@@ -9,8 +9,8 @@ final class CollectionsViewModel {
 
         var title: LocalizedStringResource {
             switch self {
-            case .mine: "My\ncollections"
-            case .savedCollections: "Saved\ncollections"
+            case .mine: "Created"
+            case .savedCollections: "Added"
             }
         }
     }
@@ -29,7 +29,30 @@ final class CollectionsViewModel {
     var mine: [MovieCollection] {
         _ = repository.revision
         guard let me = session.currentUser else { return [] }
-        return repository.collections(ownedBy: me)
+        return ordered(repository.collections(ownedBy: me), for: me.id)
+    }
+
+    // MARK: Порядок подборок (запоминается на этом устройстве)
+
+    /// Меняется при перестановке, чтобы экран перерисовался.
+    private var orderRevision = 0
+    private func orderKey(_ user: UUID) -> String { "collectionsOrder.\(user.uuidString)" }
+
+    /// Расставленные вручную идут в сохранённом порядке, новые — сверху.
+    private func ordered(_ list: [MovieCollection], for user: UUID) -> [MovieCollection] {
+        _ = orderRevision
+        let saved = UserDefaults.standard.stringArray(forKey: orderKey(user)) ?? []
+        let rank = Dictionary(saved.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let fresh = list.filter { rank[$0.id.uuidString] == nil }
+        let known = list.filter { rank[$0.id.uuidString] != nil }.sorted { rank[$0.id.uuidString]! < rank[$1.id.uuidString]! }
+        return fresh + known
+    }
+
+    func moveMine(from: Int, to: Int) {
+        guard let me = session.currentUser else { return }
+        let ids = reordered(mine, from: IndexSet(integer: from), to: to).map(\.id.uuidString)
+        UserDefaults.standard.set(ids, forKey: orderKey(me.id))
+        orderRevision += 1
     }
 
     var others: [MovieCollection] {
@@ -50,6 +73,9 @@ final class CollectionsViewModel {
         guard let me = session.currentUser else { return nil }
         return repository.existingWatchLater(of: me)
     }
+
+    /// Записи «All Saved» с датой добавления.
+    var savedItems: [CollectionItem] { watchLater?.items ?? [] }
 
     /// Фильмы «Saved» (новые сверху).
     var savedMovies: [Movie] { watchLater?.sortedItems.map(Movie.init(item:)) ?? [] }

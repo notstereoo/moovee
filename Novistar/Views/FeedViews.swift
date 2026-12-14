@@ -90,9 +90,7 @@ struct FeedView: View {
                 .task(id: kind) { await feed.loadFirstIfNeeded() }
                 .task(id: feed.movies.first?.id) { hero.load(from: feed.movies) }
             }
-            // Главная, как и страница фильма, всегда тёмная.
-            .background(Color.black.ignoresSafeArea())
-            .environment(\.colorScheme, .dark)
+            .background(Color(.systemBackground).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .appDestinations()
         }

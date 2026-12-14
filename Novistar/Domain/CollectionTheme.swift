@@ -140,4 +140,7 @@ extension UIColor {
 
 extension Color {
     init(hex: UInt32) { self.init(UIColor(hex: hex)) }
+
+    /// Фирменный малиновый: выбранная вкладка в доке и звёзды оценок Novistar.
+    static let brand = Color(hex: 0xDE126E)
 }

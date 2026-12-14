@@ -77,7 +77,7 @@ private struct ProfileEditorContent: View {
                 }
 
                 Section {
-                    Toggle("Private profile", isOn: $model.isPrivate)
+                    Toggle("Private profile", isOn: $model.isPrivate).tint(.green)
                 } footer: {
                     Text(
                         "Other users won't see your collections, favorite movies and review list. Reviews on movie pages remain visible to everyone."

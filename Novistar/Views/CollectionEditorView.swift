@@ -25,7 +25,7 @@ private struct CollectionEditorContent: View {
                 }
                 ThemeSection(model: model)
                 Section {
-                    Toggle("Public collection", isOn: $model.isPublic)
+                    Toggle("Public collection", isOn: $model.isPublic).tint(.green)
                 } footer: {
                     Text(model.isPublic ? "Other users will see it on your profile." : "Visible only to you.")
                 }

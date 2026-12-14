@@ -56,6 +56,53 @@ extension MovieCollection {
     }
 }
 
+/// Что показывать в «All Saved».
+enum SavedKind: String, CaseIterable, Identifiable {
+    case all, movies, series
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: String(localized: "All")
+        case .movies: String(localized: "Movies")
+        case .series: String(localized: "Series")
+        }
+    }
+}
+
+/// Порядок в «All Saved».
+enum SavedSort: String, CaseIterable, Identifiable {
+    case newest, oldest, title, year, rating
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .newest: String(localized: "Recently added")
+        case .oldest: String(localized: "Added first")
+        case .title: String(localized: "By title")
+        case .year: String(localized: "By year")
+        case .rating: String(localized: "By rating")
+        }
+    }
+}
+
+func savedItems(_ items: [CollectionItem], kind: SavedKind, sort: SavedSort, query: String) -> [CollectionItem] {
+    let text = query.trimmingCharacters(in: .whitespaces)
+    let list = items.filter { item in
+        // У сериалов id отрицательный.
+        (kind == .all || (kind == .series) == (item.movieID < 0))
+            && (text.isEmpty || item.title.localizedStandardContains(text))
+    }
+    let newest = list.sorted { $0.addedAt > $1.addedAt }
+    switch sort {
+    case .newest: return newest
+    case .oldest: return newest.reversed()
+    case .title: return newest.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    case .year: return newest.sorted { ($0.year.map { "\($0)" } ?? "") > ($1.year.map { "\($0)" } ?? "") }
+    case .rating: return newest.sorted { ($0.rating ?? 0) > ($1.rating ?? 0) }
+    }
+}
+
 /// Перемещение элементов списка в духе `onMove` (без зависимости от SwiftUI).
 func reordered<T>(_ list: [T], from source: IndexSet, to destination: Int) -> [T] {
     var result = list

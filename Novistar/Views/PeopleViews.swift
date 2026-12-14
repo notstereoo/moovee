@@ -158,9 +158,8 @@ struct PersonView: View {
 private struct PersonContent: View {
     let model: PersonViewModel
     @State private var bioExpanded = false
-    @State private var showAllActing = false
-    @State private var showAllCrew = false
     @State private var depth: CGFloat = 0
+    @Environment(\.colorScheme) private var colorScheme
     private let previewCount = 12
 
     /// Есть фото — большая шапка; без фото остаётся кружок с буквой.
@@ -184,17 +183,14 @@ private struct PersonContent: View {
                     TMDBAttribution()
                 }
                 .padding(.horizontal, 16)
-                // Имя начинается на затемнённом низу фото, ниже лица.
-                .padding(.top, photo == nil ? 16 : -80)
+                // В тёмной теме имя начинается на затемнённом низу фото, в светлой — под обрезанным кадром.
+                .padding(.top, photo == nil || colorScheme == .light ? 16 : -36)
                 .padding(.bottom, 16)
             }
         }
         .coordinateSpace(name: PersonHeader.scrollSpace)
-        // Как и страница фильма, всегда тёмная.
-        .environment(\.colorScheme, .dark)
-        .background(Color.black.ignoresSafeArea())
-        .toolbarColorScheme(.dark, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .tabBar)
+        .background(Color(.systemBackground).ignoresSafeArea())
+        .toolbarColorScheme(colorScheme == .dark ? .dark : nil, for: .navigationBar)
         .ignoresSafeArea(edges: photo == nil ? [] : .top)
         .navigationTitle(photo == nil ? model.ref.name : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -271,7 +267,7 @@ private struct PersonContent: View {
         return Button { model.toggleFollow() } label: {
             Text(following ? "Following" : "Follow")
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(following ? Color.primary : .white)
                 .padding(.horizontal, 22)
                 .frame(minHeight: 34)
                 .background(following ? Color(.systemGray4) : Color.red, in: Capsule())
@@ -292,43 +288,83 @@ private struct PersonContent: View {
                     .font(.subheadline.weight(.semibold))
             }
         }
-        creditsGrid("Acting", person.actingCredits, expanded: $showAllActing, subtitle: { $0.character })
-        creditsGrid("Behind the camera", person.crewCredits, expanded: $showAllCrew, subtitle: { $0.job })
+        creditsGrid(.acting, person.actingCredits)
+        creditsGrid(.crew, person.crewCredits)
     }
 
+    /// Первые четыре ряда; все фильмы открываются по заголовку.
     @ViewBuilder
-    private func creditsGrid(
-        _ title: LocalizedStringKey, _ list: [PersonMovieCredit], expanded: Binding<Bool>,
-        subtitle: @escaping (PersonMovieCredit) -> String?
-    ) -> some View {
+    private func creditsGrid(_ kind: PersonFilmsRoute.Kind, _ list: [PersonMovieCredit]) -> some View {
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(title).font(.headline)
-                    Text(filmsText(list.count)).font(.subheadline).foregroundStyle(.secondary)
+                NavigationLink(value: PersonFilmsRoute(kind: kind, films: list)) {
+                    HStack(spacing: 5) {
+                        Text(kind.title).font(.headline)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                        Text(filmsText(list.count)).font(.subheadline).foregroundStyle(.secondary).padding(.leading, 3)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityAddTraits(.isHeader)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], alignment: .leading, spacing: 16) {
-                    ForEach(expanded.wrappedValue ? list : Array(list.prefix(previewCount)), id: \.listID) { credit in
-                        NavigationLink(value: credit.movie) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                PosterImage(path: credit.posterPath, title: credit.title, size: .w342)
-                                Text(credit.title).font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
-                                Text([credit.year, subtitle(credit)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                if list.count > previewCount {
-                    Button(expanded.wrappedValue ? "Show less" : "Show all \(list.count)") {
-                        withAnimation { expanded.wrappedValue.toggle() }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                }
+                .accessibilityHint("Shows all")
+                PersonFilmsGrid(kind: kind, films: Array(list.prefix(previewCount)))
             }
         }
+    }
+}
+
+// MARK: - Фильмы человека
+
+/// Все фильмы человека: где снимался или над чем работал.
+struct PersonFilmsRoute: Hashable {
+    enum Kind: Hashable {
+        case acting, crew
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .acting: "Acting"
+            case .crew: "Behind the camera"
+            }
+        }
+    }
+
+    let kind: Kind
+    let films: [PersonMovieCredit]
+}
+
+private struct PersonFilmsGrid: View {
+    let kind: PersonFilmsRoute.Kind
+    let films: [PersonMovieCredit]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], alignment: .leading, spacing: 16) {
+            ForEach(films, id: \.listID) { credit in
+                NavigationLink(value: credit.movie) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        PosterImage(path: credit.posterPath, title: credit.title, size: .w342)
+                        Text(credit.title).font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
+                        Text([credit.year, kind == .acting ? credit.character : credit.job]
+                            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+struct PersonFilmsView: View {
+    let route: PersonFilmsRoute
+
+    var body: some View {
+        ScrollView {
+            PersonFilmsGrid(kind: route.kind, films: route.films).padding(16)
+        }
+        .navigationTitle(route.kind.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .softTopEdge()
     }
 }

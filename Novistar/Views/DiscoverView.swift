@@ -23,7 +23,7 @@ private struct DiscoverContent: View {
                 DiscoverIntro(model: model)
             case .loading:
                 DiscoverBackdrop(path: nil)
-                ProgressView().controlSize(.large).tint(.white)
+                ProgressView().controlSize(.large).tint(Color.primary)
             case .swiping:
                 DiscoverDeck(model: model)
             case .empty:
@@ -43,7 +43,6 @@ private struct DiscoverContent: View {
                 )
             }
         }
-        .environment(\.colorScheme, .dark)
         .overlay(alignment: .topTrailing) {
             if model.phase != .intro {
                 HeaderCircleButton(systemImage: model.filter.activeCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle", label: "Filters") {
@@ -54,7 +53,7 @@ private struct DiscoverContent: View {
         .overlay(alignment: .topLeading) {
             if model.phase != .intro {
                 Button { model.backToIntro() } label: {
-                    Image(systemName: "chevron.left").font(.title3.weight(.semibold)).foregroundStyle(.white)
+                    Image(systemName: "chevron.left").font(.title3.weight(.semibold)).foregroundStyle(Color.primary)
                         .frame(width: 44, height: 44).glassCircle()
                 }
                 .padding(.leading, 16).padding(.top, 0.3)
@@ -77,18 +76,18 @@ private struct DiscoverContent: View {
             DiscoverBackdrop(path: nil)
             VStack(spacing: 14) {
                 Text(title).font(.title3.bold())
-                Text(text).font(.subheadline).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
+                Text(text).font(.subheadline).foregroundStyle(Color.primary.opacity(0.7)).multilineTextAlignment(.center)
                 HStack(spacing: 10) {
                     ForEach(Array(actions.enumerated()), id: \.offset) { index, item in
                         Button(item.0, action: item.1)
                             .buttonStyle(.borderedProminent)
-                            .tint(index == 0 ? .white : .white.opacity(0.35))
-                            .foregroundStyle(index == 0 ? .black : .white)
+                            .tint(index == 0 ? Color.primary : Color.primary.opacity(0.35))
+                            .foregroundStyle(index == 0 ? Color(.systemBackground) : .primary)
                     }
                 }
                 .padding(.top, 6)
             }
-            .foregroundStyle(.white).padding(32)
+            .foregroundStyle(Color.primary).padding(32)
         }
     }
 }
@@ -98,22 +97,32 @@ private struct DiscoverContent: View {
 /// Размытый постер под тёмным градиентом: фон меняется вместе с карточкой.
 private struct DiscoverBackdrop: View {
     let path: String?
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let dark = colorScheme == .dark
         ZStack {
-            LinearGradient(colors: [Color(red: 0.12, green: 0.08, blue: 0.22), Color(red: 0.03, green: 0.03, blue: 0.08)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(
+                colors: dark
+                    ? [Color(red: 0.12, green: 0.08, blue: 0.22), Color(red: 0.03, green: 0.03, blue: 0.08)]
+                    : [Color(red: 0.93, green: 0.91, blue: 0.99), .white],
+                startPoint: .top, endPoint: .bottom)
             if let url = TMDBImage.url(path, .w342) {
                 GeometryReader { g in
                     RemoteImage(url: url) { Color.clear }
                         .scaledToFill()
                         .frame(width: g.size.width, height: g.size.height)
                         .clipped()
-                        .blur(radius: 70).saturation(1.4).opacity(0.75)
+                        .blur(radius: 70).saturation(1.4).opacity(dark ? 0.75 : 0.35)
                 }
                 .transition(.opacity)
                 .id(path)
             }
-            LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.35), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(
+                colors: dark
+                    ? [.black.opacity(0.15), .black.opacity(0.35), .black.opacity(0.85)]
+                    : [.white.opacity(0.15), .white.opacity(0.35), .white.opacity(0.85)],
+                startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -139,7 +148,7 @@ private struct DiscoverIntro: View {
                         .font(.largeTitle.bold())
                         .fixedSize(horizontal: false, vertical: true)
                     Text("Pick genres. Swipe right to save, left to skip — feel it.")
-                        .font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                        .font(.subheadline).foregroundStyle(Color.primary.opacity(0.7))
                 }
                 Picker("Type", selection: $series) {
                     Text("Movies").tag(false)
@@ -158,8 +167,8 @@ private struct DiscoverIntro: View {
                                 Text("\(DiscoverOptions.genreEmoji(id: genre.id)) \(genre.name)")
                                     .font(.subheadline.weight(.semibold))
                                     .padding(.horizontal, 16).padding(.vertical, 10)
-                                    .foregroundStyle(on ? Color.black : .white)
-                                    .background(on ? Color.white : Color.white.opacity(0.12), in: Capsule())
+                                    .foregroundStyle(on ? Color(.systemBackground) : .primary)
+                                    .background(on ? Color.primary : Color.primary.opacity(0.12), in: Capsule())
                             }
                             .buttonStyle(.plain)
                             .sensoryFeedback(.selection, trigger: on)
@@ -178,12 +187,12 @@ private struct DiscoverIntro: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent).controlSize(.large)
-                    .tint(.white).foregroundStyle(.black)
+                    .tint(Color.primary).foregroundStyle(Color(.systemBackground))
                     .sensoryFeedback(.success, trigger: startPulse)
                 }
                 .padding(.bottom, 8)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.primary)
             .padding(.horizontal, 20)
         }
         .onChange(of: series) { selected = [] }
@@ -334,12 +343,12 @@ private struct DiscoverDeck: View {
             round("xmark", tint: .red, size: 58, label: "Not interested") {
                 commit(direction: -1) { model.skip() }
             }
-            round("rectangle.stack.badge.plus", tint: .white, size: 46, label: "Save to collection") {
+            round("rectangle.stack.badge.plus", tint: .primary, size: 46, label: "Save to collection") {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 SaveFlow.shared.openCollections(for: movie)
             }
             ShareLink(item: TitleLink.shareText(for: movie), preview: SharePreview(movie.title)) {
-                Image(systemName: "square.and.arrow.up").font(.title3.weight(.semibold)).foregroundStyle(.white)
+                Image(systemName: "square.and.arrow.up").font(.title3.weight(.semibold)).foregroundStyle(Color.primary)
                     .frame(width: 46, height: 46).glassCircle()
             }
             .accessibilityLabel("Share")
@@ -399,6 +408,7 @@ private struct DiscoverCardContent: View {
     let movie: Movie
     let facts: DiscoverViewModel.Facts?
     let community: CommunityRating?
+    @Environment(\.colorScheme) private var colorScheme
 
     private var meta: String {
         var parts: [String] = [movie.isSeries ? String(localized: "Series") : String(localized: "Movie")]
@@ -419,29 +429,29 @@ private struct DiscoverCardContent: View {
                     Text(meta)
                     if let cert = facts?.certification, !cert.isEmpty, cert != "0", cert.lowercased() != "nr" {
                         Text(cert).font(.caption2.weight(.bold)).padding(.horizontal, 5).padding(.vertical, 1)
-                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(.white.opacity(0.6)))
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(.primary.opacity(0.6)))
                     }
                 }
-                .font(.footnote).foregroundStyle(.white.opacity(0.75))
+                .font(.footnote).foregroundStyle(Color.primary.opacity(0.75))
                 HStack(spacing: 12) {
                     if let v = movie.voteAverage, v > 0 {
-                        Label(String(format: "%.1f", v), systemImage: "star.fill").foregroundStyle(.yellow.opacity(0.9))
+                        Label(String(format: "%.1f", v), systemImage: "star.fill").foregroundStyle(colorScheme == .dark ? Color.yellow.opacity(0.9) : Color.orange)
                     }
                     if let community {
                         Label(String(format: "%.1f · %d", community.average, community.count), systemImage: "person.2.fill")
-                            .foregroundStyle(.white.opacity(0.75))
+                            .foregroundStyle(Color.primary.opacity(0.75))
                     }
                 }
                 .font(.caption.weight(.medium)).labelStyle(.titleAndIcon)
                 if let genres = facts?.genres, !genres.isEmpty {
-                    Text(genres.prefix(3).joined(separator: " · ")).font(.caption).foregroundStyle(.white.opacity(0.6))
+                    Text(genres.prefix(3).joined(separator: " · ")).font(.caption).foregroundStyle(Color.primary.opacity(0.6))
                 }
                 if let text = movie.overview, !text.isEmpty {
-                    Text(text).font(.footnote).foregroundStyle(.white.opacity(0.85))
+                    Text(text).font(.footnote).foregroundStyle(Color.primary.opacity(0.85))
                         .multilineTextAlignment(.center).lineLimit(4).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.primary)
             .padding(.horizontal, 6)
         }
         .contentShape(Rectangle())
@@ -454,6 +464,7 @@ struct DiscoverFilterSheet: View {
     @State var filter: DiscoverFilter
     var onApply: (DiscoverFilter) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(AppDependencies.self) private var dependencies
     @State private var actorQuery = ""
     @State private var actorName: String?
@@ -504,7 +515,7 @@ struct DiscoverFilterSheet: View {
                 .padding(20)
                 .padding(.bottom, 88)
             }
-            .background(Color(red: 0.07, green: 0.06, blue: 0.1).ignoresSafeArea())
+            .background((colorScheme == .dark ? Color(red: 0.07, green: 0.06, blue: 0.1) : Color(.systemBackground)).ignoresSafeArea())
             .navigationTitle("Tune it")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -533,8 +544,8 @@ struct DiscoverFilterSheet: View {
                         .padding(.vertical, 14)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.white)
-                .foregroundStyle(.black)
+                .tint(Color.primary)
+                .foregroundStyle(Color(.systemBackground))
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 .background(.ultraThinMaterial)
@@ -557,7 +568,6 @@ struct DiscoverFilterSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     // MARK: Sections
@@ -636,7 +646,7 @@ struct DiscoverFilterSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var ratingChips: some View {
@@ -707,12 +717,12 @@ struct DiscoverFilterSheet: View {
                     .font(.subheadline.weight(.semibold))
                 }
                 .padding(12)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else {
                 TextField("Search actors", text: $actorQuery)
                     .textFieldStyle(.plain)
                     .padding(12)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .autocorrectionDisabled()
                 ForEach(actorResults.prefix(5)) { person in
                     Button {
@@ -735,7 +745,7 @@ struct DiscoverFilterSheet: View {
     private func sectionTitle(_ title: LocalizedStringKey) -> some View {
         Text(title)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white.opacity(0.55))
+            .foregroundStyle(Color.primary.opacity(0.55))
     }
 }
 
@@ -752,9 +762,9 @@ private struct DiscoverSnackChip: View {
                 .font(.footnote.weight(.semibold))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .foregroundStyle(selected ? Color.black : .white)
-                .background(selected ? Color.white : Color.white.opacity(0.1), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(selected ? 0 : 0.18)))
+                .foregroundStyle(selected ? Color(.systemBackground) : .primary)
+                .background(selected ? Color.primary : Color.primary.opacity(0.1), in: Capsule())
+                .overlay(Capsule().stroke(Color.primary.opacity(selected ? 0 : 0.18)))
         }
         .buttonStyle(.plain)
     }

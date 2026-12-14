@@ -16,6 +16,7 @@ private struct SavedRoute: Hashable {}
 private struct CollectionsContent: View {
     @Bindable var model: CollectionsViewModel
     @State private var showEditor = false
+    @State private var isDragging = false
     /// Вид списка: крупные карточки или компактные строки. Запоминается между запусками.
     @AppStorage("collectionsCompact") private var compact = false
 
@@ -23,17 +24,32 @@ private struct CollectionsContent: View {
         ScrollView {
             VStack(spacing: 16) {
                 ScreenTitle(title: "Collections").padding(.top, -1)
-                GlassSegmented(
-                    selection: $model.scope, options: CollectionsViewModel.Scope.allCases, lines: 2
-                ) { Text($0.title) }
-                .padding(.horizontal)
+                PillPicker(selection: $model.scope, options: CollectionsViewModel.Scope.allCases) { Text($0.title) }
+                    .padding(.horizontal, 16)
 
-                // «Saved» — своя подборка, всегда закреплена первой.
-                if model.scope == .mine { savedRow }
+                // «All Saved» — всё сохранённое, всегда закреплено первым: крупной карточкой или обычной строкой.
+                if model.scope == .mine {
+                    if compact { savedRow } else { savedCard }
+                }
 
                 let list = model.visible
                 if list.isEmpty {
                     emptyState.padding(.top, 40)
+                } else if model.scope == .mine {
+                    // Свои подборки можно переставить: зажать и перенести.
+                    ReorderableStack(
+                        items: list, spacing: compact ? 2 : 18, lazy: true, isDragging: $isDragging,
+                        onMove: { model.moveMine(from: $0, to: $1) }
+                    ) { c in
+                        if compact {
+                            compactRow(c)
+                        } else {
+                            CollectionShowcaseCard(
+                                collection: c, saves: model.saveCount(of: c),
+                                mirrored: (list.firstIndex { $0.id == c.id } ?? 0) % 2 == 1)
+                        }
+                    }
+                    .padding(.horizontal, 16)
                 } else if compact {
                     LazyVStack(spacing: 2) {
                         ForEach(list) { compactRow($0) }
@@ -52,6 +68,7 @@ private struct CollectionsContent: View {
                 }
             }
         }
+        .scrollDisabled(isDragging)
         .toolbar(.hidden, for: .navigationBar)
         .pinnedButton {
             HStack(spacing: 10) {
@@ -77,19 +94,52 @@ private struct CollectionsContent: View {
 
     private func isOthers(_ c: MovieCollection) -> Bool { c.owner?.id != model.currentUserID }
 
-    private var savedRow: some View {
-        NavigationLink(value: SavedRoute()) {
-            HStack(spacing: 12) {
-                CollectionRowLabel(
-                    title: String(localized: "Saved"), films: model.savedMovies.count, isPublic: false,
-                    symbol: "bookmark.fill")
+    private var savedCard: some View {
+        let movies = model.savedMovies
+        let posters = movies.compactMap(\.posterPath).prefix(4).map { Optional($0) }
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return NavigationLink(value: SavedRoute()) {
+            HStack(spacing: 16) {
+                if posters.isEmpty {
+                    Image(systemName: CollectionRowLabel.allSavedSymbol).font(.largeTitle)
+                        .frame(width: 80, height: 120)
+                        .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                } else {
+                    PosterFan(paths: Array(posters), title: String(localized: "All Saved"), mainWidth: 80)
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("All Saved").font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                    Text("\(filmsText(movies.count)) · private").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
-            .padding(10)
-            .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .foregroundStyle(Color.primary)
+            .padding(14)
+            .frame(height: CollectionShowcaseCard.height)
+            .background(Color.primary.opacity(0.09), in: shape)
+            .contentShape(shape)
+            .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
+    }
+
+    /// Свёрнутый вид: такая же строка, как у остальных, и тонкая черта под ней.
+    private var savedRow: some View {
+        VStack(spacing: 6) {
+            NavigationLink(value: SavedRoute()) {
+                CollectionRowLabel(
+                    title: String(localized: "All Saved"), films: model.savedMovies.count, isPublic: false,
+                    symbol: CollectionRowLabel.allSavedSymbol)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            Divider().padding(.horizontal, 10)
+        }
+        .padding(.horizontal, 16)
+        // Расстояние до следующей строки — как между строками списка.
+        .padding(.bottom, -10)
     }
 
     private func compactRow(_ c: MovieCollection) -> some View {
@@ -115,7 +165,7 @@ private struct CollectionsContent: View {
             }
         } else if model.scope == .savedCollections {
             ContentUnavailableView(
-                "No saved collections", systemImage: "bookmark",
+                "No added collections", systemImage: "bookmark",
                 description: Text("Tap the bookmark on other people's collections to keep them here."))
         } else {
             ContentUnavailableView(
@@ -125,31 +175,109 @@ private struct CollectionsContent: View {
     }
 }
 
-/// Все сохранённые фильмы подряд (новые сверху).
+/// Всё сохранённое: фильтр «всё / фильмы / сериалы», порядок и поиск по названию (открывается, если потянуть вниз).
 private struct SavedMoviesView: View {
     let model: CollectionsViewModel
     /// Сколько фильмов показано; растёт по мере прокрутки.
     @State private var shownCount = 30
+    @State private var kind: SavedKind = .all
+    @AppStorage("allSavedSort") private var sort: SavedSort = .newest
+    @State private var query = ""
+    @State private var showSearch = false
+    @FocusState private var searching: Bool
     private let pageSize = 30
 
     var body: some View {
-        let all = model.savedMovies
+        let total = model.savedItems
+        let all = savedItems(total, kind: kind, sort: sort, query: query).map(Movie.init(item:))
         let shown = Array(all.prefix(shownCount))
         ScrollView {
-            if all.isEmpty {
-                ContentUnavailableView(
-                    "Saved", systemImage: "bookmark", description: Text("Movies you save")
-                ).padding(.top, 60)
-            } else {
-                MovieGrid(movies: shown, showsSave: true, onAppearCard: { movie in
-                    if movie.id == shown.last?.id, shownCount < all.count { shownCount += pageSize }
-                })
-                .padding(.vertical, 12)
+            VStack(spacing: 14) {
+                if showSearch { searchField.transition(.move(edge: .top).combined(with: .opacity)) }
+                if total.isEmpty {
+                    ContentUnavailableView(
+                        "All Saved", systemImage: CollectionRowLabel.allSavedSymbol, description: Text("Movies you save")
+                    ).padding(.top, 60)
+                } else {
+                    PillPicker(selection: $kind, options: SavedKind.allCases) { Text($0.title) }
+                        .padding(.horizontal, 16)
+                    if all.isEmpty {
+                        Text("Nothing found").foregroundStyle(.secondary).padding(.top, 40)
+                    } else {
+                        MovieGrid(movies: shown, showsSave: true, onAppearCard: { movie in
+                            if movie.id == shown.last?.id, shownCount < all.count { shownCount += pageSize }
+                        })
+                    }
+                }
             }
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Saved")
+        // Даже короткий список можно потянуть вниз, чтобы открыть поиск.
+        .scrollBounceBehavior(.always)
+        .scrollDismissesKeyboard(.immediately)
+        .modifier(PullToReveal(enabled: !total.isEmpty) {
+            withAnimation(.snappy) { showSearch = true }
+        })
+        .onChange(of: kind) { shownCount = pageSize }
+        .onChange(of: query) { shownCount = pageSize }
+        .navigationTitle("All Saved")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Sort", selection: $sort) {
+                        ForEach(SavedSort.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                .accessibilityLabel("Sort")
+            }
+        }
         .softTopEdge()
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search in All Saved", text: $query)
+                .focused($searching)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            Button {
+                query = ""
+                searching = false
+                withAnimation(.snappy) { showSearch = false }
+            } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close search")
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .contentShape(Capsule())
+        .onTapGesture { searching = true }
+        .background(Color.primary.opacity(0.08), in: Capsule())
+        .padding(.horizontal, 16)
+    }
+}
+
+/// Список потянули вниз дальше упора.
+private struct PullToReveal: ViewModifier {
+    let enabled: Bool
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < -50 } action: {
+                _, pulled in
+                if pulled && enabled { action() }
+            }
+        } else {
+            content.refreshable { action() }
+        }
     }
 }

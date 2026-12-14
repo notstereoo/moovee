@@ -62,7 +62,10 @@ struct FavoritesCollectionCard: View {
             .frame(maxWidth: .infinity)
             .background { AnimatedThemeBackground(theme: theme, seed: user.id) }
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .shadow(color: theme.bottom.opacity(0.3), radius: 14, y: 8)
+            .background {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(theme.bottom).shadow(color: theme.bottom.opacity(0.3), radius: 14, y: 8)
+            }
             .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
         .buttonStyle(.plain)

@@ -47,6 +47,7 @@ extension View {
             .navigationDestination(for: CommunityRoute.self) { _ in CommunityListView() }
             .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
             .navigationDestination(for: CreditsRoute.self) { CreditsListView(route: $0) }
+            .navigationDestination(for: PersonFilmsRoute.self) { PersonFilmsView(route: $0) }
             .navigationDestination(for: UserAccount.self) { ProfileView(user: $0) }
             .navigationDestination(for: UserRoute.self) { UserLoaderView(route: $0) }
             .navigationDestination(for: ProfileRoute.self) { route in
@@ -74,7 +75,14 @@ struct PosterImage: View {
             .aspectRatio(1 / ratio, contentMode: .fit)
             .overlay {
                 if let url = TMDBImage.url(path, size) {
-                    RemoteImage(url: url) { Color(.secondarySystemBackground) }
+                    // Пока грузится нужный размер, показываем уже загруженный — без серой заглушки.
+                    RemoteImage(url: url) {
+                        if let image = ImageCache.shared.cachedPoster(path) {
+                            Image(uiImage: image).resizable().scaledToFill()
+                        } else {
+                            Color(.secondarySystemBackground)
+                        }
+                    }
                 } else {
                     placeholder
                 }
@@ -399,6 +407,8 @@ struct SaveMovieButton: View {
     var size: CGFloat = 36
     /// Liquid Glass дорогой для прокрутки; в плотных рядах используем лёгкую подложку.
     var glass = true
+    /// Тема листа подборок, если сама кнопка нарисована в другой (на кадре в ленте).
+    var sheetScheme: ColorScheme? = nil
     @State private var pressed = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(AppDependencies.self) private var dependencies
@@ -438,15 +448,15 @@ struct SaveMovieButton: View {
 
     private func tap(saved: Bool) {
         if saved {
-            SaveFlow.shared.openCollections(for: movie, scheme: colorScheme)
+            SaveFlow.shared.openCollections(for: movie, scheme: sheetScheme ?? colorScheme)
         } else {
-            SaveFlow.shared.quickSave(movie, scheme: colorScheme)
+            SaveFlow.shared.quickSave(movie, scheme: sheetScheme ?? colorScheme)
         }
     }
 
     private func openCollections() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        SaveFlow.shared.openCollections(for: movie, scheme: colorScheme)
+        SaveFlow.shared.openCollections(for: movie, scheme: sheetScheme ?? colorScheme)
     }
 }
 
@@ -663,6 +673,34 @@ private struct ReportsScrollDepth: ViewModifier {
 
 extension View {
     func reportsScrollDepth(_ depth: Binding<CGFloat>) -> some View { modifier(ReportsScrollDepth(depth: depth)) }
+}
+
+/// Переключатель разделов: две «таблетки», выбранная залита (профиль и Collections).
+struct PillPicker<Item: Identifiable & Hashable, Title: View>: View {
+    @Binding var selection: Item
+    let options: [Item]
+    @ViewBuilder var title: (Item) -> Title
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(options) { item in
+                let on = item == selection
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { selection = item }
+                } label: {
+                    title(item)
+                        .font(.footnote.weight(on ? .bold : .medium))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .foregroundStyle(on ? Color(.systemBackground) : .primary)
+                        .background(on ? Color.primary : Color.primary.opacity(0.08), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
 }
 
 /// Крупный заголовок экрана: лежит в ленте и уезжает вместе с ней (Home, Collections, Feed). Кнопка справа закреплена отдельно (`pinnedButton`).

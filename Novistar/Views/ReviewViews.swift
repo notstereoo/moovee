@@ -11,7 +11,7 @@ struct RatingPicker: View {
                 ForEach(ReviewRules.ratingRange, id: \.self) { value in
                     Image(systemName: value <= rating ? "star.fill" : "star")
                         .font(.title3)
-                        .foregroundStyle(value <= rating ? Color.orange : .secondary)
+                        .foregroundStyle(value <= rating ? Color.brand : .secondary)
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .contentShape(Rectangle())
                         .onTapGesture { rating = value }
@@ -81,7 +81,7 @@ struct ReviewRow: View {
             Spacer()
             Label("\(review.rating)", systemImage: "star.fill")
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.brand)
                 .accessibilityLabel("Rating \(review.rating) of 10")
         }
     }

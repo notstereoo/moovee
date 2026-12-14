@@ -17,6 +17,11 @@ final class ImageCache {
 
     func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
 
+    /// Любой уже загруженный размер этого постера: например, тот, что только что был на карточке в ленте.
+    func cachedPoster(_ path: String?) -> UIImage? {
+        [TMDBImage.Size.w500, .w342, .w185].lazy.compactMap { TMDBImage.url(path, $0) }.compactMap { self.cached($0) }.first
+    }
+
     func load(_ url: URL) async -> UIImage? {
         if let hit = cached(url) { return hit }
         if let task = inflight[url] { return await task.value }

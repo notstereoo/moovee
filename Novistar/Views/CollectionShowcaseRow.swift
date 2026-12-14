@@ -39,7 +39,10 @@ struct CollectionShowcaseCard: View {
         .frame(height: Self.height)
         .background { AnimatedThemeBackground(theme: theme, seed: collection.id, animated: animated) }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .shadow(color: theme.bottom.opacity(0.3), radius: 14, y: 8)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(theme.bottom).shadow(color: theme.bottom.opacity(0.3), radius: 14, y: 8)
+        }
         .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .accessibilityElement(children: .combine)
     }
@@ -87,6 +90,8 @@ struct CollectionRowLabel: View {
     var theme: CollectionTheme?
 
     static let coverShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    /// Значок общей подборки «All Saved».
+    static let allSavedSymbol = "square.stack"
 
     var body: some View {
         HStack(spacing: 12) {
@@ -121,7 +126,7 @@ extension CollectionRowLabel {
     init(collection: MovieCollection) {
         self.init(
             title: collection.displayTitle, films: collection.items.count, isPublic: collection.isPublic,
-            symbol: collection.isWatchLater ? "bookmark.fill" : nil,
+            symbol: collection.isWatchLater ? CollectionRowLabel.allSavedSymbol : nil,
             theme: CollectionTheme.resolve(for: collection))
     }
 }
@@ -140,9 +145,10 @@ struct CoverStack: View {
 
     /// Главная обложка и следующие уникальные постеры фильмов подборки.
     private var paths: [String?] {
-        let main = collection.coverPath
+        let items = collection.sortedItems
+        let main = collection.coverPosterPath ?? items.first(where: { $0.posterPath != nil })?.posterPath
         var result: [String?] = [main]
-        for item in collection.sortedItems {
+        for item in items {
             guard result.count < Self.maxCovers, let path = item.posterPath, path != main,
                 !result.contains(where: { $0 == path })
             else { continue }
@@ -179,7 +185,11 @@ struct PosterFan: View {
                 let height = mainHeight * scale
                 PosterImage(path: path, title: title, size: .w185, ratio: 1.5)
                     .frame(width: width, height: height)
-                    .shadow(color: glow ? Color.primary.opacity(0.35) : .black.opacity(0.3), radius: glow ? 14 : 6, x: glow ? 0 : 2, y: glow ? 0 : 3)
+                    .background {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(.secondarySystemBackground))
+                            .shadow(color: glow ? Color.primary.opacity(0.35) : .black.opacity(0.3), radius: glow ? 14 : 6, x: glow ? 0 : 2, y: glow ? 0 : 3)
+                    }
                     .offset(x: mirrored ? totalWidth - left(index, width: width) - width : left(index, width: width), y: (mainHeight - height) / 2)
             }
         }
@@ -195,7 +205,8 @@ struct PosterFan: View {
     }
 }
 
-/// Фон карточки: градиент из двух цветов темы и несколько размытых пятен, плывущих — как в Apple Music.
+/// Фон карточки: градиент из двух цветов темы и несколько мягких пятен, плывущих — как в Apple Music.
+/// Пятна — слои Core Animation: их двигает сама система (30 кадров в секунду), приложение ничего не перерисовывает.
 struct AnimatedThemeBackground: View {
     let theme: CollectionTheme
     let seed: UUID
@@ -203,44 +214,132 @@ struct AnimatedThemeBackground: View {
     var animated = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    /// Скорость переливания (1 — исходная; 2.6 — вдвое быстрее прежней).
-    static let speed = 2.6
 
     var body: some View {
-        let phase = Double(abs(seed.hashValue % 1000)) / 160
-        let isDark = colorScheme == .dark
-        if animated && !reduceMotion {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-                scene(t: context.date.timeIntervalSinceReferenceDate * Self.speed, phase: phase, isDark: isDark)
+        let dark = colorScheme == .dark
+        ThemeBlobs(
+            top: dark ? theme.darkTop : theme.lightTop, bottom: dark ? theme.darkBottom : theme.lightBottom,
+            white: dark ? 0.12 : 0.32, phase: Double(abs(seed.hashValue % 1000)) / 160,
+            animated: animated && !reduceMotion
+        )
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct ThemeBlobs: UIViewRepresentable {
+    let top: UIColor
+    let bottom: UIColor
+    let white: CGFloat
+    let phase: Double
+    let animated: Bool
+
+    func makeUIView(context: Context) -> BlobsView { BlobsView() }
+
+    func updateUIView(_ view: BlobsView, context: Context) {
+        view.apply(top: top, bottom: bottom, white: white, phase: phase, animated: animated)
+    }
+}
+
+private final class BlobsView: UIView {
+    /// Скорость переливания (1 — исходная; 2.6 — вдвое быстрее прежней).
+    private static let speed = 2.6
+
+    private struct Path {
+        let size: CGSize
+        /// Размах и частота по горизонтали и вертикали.
+        let x: (amplitude: CGFloat, rate: Double, phase: Double)
+        let y: (amplitude: CGFloat, rate: Double, phase: Double)
+    }
+
+    private let base = CAGradientLayer()
+    private let blobs = [CAGradientLayer(), CAGradientLayer(), CAGradientLayer()]
+    private var paths: [Path] = []
+    private var animated = false
+    private var laidOut = CGSize.zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        isUserInteractionEnabled = false
+        base.startPoint = .zero
+        base.endPoint = CGPoint(x: 1, y: 1)
+        layer.addSublayer(base)
+        for blob in blobs {
+            // Радиальный градиент с плавным краем выглядит как размытое пятно, но почти ничего не стоит.
+            blob.type = .radial
+            blob.startPoint = CGPoint(x: 0.5, y: 0.5)
+            blob.endPoint = CGPoint(x: 1, y: 1)
+            blob.locations = [0, 0.3, 0.55, 0.8, 1]
+            layer.addSublayer(blob)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func apply(top: UIColor, bottom: UIColor, white: CGFloat, phase: Double, animated: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        base.colors = [top.cgColor, bottom.cgColor]
+        for (blob, color) in zip(blobs, [top.withAlphaComponent(0.85), bottom.withAlphaComponent(0.9), UIColor(white: 1, alpha: white)]) {
+            let alpha = color.cgColor.alpha
+            blob.colors = [1, 0.85, 0.5, 0.15, 0].map { color.withAlphaComponent(alpha * $0).cgColor }
+        }
+        CATransaction.commit()
+        paths = [
+            Path(size: CGSize(width: 352, height: 282), x: (90, 0.33, phase), y: (-50, 0.27, phase + .pi / 2)),
+            Path(size: CGSize(width: 384, height: 314), x: (-80, 0.29, phase + .pi / 2), y: (60, 0.23, phase * 1.3)),
+            Path(size: CGSize(width: 238, height: 238), x: (70, 0.21, phase * 2), y: (40, 0.31, phase + .pi / 2)),
+        ]
+        if self.animated != animated {
+            self.animated = animated
+            laidOut = .zero
+        }
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Та же высота и ширина — анимации уже идут, перезапуск дёрнул бы пятна.
+        guard bounds.size != laidOut, bounds.width > 0 else { return }
+        laidOut = bounds.size
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        base.frame = bounds
+        for (blob, path) in zip(blobs, paths) {
+            blob.removeAllAnimations()
+            blob.bounds = CGRect(origin: .zero, size: path.size)
+            blob.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            if animated {
+                drift(blob, "position.x", center: bounds.midX, path.x)
+                drift(blob, "position.y", center: bounds.midY, path.y)
+            } else {
+                blob.position = CGPoint(
+                    x: bounds.midX + path.x.amplitude * CGFloat(sin(path.x.phase)),
+                    y: bounds.midY + path.y.amplitude * CGFloat(sin(path.y.phase)))
             }
-        } else {
-            scene(t: 0, phase: phase, isDark: isDark)
         }
+        CATransaction.commit()
     }
 
-    /// Каждое пятно размыто и растеризовано один раз; на каждом кадре меняется только его положение —
-    /// это дёшево, поэтому лента не тормозит, даже когда переливаются сразу несколько карточек.
-    private func scene(t: Double, phase: Double, isDark: Bool) -> some View {
-        ZStack {
-            LinearGradient(colors: [theme.top, theme.bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-            blob(theme.top, 260, 190, blur: 46, opacity: 0.85)
-                .offset(x: 90 * sin(t * 0.33 + phase), y: -50 * cos(t * 0.27 + phase))
-            blob(theme.bottom, 280, 210, blur: 52, opacity: 0.9)
-                .offset(x: -80 * cos(t * 0.29 + phase), y: 60 * sin(t * 0.23 + phase * 1.3))
-            blob(.white, 150, 150, blur: 44, opacity: isDark ? 0.12 : 0.32, circle: true)
-                .offset(x: 70 * sin(t * 0.21 + phase * 2), y: 40 * cos(t * 0.31 + phase))
-        }
-    }
-
-    private func blob(_ color: Color, _ w: CGFloat, _ h: CGFloat, blur: CGFloat, opacity: Double, circle: Bool = false) -> some View {
-        Group {
-            if circle { Circle().fill(color) } else { Ellipse().fill(color) }
-        }
-        .frame(width: w, height: h)
-        .padding(blur * 2)
-        .blur(radius: blur)
-        .opacity(opacity)
-        .drawingGroup()
+    /// Качание туда-обратно по синусу вокруг центра карточки.
+    private func drift(
+        _ blob: CALayer, _ key: String, center: CGFloat, _ axis: (amplitude: CGFloat, rate: Double, phase: Double)
+    ) {
+        let rate = axis.rate * Self.speed
+        let animation = CABasicAnimation(keyPath: key)
+        animation.fromValue = center - axis.amplitude
+        animation.toValue = center + axis.amplitude
+        animation.duration = .pi / rate
+        animation.autoreverses = true
+        animation.repeatCount = .infinity
+        animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.37, 0, 0.63, 1)
+        // Свой сдвиг по времени, чтобы соседние карточки не двигались одинаково.
+        animation.timeOffset = (axis.phase + .pi / 2) / rate
+        animation.isRemovedOnCompletion = false
+        animation.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30)
+        blob.add(animation, forKey: key)
     }
 }
 

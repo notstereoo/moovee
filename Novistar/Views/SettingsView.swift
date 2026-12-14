@@ -30,7 +30,7 @@ struct SettingsView: View {
             List {
                 Section("Account") {
                     Button("Edit profile", systemImage: "pencil") { showEditProfile = true }
-                    Toggle("Private profile", isOn: isPrivate)
+                    Toggle("Private profile", isOn: isPrivate).tint(.green)
                 }
 
                 Section {

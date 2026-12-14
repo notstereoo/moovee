@@ -28,6 +28,7 @@ targets:
       path: Config/Info.plist
       properties:
         CFBundleDisplayName: Novistar
+        CADisableMinimumFrameDurationOnPhone: true
         CFBundleURLTypes:
           - CFBundleURLName: com.example.CineBoard
             CFBundleURLSchemes: [novistar]

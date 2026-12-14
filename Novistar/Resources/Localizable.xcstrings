@@ -28,6 +28,9 @@
     "%@ · %@" : {
 
     },
+    "%@ · private" : {
+
+    },
     "%@ %@" : {
       "localizations" : {
         "en" : {
@@ -147,6 +150,9 @@
     "Added" : {
 
     },
+    "Added first" : {
+
+    },
     "Added to Favorites" : {
 
     },
@@ -163,6 +169,9 @@
 
     },
     "All options" : {
+
+    },
+    "All Saved" : {
 
     },
     "An account with this email already exists." : {
@@ -346,6 +355,9 @@
 
     },
     "Create your first collection on the Collections tab." : {
+
+    },
+    "Created" : {
 
     },
     "Crew" : {
@@ -576,13 +588,13 @@
     "Movies, series, people" : {
 
     },
-    "My\ncollections" : {
-
-    },
     "My collections" : {
 
     },
     "My colors" : {
+
+    },
+    "My review" : {
 
     },
     "My Review" : {
@@ -601,6 +613,9 @@
 
     },
     "Newest first" : {
+
+    },
+    "No added collections" : {
 
     },
     "No collections yet" : {
@@ -649,9 +664,6 @@
 
     },
     "No reviews yet. Be the first!" : {
-
-    },
-    "No saved collections" : {
 
     },
     "Nobody found" : {
@@ -795,6 +807,9 @@
     "Public collection" : {
 
     },
+    "Rate" : {
+
+    },
     "Rate a Movie" : {
 
     },
@@ -814,6 +829,9 @@
 
     },
     "Rating %lld of 10" : {
+
+    },
+    "Recently added" : {
 
     },
     "Recently searched" : {
@@ -897,9 +915,6 @@
     "Saved" : {
 
     },
-    "Saved\ncollections" : {
-
-    },
     "Saved to %@" : {
 
     },
@@ -916,6 +931,9 @@
 
     },
     "Search any movie or series" : {
+
+    },
+    "Search in All Saved" : {
 
     },
     "Search in collection" : {
@@ -951,16 +969,10 @@
     "Show" : {
 
     },
-    "Show all %lld" : {
-
-    },
     "Show compact list" : {
 
     },
     "Show large rows" : {
-
-    },
-    "Show less" : {
 
     },
     "Shown on your profile" : {

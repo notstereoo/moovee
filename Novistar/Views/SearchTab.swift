@@ -95,6 +95,9 @@ struct SearchTab: View {
             }
             .padding(.horizontal, 12)
             .frame(height: fieldHeight)
+            // Сам TextField — тонкая полоска в середине: без этого нажатие по лупе или краю строки ничего не делает.
+            .contentShape(Capsule())
+            .onTapGesture { focused = true }
             .glassCapsule()
             if focused {
                 Button { query = ""; focused = false } label: {

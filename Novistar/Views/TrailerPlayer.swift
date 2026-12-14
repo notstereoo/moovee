@@ -34,7 +34,7 @@ struct TrailerButton: View {
         Button(action: action) {
             Label("Trailer", systemImage: "play.fill")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.primary)
                 .lineLimit(1)
                 .padding(.horizontal, padding)
                 .frame(height: height)

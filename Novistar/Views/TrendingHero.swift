@@ -10,6 +10,7 @@ struct TrendingHero: View {
     let isOnScreen: Bool
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var position: Int?
@@ -40,7 +41,7 @@ struct TrendingHero: View {
             if model.slides.isEmpty {
                 Rectangle().fill(Color(.secondarySystemBackground))
                     .overlay { ProgressView() }
-                    .mask(fade)
+                    .mask { if colorScheme == .dark { fade } else { Color.black } }
                     .frame(height: height + stretch)
             } else {
                 ScrollView(.horizontal) {
@@ -62,7 +63,9 @@ struct TrendingHero: View {
                     buttons(model.slides[index])
                     indicator
                 }
-                .padding(.bottom, 6)
+                // Они лежат на кадре, поэтому в обеих темах белые.
+                .environment(\.colorScheme, .dark)
+                .padding(.bottom, colorScheme == .dark ? 6 : 14)
             }
         }
         .frame(height: height, alignment: .bottom)
@@ -126,15 +129,21 @@ struct TrendingHero: View {
             }
             .padding(.horizontal, 20)
             // Место под неподвижные кнопки.
-            .padding(.bottom, 82)
+            .padding(.bottom, colorScheme == .dark ? 82 : 90)
             .allowsHitTesting(false)
         }
         .frame(height: height + stretch)
     }
 
-    /// Долгое плавное затемнение в цвет страницы, как в профиле: на светлых кадрах логотип и кнопки читаются.
+    /// Тёмная тема: долгое плавное затемнение в цвет страницы. Светлая: кадр обрезан резко, под подписью
+    /// лишь лёгкое затемнение, чтобы логотип и кнопки читались на светлых кадрах.
     private var bottomFade: LinearGradient {
         let color = Color.black
+        if colorScheme == .light {
+            return LinearGradient(
+                stops: [.init(color: color.opacity(0), location: 0.45), .init(color: color.opacity(0.6), location: 1)],
+                startPoint: .top, endPoint: .bottom)
+        }
         return LinearGradient(
             stops: [
                 .init(color: color.opacity(0), location: 0.3),
@@ -192,7 +201,7 @@ struct TrendingHero: View {
             if let key = slide.art.trailerKey {
                 TrailerButton { $trailer.present(TrailerLink(key: key)) }
             }
-            SaveMovieButton(movie: slide.movie, size: 44)
+            SaveMovieButton(movie: slide.movie, size: 44, sheetScheme: colorScheme)
         }
     }
 

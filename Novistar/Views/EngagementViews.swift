@@ -157,7 +157,7 @@ struct ReviewMovieFrame: View {
                 Spacer(minLength: 8)
                 if let rating {
                     HStack(spacing: 4) {
-                        Image(systemName: "star.fill").foregroundStyle(.yellow)
+                        Image(systemName: "star.fill").foregroundStyle(Color.brand)
                         Text("\(rating)/10").font(.subheadline.weight(.bold)).monospacedDigit()
                     }
                     .accessibilityElement(children: .ignore)
