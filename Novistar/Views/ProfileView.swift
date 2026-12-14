@@ -41,6 +41,7 @@ private struct ProfileContent: View {
     @Environment(AppDependencies.self) private var dependencies
     @State private var showSettings = false
     @State private var section: ProfileSection = .collections
+    @State private var depth: CGFloat = 0
 
     private var user: UserAccount { model.user }
     /// Пока постер не выбран, пустого места сверху нет — сразу аватар.
@@ -84,6 +85,9 @@ private struct ProfileContent: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         // Свой профиль: панели нет, кнопка настроек стоит там же, где «+» в Collections и фильтр на Home.
         .toolbar(model.isMe && isTabRoot ? .hidden : .automatic, for: .navigationBar)
+        // Мягкий верх, как на Home: в покое его нет, при прокрутке проявляется понемногу. Стоит до кнопки, чтобы не размывать её.
+        .reportsScrollDepth($depth)
+        .softTopEdge(strength: min(1, max(0, (depth - 6) / 50)), height: 110)
         .overlay(alignment: .topTrailing) {
             if model.isMe && isTabRoot {
                 HeaderCircleButton(systemImage: "gearshape", label: "Settings") { showSettings = true }
