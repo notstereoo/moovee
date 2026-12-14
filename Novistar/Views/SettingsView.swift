@@ -6,6 +6,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showEditProfile = false
     @State private var showDelete = false
+    @State private var showTaste = false
+    @Environment(AppDependencies.self) private var dependencies
     @State private var confirmLogout = false
     @State private var confirmClear = false
     @State private var errorMessage: String?
@@ -31,6 +33,21 @@ struct SettingsView: View {
                 Section("Account") {
                     Button("Edit profile", systemImage: "pencil") { showEditProfile = true }
                     Toggle("Private profile", isOn: isPrivate).tint(.green)
+                }
+
+                if dependencies.preferences.isAvailable {
+                    Section {
+                        Button("Favorite movies and actors", systemImage: "sparkles") { showTaste = true }
+                        NavigationLink {
+                            HiddenTitlesView()
+                        } label: {
+                            Label("Not interested", systemImage: "eye.slash")
+                        }
+                    } header: {
+                        Text("Recommendations")
+                    } footer: {
+                        Text("Your picks adapt to what you save, rate and hide.")
+                    }
                 }
 
                 Section {
@@ -62,6 +79,7 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $showEditProfile) { ProfileEditorView() }
             .sheet(isPresented: $showDelete) { DeleteAccountView() }
+            .fullScreenCover(isPresented: $showTaste) { OnboardingView(editing: true) }
             .confirmationDialog("Log out of your account?", isPresented: $confirmLogout, titleVisibility: .visible) {
                 Button("Log out", role: .destructive) {
                     dismiss()

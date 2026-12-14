@@ -179,7 +179,8 @@ private struct HoldAndDrag: UIViewRepresentable {
             let host: UIView = ancestor ?? window
             let press = UILongPressGestureRecognizer(target: coordinator, action: #selector(Coordinator.handle(_:)))
             press.minimumPressDuration = 0.35
-            press.allowableMovement = 12
+            // Меньше, чем нужно свайпу, чтобы начаться: иначе медленный свайп успевал бы ещё и приподнять элемент.
+            press.allowableMovement = 8
             press.delegate = coordinator
             coordinator.anchor = self
             host.addGestureRecognizer(press)

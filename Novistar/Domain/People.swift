@@ -81,6 +81,15 @@ struct PersonSummary: Codable, Hashable, Identifiable, Sendable {
     let profilePath: String?
     let knownForDepartment: String?
     var popularity: Double? = nil
+    /// Самые известные работы (приходят в поиске и списке популярных).
+    var knownFor: [Work]? = nil
+
+    struct Work: Codable, Hashable, Sendable {
+        var title: String?
+        var name: String?
+    }
+
+    var knownForText: String { (knownFor ?? []).compactMap { $0.title ?? $0.name }.prefix(2).joined(separator: ", ") }
 
     var ref: PersonRef { PersonRef(id: id, name: name, profilePath: profilePath) }
 }

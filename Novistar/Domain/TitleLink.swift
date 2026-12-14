@@ -72,6 +72,22 @@ enum TitleLink {
         return LinkedCollection(id: id, ownerID: value("owner").flatMap(UUID.init(uuidString:)), editorialKey: "")
     }
 
+    /// Ссылка на профиль: `novistar://user/<id>`.
+    static func url(userID: UUID) -> URL {
+        URL(string: "\(scheme)://user/\(userID.uuidString.lowercased())")!
+    }
+
+    /// `id` пользователя из ссылки; `nil`, если это не ссылка на профиль.
+    static func userID(from url: URL) -> UUID? {
+        guard url.scheme?.lowercased() == scheme, url.host()?.lowercased() == "user" else { return nil }
+        return UUID(uuidString: url.lastPathComponent)
+    }
+
+    /// Текст «Поделиться» для профиля.
+    static func shareText(for user: UserAccount) -> String {
+        "\(user.shownName) (@\(user.username)) — Novistar\n\(url(userID: user.id).absoluteString)"
+    }
+
     /// Текст «Поделиться» для подборки: название, фильмы списком и ссылка (у приватной ссылки нет).
     static func shareText(collectionTitle: String, films: [String], link: LinkedCollection?, base: URL? = configuredBase) -> String {
         let limit = 20

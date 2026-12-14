@@ -98,8 +98,29 @@ private struct ProfileContent: View {
             await model.loadLikes()
             if !model.isMe { _ = try? await dependencies.directory?.sync(userID: model.user.id) }
         }
+        .toolbar {
+            if !model.isMe {
+                ToolbarItem(placement: .topBarTrailing) { moreMenu }
+            }
+        }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .errorAlert($model.errorMessage)
+    }
+
+    /// Троеточие справа сверху в чужом профиле: поделиться и пожаловаться.
+    private var moreMenu: some View {
+        Menu {
+            ShareLink(item: TitleLink.shareText(for: user), preview: SharePreview(user.shownName)) {
+                Label("Share profile", systemImage: "square.and.arrow.up")
+            }
+            // Заготовка: отправка жалоб пока не сделана.
+            Button("Report", systemImage: "exclamationmark.bubble", role: .destructive) {
+                ToastCenter.shared.show(String(localized: "Reporting is coming soon"))
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel("More")
     }
 
     // MARK: Шапка

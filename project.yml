@@ -17,6 +17,8 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    # Одноцветный акцент вместо системного синего.
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 targets:
   Novistar:
     type: application
@@ -51,6 +53,8 @@ targets:
         # PRODUCT_BUNDLE_IDENTIFIER — из Config/*.xcconfig (у каждого свой в Secrets).
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
+        # Значка приложения в каталоге пока нет.
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
   NovistarTests:
     type: bundle.unit-test
     platform: iOS

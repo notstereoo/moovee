@@ -18,13 +18,32 @@ final class AppDependencies {
     var engagement: any EngagementRepository = LocalEngagementRepository()
     /// История поиска — общая для Home и вкладки Search.
     let recentSearches: RecentSearchStore
+    /// Опросник и «не интересно».
+    let preferences: PreferencesStore
+    /// Персональные ряды главной.
+    let recommendations: RecommendationCenter
+    /// Серверные рекомендации; `nil` в локальном режиме.
+    @ObservationIgnored let recommendationService: (any RecommendationService)?
 
     init(
         session: AppSession, collections: any CollectionRepository, reviews: any ReviewRepository,
         favorites: any FavoritesRepository, social: any SocialRepository, people: any PeopleRepository,
         catalog: any MovieCatalog, directory: RemoteDirectory? = nil,
-        engagement: (any EngagementRepository)? = nil, recentSearchRemote: (any RecentSearchRemote)? = nil
+        engagement: (any EngagementRepository)? = nil, recentSearchRemote: (any RecentSearchRemote)? = nil,
+        recommendationService: (any RecommendationService)? = nil, preferencesRemote: (any PreferencesRemote)? = nil
     ) {
+        let preferences = PreferencesStore(remote: preferencesRemote)
+        self.preferences = preferences
+        self.recommendationService = recommendationService
+        recommendations = RecommendationCenter(
+            service: recommendationService, catalog: catalog, cache: DiskCatalogCache.standard, preferences: preferences,
+            excluded: { [weak session] userID in
+                // Уже сохранённое, любимое и оценённое повторно не предлагаем, даже если сервер ещё не знает.
+                guard let me = session?.currentUser, me.id == userID else { return [] }
+                return Set(collections.collections(ownedBy: me).flatMap { $0.items.map(\.movieID) })
+                    .union(favorites.favorites(of: me).map(\.movieID))
+                    .union(reviews.reviews(by: me).map(\.movieID))
+            })
         recentSearches = RecentSearchStore(remote: recentSearchRemote)
         if let engagement { self.engagement = engagement }
         self.directory = directory
@@ -76,7 +95,9 @@ final class AppDependencies {
             people: cloud.map { CloudPeopleRepository(client: $0.client) } ?? LocalPeopleRepository(context: context),
             catalog: catalog, directory: directory,
             engagement: cloud.map { CloudEngagementRepository(client: $0.client) } ?? LocalEngagementRepository(),
-            recentSearchRemote: cloud.map { CloudRecentSearchRepository(client: $0.client) })
+            recentSearchRemote: cloud.map { CloudRecentSearchRepository(client: $0.client) },
+            recommendationService: cloud.map { CloudRecommendationService(client: $0.client) },
+            preferencesRemote: cloud.map { CloudPreferencesRemote(client: $0.client) })
     }
 
     // MARK: Фабрики ViewModel'ей
@@ -102,6 +123,51 @@ final class AppDependencies {
 
     @ObservationIgnored private(set) lazy var communityModel = CommunityViewModel(
         directory: directory, collections: collections, social: social)
+
+    /// «Подборки для вас»: от самых близких по вкусу. Без сервера блока нет.
+    @ObservationIgnored private(set) lazy var forYouModel = CommunityViewModel(
+        directory: directory, collections: collections, social: social,
+        ranking: { [recommendationService] in
+            try await recommendationService?.collections().map { (id: $0.id, likes: $0.likes) } ?? []
+        })
+
+    /// Вошёл другой пользователь (или вышел): его предпочтения и списки.
+    func activatePreferences() async {
+        let id = session.currentUser?.id
+        recommendations.activate(userID: id)
+        communityOwner(id)
+        await preferences.activate(userID: id)
+    }
+
+    @ObservationIgnored private var collectionsOwner: UUID?
+
+    private func communityOwner(_ id: UUID?) {
+        if let collectionsOwner, collectionsOwner != id { forYouModel.reset() }
+        collectionsOwner = id
+    }
+
+    /// Предпочтения изменились: перечитать любимое и пересчитать рекомендации.
+    func preferencesChanged() async {
+        guard let me = session.currentUser else { return }
+        await favorites.preload(for: me)
+        await people.preload(for: me)
+        for series in [false, true] { await recommendations.load(.picks, series: series, force: true) }
+        recommendations.invalidate()
+        forYouModel.reset()
+    }
+
+    func makeOnboardingViewModel(editing: Bool) -> OnboardingViewModel {
+        OnboardingViewModel(catalog: catalog, preferences: preferences, editing: editing) { [weak self] in
+            await self?.preferencesChanged()
+        }
+    }
+
+    func makeRecommendationListModel(_ kind: RecommendationKind, series: Bool) -> MovieListModel {
+        MovieListModel { [recommendations] page in
+            let result = try await recommendations.page(kind, series: series, page: page)
+            return MoviePage(page: page, results: result.titles.map(\.movie), totalPages: result.totalPages)
+        }
+    }
 
     func makeListModel(source: ListSource) -> MovieListModel {
         switch source {
@@ -145,7 +211,8 @@ final class AppDependencies {
     }
 
     func makeDiscoverViewModel() -> DiscoverViewModel {
-        DiscoverViewModel(catalog: catalog, collections: collections, reviews: reviews, session: session)
+        DiscoverViewModel(
+            catalog: catalog, collections: collections, reviews: reviews, session: session, preferences: preferences)
     }
 
     func makeProfileViewModel(user: UserAccount) -> ProfileViewModel {

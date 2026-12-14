@@ -48,6 +48,29 @@ struct LinkedTitleScreen: View {
     }
 }
 
+struct LinkedUser: Identifiable, Hashable {
+    let id: UUID
+}
+
+/// Профиль, открытый по ссылке.
+struct LinkedUserScreen: View {
+    let link: LinkedUser
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            UserLoaderView(route: UserRoute(id: link.id))
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Close", systemImage: "xmark") { dismiss() }
+                    }
+                }
+                .appDestinations()
+        }
+        .overlay(alignment: .bottom) { ToastHost() }
+    }
+}
+
 /// Подборка, открытая по ссылке.
 struct LinkedCollectionScreen: View {
     let link: LinkedCollection

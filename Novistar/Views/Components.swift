@@ -45,6 +45,8 @@ extension View {
             .navigationDestination(for: TitleCollectionsRoute.self) { TitleCollectionsView(movie: $0.movie) }
             .navigationDestination(for: CuratedRoute.self) { CuratedListView(series: $0.series) }
             .navigationDestination(for: CommunityRoute.self) { _ in CommunityListView() }
+            .navigationDestination(for: ForYouCollectionsRoute.self) { _ in ForYouCollectionsView() }
+            .navigationDestination(for: RecommendationRoute.self) { RecommendationListView(route: $0) }
             .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
             .navigationDestination(for: CreditsRoute.self) { CreditsListView(route: $0) }
             .navigationDestination(for: PersonFilmsRoute.self) { PersonFilmsView(route: $0) }
@@ -60,6 +62,32 @@ extension View {
                 }
             }
     }
+}
+
+// MARK: - Кнопки
+
+/// Главная кнопка экрана: залита основным цветом (белая в тёмной теме, чёрная в светлой). Вместо
+/// `.borderedProminent`: у того подпись всегда белая и на белой заливке пропадает.
+struct PrimaryButtonStyle: ButtonStyle {
+    var dimmed = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlSize) private var controlSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        let large = controlSize == .large
+        configuration.label
+            .font(large ? .body.weight(.semibold) : .subheadline.weight(.semibold))
+            .foregroundStyle(dimmed ? Color.primary : Color(.systemBackground))
+            .padding(.horizontal, large ? 20 : 14)
+            .padding(.vertical, large ? 14 : 8)
+            .background(dimmed ? Color.primary.opacity(0.14) : Color.primary, in: Capsule())
+            .contentShape(Capsule())
+            .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+extension ButtonStyle where Self == PrimaryButtonStyle {
+    static var primary: PrimaryButtonStyle { PrimaryButtonStyle() }
 }
 
 // MARK: - Изображения
@@ -180,7 +208,7 @@ struct ErrorStateView: View {
         } description: {
             Text(message)
         } actions: {
-            Button("Retry", action: retry).buttonStyle(.borderedProminent)
+            Button("Retry", action: retry).buttonStyle(.primary)
         }
     }
 }

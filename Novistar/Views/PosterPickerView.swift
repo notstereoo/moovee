@@ -262,7 +262,7 @@ private struct PosterPreviewView: View {
                 Button { onUse(current) } label: {
                     Text("Use this poster").font(.headline).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.primary)
                 .controlSize(.large)
                 .padding(.horizontal, 16)
             }
@@ -303,7 +303,7 @@ struct ProfilePosterSetSheet: View {
                 } label: {
                     Text("Save").font(.headline).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.primary)
                 .controlSize(.large)
                 .padding(.horizontal, 16)
                 Spacer()

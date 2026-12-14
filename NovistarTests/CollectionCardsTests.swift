@@ -182,6 +182,28 @@ final class CollectionCardsTests: XCTestCase {
         XCTAssertTrue(model.hasMoreReviews)
     }
 
+    func testAddedCollectionsCanBeReordered() throws {
+        let owner = try signUp("kim")
+        let list = try makeCollections(3, for: owner)
+        let visitor = try signUp("lee")
+        for c in list { try deps.social.setSaved(true, c, as: visitor) }
+        let model = deps.makeCollectionsViewModel()
+        model.scope = .savedCollections
+        let before = model.visible.map(\.id)
+
+        model.moveVisible(from: 0, to: 3)
+
+        XCTAssertEqual(model.visible.map(\.id), [before[1], before[2], before[0]])
+        XCTAssertEqual(
+            deps.makeCollectionsViewModel().saved.map(\.id), [before[1], before[2], before[0]], "порядок запоминается")
+    }
+
+    func testProfileLinkRoundTrip() {
+        let id = UUID()
+        XCTAssertEqual(TitleLink.userID(from: TitleLink.url(userID: id)), id)
+        XCTAssertNil(TitleLink.userID(from: URL(string: "novistar://movie/603")!))
+    }
+
     func testSavingFromProfileCardsOnlyForOthersCollections() throws {
         let owner = try signUp("ian")
         let c = try makeCollections(1, for: owner)[0]

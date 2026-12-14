@@ -55,7 +55,8 @@ struct FeedView: View {
 
                 ScrollView {
                     // Не ленивый стек: ряды и их положение остаются на месте, пока открыто приложение.
-                    VStack(alignment: .leading, spacing: 28) {
+                    // Отступ сверху задаёт каждый блок сам: пустой персональный блок не оставляет дыру.
+                    VStack(alignment: .leading, spacing: 0) {
                         if showsRow {
                             FeedRow(title: String(localized: "Trending now"), source: trending)
                                 .padding(.top, topInset + 56)
@@ -70,14 +71,20 @@ struct FeedView: View {
                         ForEach(FeedSection.sections(series: series).filter { $0.id != (series ? "tv-trending" : "movie-trending") }) { section in
                             switch section {
                             case .row(_, let title, let source):
-                                FeedRow(title: title, source: source)
+                                FeedRow(title: title, source: source).padding(.top, 28)
                             case .collections(let ids):
                                 FeedCollections(keys: ids, series: series)
                             case .community:
                                 FeedCommunity()
+                            case .picks:
+                                FeedRecommendations(kind: .picks, series: series)
+                            case .collectionsForYou:
+                                FeedCollectionsForYou()
+                            case .actors:
+                                FeedRecommendations(kind: .actors, series: series)
                             }
                         }
-                        TMDBAttribution()
+                        TMDBAttribution().padding(.top, 28)
                     }
                     .padding(.bottom, 24)
                     .onGeometryChange(for: CGFloat.self) { max(0, $0.frame(in: .scrollView).minY) } action: { stretch = $0 }
@@ -213,7 +220,7 @@ struct SocialCollectionCards: View {
 }
 
 /// Заголовок блока подборок со стрелкой «показать все».
-private struct FeedBlockHeader<Route: Hashable>: View {
+struct FeedBlockHeader<Route: Hashable>: View {
     let title: LocalizedStringKey
     let route: Route
 
@@ -244,10 +251,11 @@ private struct FeedCollections: View {
         return Group {
             if !shown.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
-                    FeedBlockHeader(title: "Novistar Picks", route: CuratedRoute(series: series))
+                    FeedBlockHeader(title: "Novistar Collections", route: CuratedRoute(series: series))
                     SocialCollectionCards(collections: shown)
                 }
                 .padding(.horizontal, 16)
+                .padding(.top, 28)
             }
         }
     }
@@ -262,11 +270,12 @@ private struct FeedCommunity: View {
         let top = Array(model.collections.prefix(3))
         return VStack(alignment: .leading, spacing: 14) {
             if !top.isEmpty {
-                FeedBlockHeader(title: "From the community", route: CommunityRoute())
+                FeedBlockHeader(title: "Trending Collections", route: CommunityRoute())
                 SocialCollectionCards(collections: top, likes: model.likes)
             }
         }
         .padding(.horizontal, 16)
+        .padding(.top, top.isEmpty ? 0 : 28)
         .task { await model.refreshIfStale() }
     }
 }
@@ -284,7 +293,7 @@ struct CuratedListView: View {
             SocialCollectionCards(collections: all)
                 .padding(16)
         }
-        .navigationTitle("Novistar Picks")
+        .navigationTitle("Novistar Collections")
         .navigationBarTitleDisplayMode(.inline)
         .softTopEdge()
     }
@@ -303,7 +312,7 @@ struct CommunityListView: View {
             .padding(16)
             if model.isLoading { ProgressView().padding() }
         }
-        .navigationTitle("From the community")
+        .navigationTitle("Trending Collections")
         .navigationBarTitleDisplayMode(.inline)
         .softTopEdge()
         .task { await model.refreshIfStale() }

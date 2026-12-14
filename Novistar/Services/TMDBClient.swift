@@ -7,6 +7,8 @@ protocol MovieCatalog: Sendable {
     func details(id: Int) async throws -> Movie
     func person(id: Int) async throws -> Person
     func searchPeople(query: String, page: Int) async throws -> PersonPage
+    /// Самые популярные сейчас люди — для первого выбора любимых актёров.
+    func popularPeople(page: Int) async throws -> PersonPage
     func trendingSeries(page: Int) async throws -> MoviePage
     func searchSeries(query: String, page: Int) async throws -> MoviePage
     func discover(_ filter: DiscoverFilter, page: Int) async throws -> MoviePage
@@ -27,6 +29,7 @@ extension MovieCatalog {
     func searchPeople(query: String, page: Int) async throws -> PersonPage {
         PersonPage(page: 1, results: [], totalPages: 1)
     }
+    func popularPeople(page: Int) async throws -> PersonPage { PersonPage(page: 1, results: [], totalPages: 1) }
     func trendingSeries(page: Int) async throws -> MoviePage { MoviePage(page: 1, results: [], totalPages: 1) }
     func discover(_ filter: DiscoverFilter, page: Int) async throws -> MoviePage {
         MoviePage(page: 1, results: [], totalPages: 1)
@@ -246,6 +249,10 @@ struct TMDBClient: MovieCatalog {
                 URLQueryItem(name: "page", value: String(page)),
                 URLQueryItem(name: "include_adult", value: "false"),
             ])
+    }
+
+    func popularPeople(page: Int) async throws -> PersonPage {
+        try await get("/person/popular", [URLQueryItem(name: "page", value: String(page))])
     }
 
     private func get<T: Decodable>(

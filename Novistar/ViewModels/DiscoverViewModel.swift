@@ -23,6 +23,7 @@ final class DiscoverViewModel {
     private let collections: any CollectionRepository
     private let reviews: any ReviewRepository
     private let session: AppSession
+    private let preferences: PreferencesStore?
     private var page = 0
     private var totalPages = 1
     private var isFetching = false
@@ -31,7 +32,11 @@ final class DiscoverViewModel {
     private let defaults = UserDefaults.standard
     private static let streakMilestones: Set<Int> = [3, 5, 10]
 
-    init(catalog: any MovieCatalog, collections: any CollectionRepository, reviews: any ReviewRepository, session: AppSession) {
+    init(
+        catalog: any MovieCatalog, collections: any CollectionRepository, reviews: any ReviewRepository, session: AppSession,
+        preferences: PreferencesStore? = nil
+    ) {
+        self.preferences = preferences
         self.catalog = catalog
         self.collections = collections
         self.reviews = reviews
@@ -95,6 +100,8 @@ final class DiscoverViewModel {
     func skip() {
         guard let movie = current else { return }
         saveStreak = 0
+        // Свайп «нет» — явное «не интересно»: запоминаем на сервере, чтобы не предлагать нигде.
+        preferences?.hide(movie)
         advance(movie)
     }
 
@@ -160,7 +167,7 @@ final class DiscoverViewModel {
             }
             guard gen == generation else { return }
             totalPages = max(result.totalPages, page)
-            let seen = seenIDs
+            let seen = seenIDs.union(preferences?.hiddenIDs ?? [])
             let known = Set(queue.map(\.id))
             let fresh = result.results.filter { m in
                 m.posterPath != nil && !seen.contains(m.id) && !known.contains(m.id)

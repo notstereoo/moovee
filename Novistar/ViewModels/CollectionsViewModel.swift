@@ -29,29 +29,31 @@ final class CollectionsViewModel {
     var mine: [MovieCollection] {
         _ = repository.revision
         guard let me = session.currentUser else { return [] }
-        return ordered(repository.collections(ownedBy: me), for: me.id)
+        return ordered(repository.collections(ownedBy: me), key: orderKey(me.id))
     }
 
-    // MARK: Порядок подборок (запоминается на этом устройстве)
+    // MARK: Порядок подборок, своих и добавленных чужих (запоминается на этом устройстве)
 
     /// Меняется при перестановке, чтобы экран перерисовался.
     private var orderRevision = 0
     private func orderKey(_ user: UUID) -> String { "collectionsOrder.\(user.uuidString)" }
+    private func savedOrderKey(_ user: UUID) -> String { "savedCollectionsOrder.\(user.uuidString)" }
 
     /// Расставленные вручную идут в сохранённом порядке, новые — сверху.
-    private func ordered(_ list: [MovieCollection], for user: UUID) -> [MovieCollection] {
+    private func ordered(_ list: [MovieCollection], key: String) -> [MovieCollection] {
         _ = orderRevision
-        let saved = UserDefaults.standard.stringArray(forKey: orderKey(user)) ?? []
+        let saved = UserDefaults.standard.stringArray(forKey: key) ?? []
         let rank = Dictionary(saved.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         let fresh = list.filter { rank[$0.id.uuidString] == nil }
         let known = list.filter { rank[$0.id.uuidString] != nil }.sorted { rank[$0.id.uuidString]! < rank[$1.id.uuidString]! }
         return fresh + known
     }
 
-    func moveMine(from: Int, to: Int) {
+    /// Перестановка в открытом разделе.
+    func moveVisible(from: Int, to: Int) {
         guard let me = session.currentUser else { return }
-        let ids = reordered(mine, from: IndexSet(integer: from), to: to).map(\.id.uuidString)
-        UserDefaults.standard.set(ids, forKey: orderKey(me.id))
+        let ids = reordered(visible, from: IndexSet(integer: from), to: to).map(\.id.uuidString)
+        UserDefaults.standard.set(ids, forKey: scope == .mine ? orderKey(me.id) : savedOrderKey(me.id))
         orderRevision += 1
     }
 
@@ -65,7 +67,7 @@ final class CollectionsViewModel {
         _ = social.revision
         _ = repository.revision
         guard let me = session.currentUser else { return [] }
-        return social.savedCollections(of: me)
+        return ordered(social.savedCollections(of: me), key: savedOrderKey(me.id))
     }
 
     var watchLater: MovieCollection? {
@@ -85,6 +87,12 @@ final class CollectionsViewModel {
         case .mine: mine
         case .savedCollections: saved
         }
+    }
+
+    /// Удаляет свою подборку (подтверждение спрашивает экран).
+    func delete(_ c: MovieCollection) {
+        guard let me = session.currentUser else { return }
+        do { try repository.delete(c, as: me) } catch { errorMessage = userMessage(for: error) }
     }
 
     func saveCount(of c: MovieCollection) -> Int {

@@ -3,9 +3,11 @@ import UIKit
 
 struct RootView: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppDependencies.self) private var dependencies
     /// Фильм из открытой ссылки. Если пользователь ещё не вошёл, страница откроется после входа.
     @State private var linked: LinkedTitle?
     @State private var linkedCollection: LinkedCollection?
+    @State private var linkedUser: LinkedUser?
 
     var body: some View {
         Group {
@@ -13,9 +15,13 @@ struct RootView: View {
                 MainTabView()
                     .fullScreenCover(item: $linked) { LinkedTitleScreen(title: $0) }
                     .fullScreenCover(item: $linkedCollection) { LinkedCollectionScreen(link: $0) }
+                    .fullScreenCover(item: $linkedUser) { LinkedUserScreen(link: $0) }
             } else {
                 AuthView()
             }
+        }
+        .onChange(of: session.currentUser?.id) { _, id in
+            if id == nil { Task { await dependencies.activatePreferences() } }
         }
         // Облачный режим: при запуске сверяем сессию и профиль с сервером.
         .task { await session.refreshFromCloud() }
@@ -24,6 +30,8 @@ struct RootView: View {
                 linked = LinkedTitle(id: id)
             } else if let link = TitleLink.collection(from: url) {
                 linkedCollection = link
+            } else if let id = TitleLink.userID(from: url) {
+                linkedUser = LinkedUser(id: id)
             }
         }
     }
@@ -47,13 +55,13 @@ struct MainTabView: View {
                 tab = new
             })
         ) {
-            // Внутри вкладок возвращаем синий: малиновый нужен только меню. (tint(nil) его не сбрасывает.)
-            FeedView().tint(Color.blue).tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
-            DiscoverTab().tint(Color.blue).tabItem { Label("Discover", systemImage: "sparkles.rectangle.stack") }.tag(Tab.discover)
-            CollectionsView().tint(Color.blue).tabItem { Label("Collections", systemImage: "square.grid.2x2") }.tag(Tab.collections)
-            SearchTab(focusTick: searchFocusTick).tint(Color.blue)
+            // Внутри вкладок всё одноцветное: малиновый нужен только меню. (tint(nil) его не сбрасывает.)
+            FeedView().tint(Color.primary).tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
+            DiscoverTab().tint(Color.primary).tabItem { Label("Discover", systemImage: "sparkles.rectangle.stack") }.tag(Tab.discover)
+            CollectionsView().tint(Color.primary).tabItem { Label("Collections", systemImage: "square.grid.2x2") }.tag(Tab.collections)
+            SearchTab(focusTick: searchFocusTick).tint(Color.primary)
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
-            ProfileTab().tint(Color.blue).tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
+            ProfileTab().tint(Color.primary).tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
         }
         .tint(Color.brand)
         .modifier(MinimizingTabBar())
@@ -63,6 +71,8 @@ struct MainTabView: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, let me = session.currentUser else { return }
             Task {
+                // Досылаем отложенное и забираем изменения с других устройств.
+                await dependencies.activatePreferences()
                 await dependencies.collections.refresh(for: me)
                 await dependencies.reviews.refresh(for: me)
             }
@@ -71,6 +81,11 @@ struct MainTabView: View {
             guard new == .collections, let me = session.currentUser else { return }
             Task { await dependencies.collections.refresh(for: me) }
         }
+        // Опросник — только тем, кто его ещё не видел (состояние хранится на сервере).
+        .fullScreenCover(
+            isPresented: Binding(get: { dependencies.preferences.needsOnboarding }, set: { _ in })
+        ) { OnboardingView(editing: false) }
+        .task(id: session.currentUser?.id) { await dependencies.activatePreferences() }
         // Системные подборки создаём сразу после входа, а не на лету при открытии экранов.
         .task(id: session.currentUser?.id) {
             if let me = session.currentUser {
@@ -278,7 +293,7 @@ struct AuthView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.primary)
                 .controlSize(.large)
                 .disabled(!canSubmit)
 

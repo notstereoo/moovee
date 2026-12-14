@@ -17,6 +17,9 @@ private struct CollectionsContent: View {
     @Bindable var model: CollectionsViewModel
     @State private var showEditor = false
     @State private var isDragging = false
+    /// Подборка, отъехавшая свайпом, и та, которую спрашиваем удалить.
+    @State private var swipedID: UUID?
+    @State private var pendingDelete: MovieCollection?
     /// Вид списка: крупные карточки или компактные строки. Запоминается между запусками.
     @AppStorage("collectionsCompact") private var compact = false
 
@@ -35,40 +38,39 @@ private struct CollectionsContent: View {
                 let list = model.visible
                 if list.isEmpty {
                     emptyState.padding(.top, 40)
-                } else if model.scope == .mine {
-                    // Свои подборки можно переставить: зажать и перенести.
+                } else {
+                    // Подборки (свои и добавленные чужие) можно переставить: зажать и перенести.
                     ReorderableStack(
                         items: list, spacing: compact ? 2 : 18, lazy: true, isDragging: $isDragging,
-                        onMove: { model.moveMine(from: $0, to: $1) }
+                        onMove: { model.moveVisible(from: $0, to: $1) }
                     ) { c in
-                        if compact {
-                            compactRow(c)
+                        // Свои удаляются свайпом влево; чужие только убираются галочкой.
+                        if isOthers(c) {
+                            collectionItem(c, in: list)
                         } else {
-                            CollectionShowcaseCard(
-                                collection: c, saves: model.saveCount(of: c),
-                                mirrored: (list.firstIndex { $0.id == c.id } ?? 0) % 2 == 1)
+                            collectionItem(c, in: list)
+                                .swipeToDelete(id: c.id, openID: $swipedID, enabled: !isDragging) { pendingDelete = c }
                         }
                     }
-                    .padding(.horizontal, 16)
-                } else if compact {
-                    LazyVStack(spacing: 2) {
-                        ForEach(list) { compactRow($0) }
-                    }
-                    .padding(.horizontal, 16)
-                } else {
-                    LazyVStack(spacing: 18) {
-                        ForEach(Array(list.enumerated()), id: \.element.id) { index, c in
-                            CollectionShowcaseCard(
-                                collection: c, saves: model.saveCount(of: c), showsSave: isOthers(c),
-                                isSaved: model.isSaved(c), mirrored: index % 2 == 1,
-                                onToggleSave: { model.toggleSave(c) })
-                        }
-                    }
+                    // У каждого раздела своя стопка: размеры и жест не переезжают между ними.
+                    .id(model.scope)
                     .padding(.horizontal, 16)
                 }
             }
         }
         .scrollDisabled(isDragging)
+        .onChange(of: model.scope) { swipedID = nil }
+        .onChange(of: compact) { swipedID = nil }
+        .alert(
+            "Delete collection \"\(pendingDelete?.title ?? "")\"?",
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            presenting: pendingDelete
+        ) { c in
+            Button("Delete", role: .destructive) { model.delete(c) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Movies in the catalog are unaffected, but the collection will be gone for good.")
+        }
         .toolbar(.hidden, for: .navigationBar)
         .pinnedButton {
             HStack(spacing: 10) {
@@ -90,6 +92,17 @@ private struct CollectionsContent: View {
                 .frame(width: 44, height: 44).glassCircle()
         }
         .accessibilityLabel(label)
+    }
+
+    @ViewBuilder
+    private func collectionItem(_ c: MovieCollection, in list: [MovieCollection]) -> some View {
+        if compact {
+            compactRow(c)
+        } else {
+            CollectionShowcaseCard(
+                collection: c, saves: model.saveCount(of: c), showsSave: isOthers(c), isSaved: model.isSaved(c),
+                mirrored: (list.firstIndex { $0.id == c.id } ?? 0) % 2 == 1, onToggleSave: { model.toggleSave(c) })
+        }
     }
 
     private func isOthers(_ c: MovieCollection) -> Bool { c.owner?.id != model.currentUserID }
@@ -161,7 +174,7 @@ private struct CollectionsContent: View {
             } description: {
                 Text("Create your first collection and save movies to it from the feed and search.")
             } actions: {
-                Button("Create collection") { showEditor = true }.buttonStyle(.borderedProminent)
+                Button("Create collection") { showEditor = true }.buttonStyle(.primary)
             }
         } else if model.scope == .savedCollections {
             ContentUnavailableView(

@@ -3,6 +3,11 @@
 [functions.tmdb]
 verify_jwt = false
 
+# Рекомендации: токен пользователя проверяет сама функция (auth.getUser), поэтому проверку на шлюзе отключаем —
+# она не понимает новые асимметричные ключи подписи.
+[functions.recommend]
+verify_jwt = false
+
 # Ссылки «Поделиться»: открываются обычным браузером, без токена.
 [functions.open]
 verify_jwt = false

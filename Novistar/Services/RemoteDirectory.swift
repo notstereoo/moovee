@@ -332,9 +332,38 @@ final class RemoteDirectory {
         }
     }
 
-    /// Открытые непустые подборки, от самых залайканных; при равенстве новые выше.
-    /// Рейтинг считается на устройстве по 1000 последних: когда их станет больше, нужна функция на сервере.
+    private struct TrendingRow: Decodable {
+        let id: UUID
+        let likes: Int
+        let saves: Int
+    }
+
+    private struct TrendingParams: Encodable {
+        let limit: Int
+        let offset: Int
+        enum CodingKeys: String, CodingKey { case limit = "p_limit", offset = "p_offset" }
+    }
+
+    /// Открытые непустые подборки всей сети по лайкам и сохранениям (функция `trending_collections`, до 500).
+    /// Пока миграция 0013 не выполнена — прежний порядок по лайкам.
     func popularCollections() async throws -> [(id: UUID, likes: Int)] {
+        do {
+            var result: [(id: UUID, likes: Int)] = []
+            for offset in stride(from: 0, to: 500, by: 100) {
+                let rows: [TrendingRow] = try await client.rpc(
+                    "trending_collections", params: TrendingParams(limit: 100, offset: offset)
+                ).execute().value
+                result += rows.map { (id: $0.id, likes: $0.likes) }
+                if rows.count < 100 { break }
+            }
+            return result
+        } catch {
+            return try await likedCollections()
+        }
+    }
+
+    /// Рейтинг только по лайкам, по 1000 последних подборок.
+    private func likedCollections() async throws -> [(id: UUID, likes: Int)] {
         let rows: [RankedRow] = try await client.from("collections")
             .select("id, collection_likes(count), collection_items(count)")
             .eq("is_public", value: true).eq("is_watch_later", value: false).eq("is_watched", value: false)

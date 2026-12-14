@@ -80,9 +80,7 @@ private struct DiscoverContent: View {
                 HStack(spacing: 10) {
                     ForEach(Array(actions.enumerated()), id: \.offset) { index, item in
                         Button(item.0, action: item.1)
-                            .buttonStyle(.borderedProminent)
-                            .tint(index == 0 ? Color.primary : Color.primary.opacity(0.35))
-                            .foregroundStyle(index == 0 ? Color(.systemBackground) : .primary)
+                            .buttonStyle(PrimaryButtonStyle(dimmed: index != 0))
                     }
                 }
                 .padding(.top, 6)
@@ -186,8 +184,7 @@ private struct DiscoverIntro: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .tint(Color.primary).foregroundStyle(Color(.systemBackground))
+                    .buttonStyle(.primary).controlSize(.large)
                     .sensoryFeedback(.success, trigger: startPulse)
                 }
                 .padding(.bottom, 8)
@@ -543,9 +540,7 @@ struct DiscoverFilterSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.primary)
-                .foregroundStyle(Color(.systemBackground))
+                .buttonStyle(.primary)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 .background(.ultraThinMaterial)

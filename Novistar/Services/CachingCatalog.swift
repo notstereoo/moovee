@@ -116,6 +116,10 @@ struct CachingCatalog: MovieCatalog {
         return try await cached(key, { try await base.searchPeople(query: query, page: page) }, markCached: { $0 })
     }
 
+    func popularPeople(page: Int) async throws -> PersonPage {
+        try await cached("v1-en-people-popular-\(page)", { try await base.popularPeople(page: page) }, markCached: { $0 })
+    }
+
     private static func markCached(_ page: MoviePage) -> MoviePage {
         var copy = page
         copy.isFromCache = true
