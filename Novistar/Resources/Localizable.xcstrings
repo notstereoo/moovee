@@ -69,6 +69,9 @@
     "%lld of %lld" : {
 
     },
+    "%lld of 2" : {
+
+    },
     "%lld of 10" : {
 
     },
@@ -77,6 +80,16 @@
     },
     "%lld. %@" : {
 
+    },
+    "%lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld/%2$lld"
+          }
+        }
+      }
     },
     "%lld/10" : {
 
@@ -184,6 +197,9 @@
 
     },
     "Author's order" : {
+
+    },
+    "Back" : {
 
     },
     "Banner" : {
@@ -294,6 +310,9 @@
     "Collections" : {
 
     },
+    "Collections for You" : {
+
+    },
     "Collections with this title" : {
 
     },
@@ -310,6 +329,9 @@
 
     },
     "Confirm with your password" : {
+
+    },
+    "Continue" : {
 
     },
     "Could not load" : {
@@ -456,6 +478,9 @@
     "Favorite movies" : {
 
     },
+    "Favorite movies and actors" : {
+
+    },
     "Favorite series" : {
 
     },
@@ -486,9 +511,6 @@
     "Friends" : {
 
     },
-    "From the community" : {
-
-    },
     "Genres" : {
 
     },
@@ -517,6 +539,9 @@
 
     },
     "Like" : {
+
+    },
+    "Like %@" : {
 
     },
     "Likes" : {
@@ -696,6 +721,9 @@
     "Nothing here yet." : {
 
     },
+    "Nothing hidden" : {
+
+    },
     "Nothing pinned — your newest %lld collections are shown." : {
 
     },
@@ -705,7 +733,7 @@
     "Novistar" : {
 
     },
-    "Novistar Picks" : {
+    "Novistar Collections" : {
 
     },
     "now" : {
@@ -759,13 +787,28 @@
     "Pick a picture" : {
 
     },
+    "Pick actors you love" : {
+
+    },
     "Pick genres. Swipe right to save, left to skip — feel it." : {
+
+    },
+    "Pick movies you love" : {
+
+    },
+    "Picks for You" : {
 
     },
     "Pin to profile" : {
 
     },
     "Popular" : {
+
+    },
+    "Popular Picks" : {
+
+    },
+    "Popular right now. Save or rate titles to make this yours." : {
 
     },
     "Poster: %@" : {
@@ -837,10 +880,16 @@
     "Recently searched" : {
 
     },
+    "Recommendations" : {
+
+    },
     "Recommended for you" : {
 
     },
     "Remove" : {
+
+    },
+    "Remove %@" : {
 
     },
     "Remove from favorites" : {
@@ -891,6 +940,9 @@
     "Reset history" : {
 
     },
+    "Restore" : {
+
+    },
     "Retry" : {
 
     },
@@ -921,6 +973,9 @@
     "Saved" : {
 
     },
+    "Saved on this device. We'll sync when you're back online." : {
+
+    },
     "Saved to %@" : {
 
     },
@@ -943,6 +998,9 @@
 
     },
     "Search in collection" : {
+
+    },
+    "Search movies" : {
 
     },
     "Search movies, series and people" : {
@@ -1002,7 +1060,16 @@
     "Similar series" : {
 
     },
+    "Skip all" : {
+
+    },
+    "Skip this step" : {
+
+    },
     "Sort" : {
+
+    },
+    "Starring Actors You Love" : {
 
     },
     "Stills" : {
@@ -1119,6 +1186,9 @@
     "Title, genre, film or tag" : {
 
     },
+    "Titles you mark as not interested appear here." : {
+
+    },
     "TMDB key is not set. Add it to Config/Secrets.xcconfig (see README)." : {
 
     },
@@ -1144,6 +1214,9 @@
 
     },
     "Trailer" : {
+
+    },
+    "Trending Collections" : {
 
     },
     "Trending now" : {
@@ -1183,6 +1256,9 @@
 
     },
     "Up to %lld. Drag to change the order." : {
+
+    },
+    "Up to %lld. It shapes your recommendations — and it's optional." : {
 
     },
     "Use this poster" : {
@@ -1245,6 +1321,9 @@
     "You can only edit your own reviews." : {
 
     },
+    "You can pick up to %lld" : {
+
+    },
     "You can pin up to %lld collections. Unpin one first." : {
 
     },
@@ -1258,6 +1337,9 @@
 
     },
     "Your gradient" : {
+
+    },
+    "Your picks adapt to what you save, rate and hide." : {
 
     },
     "Your profile, collections, reviews and favorites will be permanently deleted from this device. This cannot be undone." : {
