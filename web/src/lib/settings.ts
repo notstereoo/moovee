@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export async function signOut(supabase: SupabaseClient) {
-  const { error } = await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut({ scope: "global" });
   if (error) throw error;
 }
 
@@ -22,5 +22,5 @@ export async function deleteAccount(supabase: SupabaseClient, password: string) 
   const { error } = await supabase.rpc("delete_my_account");
   if (error) throw new Error(error.message || "Could not delete account");
 
-  await supabase.auth.signOut().catch(() => {});
+  await supabase.auth.signOut({ scope: "global" }).catch(() => {});
 }

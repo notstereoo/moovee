@@ -70,6 +70,36 @@ export async function listReviews(
   return (data ?? []) as Review[];
 }
 
+export type UserReviewRow = Review & {
+  media?: { title: string; year: string | null; poster_path: string | null } | null;
+  ratings?: { rating: number } | { rating: number }[] | null;
+};
+
+/** Отзывы автора для блока на профиле. */
+export async function listUserReviews(
+  supabase: SupabaseClient,
+  authorId: string,
+  limit = 12,
+): Promise<UserReviewRow[]> {
+  const { data, error } = await supabase
+    .from("reviews")
+    .select("*, media(title, year, poster_path)")
+    .eq("author_id", authorId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []).map((row) => {
+    const mediaRaw = row.media as
+      | { title: string; year: string | null; poster_path: string | null }
+      | { title: string; year: string | null; poster_path: string | null }[]
+      | null;
+    return {
+      ...(row as Review),
+      media: Array.isArray(mediaRaw) ? mediaRaw[0] ?? null : mediaRaw,
+    };
+  });
+}
+
 export async function upsertReview(
   supabase: SupabaseClient,
   userId: string,

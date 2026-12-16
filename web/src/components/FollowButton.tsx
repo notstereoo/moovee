@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { followUser, unfollowUser } from "@/lib/social";
+import { areFriends, followUser, unfollowUser } from "@/lib/social";
 import { toast } from "./Toast";
 
 export function FollowButton({
@@ -19,6 +19,7 @@ export function FollowButton({
 }) {
   const router = useRouter();
   const [following, setFollowing] = useState(initiallyFollowing);
+  const [friends, setFriends] = useState(isFriend);
   const [pending, start] = useTransition();
 
   if (viewerId === targetId) return null;
@@ -26,20 +27,26 @@ export function FollowButton({
   function toggle() {
     const next = !following;
     setFollowing(next);
+    if (!next) setFriends(false);
     start(async () => {
       try {
         const supabase = createClient();
         if (next) await followUser(supabase, viewerId, targetId);
         else await unfollowUser(supabase, viewerId, targetId);
+        if (next) {
+          const mutual = await areFriends(supabase, viewerId, targetId).catch(() => false);
+          setFriends(mutual);
+        }
         router.refresh();
       } catch {
         setFollowing(!next);
+        setFriends(isFriend);
         toast("Could not update follow");
       }
     });
   }
 
-  void isFriend;
+  const label = following ? (friends ? "Friends" : "Following") : "Follow";
 
   return (
     <button
@@ -52,7 +59,7 @@ export function FollowButton({
           : "bg-[var(--pink)] text-white"
       }`}
     >
-      {following ? "Following" : "Follow"}
+      {label}
     </button>
   );
 }

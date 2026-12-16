@@ -140,6 +140,37 @@ export async function listFavoritePeople(
   }));
 }
 
+/** Подписки на людей (person_follows) — как iOS FollowList actors/directors. */
+export async function listFollowedPeople(supabase: SupabaseClient, userId: string) {
+  const { data, error } = await supabase
+    .from("person_follows")
+    .select("person_id, people(person_id, name, profile_path, known_for_department)")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => {
+    const peopleRaw = r.people as
+      | {
+          name?: string;
+          profile_path?: string | null;
+          known_for_department?: string | null;
+        }
+      | {
+          name?: string;
+          profile_path?: string | null;
+          known_for_department?: string | null;
+        }[]
+      | null;
+    const people = Array.isArray(peopleRaw) ? peopleRaw[0] ?? null : peopleRaw;
+    return {
+      personId: r.person_id as number,
+      name: people?.name ?? "Unknown",
+      profilePath: people?.profile_path ?? null,
+      department: people?.known_for_department ?? null,
+    };
+  });
+}
+
 export async function upsertPerson(
   supabase: SupabaseClient,
   person: {

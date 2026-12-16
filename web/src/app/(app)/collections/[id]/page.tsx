@@ -4,6 +4,7 @@ import { CollectionEditor } from "@/components/CollectionEditor";
 import { EngagementBar } from "@/components/EngagementBar";
 import { PosterFan } from "@/components/PosterFan";
 import { SaveCollectionButton } from "@/components/SaveCollectionButton";
+import { getAuthedClient } from "@/lib/auth";
 import { getCollection, getCollectionItems, upsertMedia } from "@/lib/collections";
 import {
   curatedAsCollection,
@@ -14,7 +15,6 @@ import {
 import { DEMO_MODE, demoCollections, demoItems, demoMovieById } from "@/lib/demo";
 import { appMediaId, posterUrl, yearOf } from "@/lib/media";
 import { isCollectionSaved } from "@/lib/social";
-import { createClient } from "@/lib/supabase/server";
 import { details } from "@/lib/tmdb";
 import { filmsText, themeCssVars, themeForId } from "@/lib/themes";
 import type { Movie } from "@/lib/types";
@@ -91,12 +91,11 @@ export default async function CollectionDetailPage({
   let viewerId: string | null = null;
   let isOwner = false;
   let saved = false;
+  let cloud: Awaited<ReturnType<typeof getAuthedClient>> | null = null;
 
   if (!curated && !DEMO_MODE) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    cloud = await getAuthedClient();
+    const { supabase, user } = cloud;
     viewerId = user?.id ?? null;
     collection = await getCollection(supabase, id);
     if (collection) {
@@ -129,10 +128,9 @@ export default async function CollectionDetailPage({
     });
   }
 
-  if (!curated && !DEMO_MODE && movies.some((m) => !m.posterPath)) {
-    const supabase = await createClient();
+  if (cloud && movies.some((m) => !m.posterPath)) {
     const filled = await fillMissingPosters(
-      supabase,
+      cloud.supabase,
       movies,
       collection.id,
       collection.cover_poster_path,

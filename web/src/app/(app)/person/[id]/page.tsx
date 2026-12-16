@@ -2,10 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FavoritePersonButton } from "@/components/FavoritePersonButton";
 import { Poster } from "@/components/Poster";
+import { getAuthedClient } from "@/lib/auth";
 import { DEMO_MODE } from "@/lib/demo";
 import { listFavoritePeople, upsertPerson } from "@/lib/favorites";
 import { profileUrl } from "@/lib/media";
-import { createClient } from "@/lib/supabase/server";
 import { personCredits, personDetails } from "@/lib/tmdb";
 
 export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
@@ -26,10 +26,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const asDirector = (person.knownForDepartment ?? "").toLowerCase().includes("direct");
 
   if (!DEMO_MODE) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const { supabase, user } = await getAuthedClient();
     viewerId = user?.id ?? null;
     if (user) {
       await upsertPerson(supabase, {

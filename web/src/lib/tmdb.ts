@@ -253,6 +253,18 @@ export async function personCredits(id: number): Promise<Movie[]> {
   return out;
 }
 
+function mapPersonSummary(p: TmdbPerson): Person {
+  return {
+    id: p.id,
+    name: p.name,
+    biography: null,
+    profilePath: p.profile_path ?? null,
+    knownForDepartment: p.known_for_department ?? null,
+    birthday: null,
+    placeOfBirth: null,
+  };
+}
+
 export async function searchPeople(
   query: string,
   page = 1,
@@ -274,15 +286,32 @@ export async function searchPeople(
   return {
     page: raw.page,
     totalPages: raw.total_pages,
-    results: (raw.results ?? []).map((p) => ({
-      id: p.id,
-      name: p.name,
-      biography: null,
-      profilePath: p.profile_path ?? null,
-      knownForDepartment: p.known_for_department ?? null,
-      birthday: null,
-      placeOfBirth: null,
-    })),
+    results: (raw.results ?? []).map(mapPersonSummary),
+  };
+}
+
+export async function popularPeople(
+  page = 1,
+): Promise<{ page: number; results: Person[]; totalPages: number }> {
+  if (DEMO_MODE) {
+    return {
+      page: 1,
+      results: [
+        { id: 6193, name: "Leonardo DiCaprio", biography: null, profilePath: null, knownForDepartment: "Acting", birthday: null, placeOfBirth: null },
+        { id: 287, name: "Brad Pitt", biography: null, profilePath: null, knownForDepartment: "Acting", birthday: null, placeOfBirth: null },
+      ],
+      totalPages: 1,
+    };
+  }
+  const raw = await tmdbGet<{
+    page: number;
+    total_pages: number;
+    results: TmdbPerson[];
+  }>("/person/popular", { page });
+  return {
+    page: raw.page,
+    totalPages: raw.total_pages,
+    results: (raw.results ?? []).map(mapPersonSummary),
   };
 }
 

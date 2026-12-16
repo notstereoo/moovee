@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { DEMO_MODE } from "@/lib/demo";
+import { safeNextPath } from "@/lib/sessionLocal";
 
 /**
  * Гейт навигации без сетевого getUser(): читаем JWT из cookie (getSession).
@@ -51,14 +52,16 @@ export async function updateSession(request: NextRequest) {
   if (!user && !isPublic) {
     const redirect = request.nextUrl.clone();
     redirect.pathname = "/login";
-    redirect.searchParams.set("next", path);
+    redirect.searchParams.set("next", `${path}${request.nextUrl.search}`);
     return NextResponse.redirect(redirect);
   }
 
   if (user && isAuthPage) {
+    const next = safeNextPath(request.nextUrl.searchParams.get("next"));
     const redirect = request.nextUrl.clone();
-    redirect.pathname = "/home";
-    redirect.search = "";
+    redirect.pathname = next.split("?")[0] || "/home";
+    const qs = next.includes("?") ? next.slice(next.indexOf("?") + 1) : "";
+    redirect.search = qs ? `?${qs}` : "";
     return NextResponse.redirect(redirect);
   }
 

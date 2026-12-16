@@ -4,11 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { DEMO_MODE } from "@/lib/demo";
+import { clearSessionLocalStorage } from "@/lib/sessionLocal";
 import { deleteAccount, signOut } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "./Toast";
-
-const USERNAME_KEY = "novistar-username";
 
 export function SettingsPanel() {
   const router = useRouter();
@@ -28,18 +27,14 @@ export function SettingsPanel() {
   }, []);
 
   function leave() {
-    try {
-      localStorage.removeItem(USERNAME_KEY);
-    } catch {
-      /* ignore */
-    }
+    clearSessionLocalStorage();
     router.replace("/login");
     router.refresh();
   }
 
   async function onLogout() {
     if (DEMO_MODE) {
-      toast("Preview only");
+      toast("Preview only — configure Supabase to switch accounts");
       return;
     }
     setBusy(true);
@@ -81,6 +76,14 @@ export function SettingsPanel() {
         </p>
         <Link href="/profile?edit=1" className="sheet-link">
           Edit profile
+        </Link>
+      </section>
+
+      <section className="settings-block">
+        <h2 className="title3">Recommendations</h2>
+        <p className="settings-note">Favorite movies and actors shape Picks for You and related rows.</p>
+        <Link href="/onboarding?edit=1" className="sheet-link">
+          Favorite movies and actors
         </Link>
       </section>
 

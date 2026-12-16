@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // MARK: - Фильтры подбора
 
@@ -161,6 +162,33 @@ enum DiscoverOptions {
         case 10764: "📺"
         default: "🎬"
         }
+    }
+
+    /// Типографика плиток жанра — вайб без эмодзи.
+    static func genreFont(id: Int) -> Font {
+        switch id {
+        case 28, 10759, 53, 10752, 10768:
+            .system(size: 15, weight: .black, design: .default)
+        case 18, 36, 99:
+            .system(size: 16, weight: .semibold, design: .serif)
+        case 35, 10751, 10762, 16:
+            .system(size: 16, weight: .bold, design: .rounded)
+        case 27, 80, 9648:
+            .system(size: 15, weight: .heavy, design: .monospaced)
+        case 10749, 10402, 14, 10765:
+            .system(size: 16, weight: .medium, design: .serif)
+        case 878, 12:
+            .system(size: 14, weight: .heavy, design: .rounded)
+        case 37, 10764:
+            .system(size: 15, weight: .bold, design: .default)
+        default:
+            .system(size: 15, weight: .semibold, design: .default)
+        }
+    }
+
+    static var yearBounds: ClosedRange<Int> {
+        let current = Calendar.current.component(.year, from: .now)
+        return 1950...(current + 1)
     }
 
     /// Эпохи для быстрых year-чипов вместо wheel picker.

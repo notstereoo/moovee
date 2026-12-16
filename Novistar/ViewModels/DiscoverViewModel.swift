@@ -17,7 +17,16 @@ final class DiscoverViewModel {
     private(set) var facts: [Int: Facts] = [:]
     /// Подряд сохранённых в Saved за текущую сессию свайпов.
     private(set) var saveStreak = 0
+    /// Сколько карточек пролистано в текущей сессии (save + skip).
+    private(set) var browseCount = 0
+    /// Инкремент при milestone browse — UI вешает fire-burst.
+    private(set) var browseMilestoneTick = 0
+    /// Можно вернуть последнюю карточку (после skip/save).
+    var canUndo: Bool { undoItem != nil }
     var filter = DiscoverFilter()
+
+    private enum UndoKind { case skip, save }
+    private var undoItem: (movie: Movie, kind: UndoKind)?
 
     private let catalog: any MovieCatalog
     private let collections: any CollectionRepository
@@ -31,6 +40,7 @@ final class DiscoverViewModel {
     private var requested: Set<Int> = []
     private let defaults = UserDefaults.standard
     private static let streakMilestones: Set<Int> = [3, 5, 10]
+    private static let browseMilestones: Set<Int> = [10, 25, 50]
 
     init(
         catalog: any MovieCatalog, collections: any CollectionRepository, reviews: any ReviewRepository, session: AppSession,
@@ -69,6 +79,8 @@ final class DiscoverViewModel {
         generation += 1
         queue = []
         saveStreak = 0
+        browseCount = 0
+        undoItem = nil
         phase = .intro
     }
 
@@ -79,6 +91,8 @@ final class DiscoverViewModel {
         totalPages = 1
         isFetching = false
         saveStreak = 0
+        browseCount = 0
+        undoItem = nil
         phase = .loading
         Task { await fetchMore() }
     }
@@ -94,7 +108,7 @@ final class DiscoverViewModel {
         } catch {
             errorMessageToast(error)
         }
-        advance(movie)
+        advance(movie, kind: .save)
     }
 
     func skip() {
@@ -102,7 +116,7 @@ final class DiscoverViewModel {
         saveStreak = 0
         // Свайп «нет» — явное «не интересно»: запоминаем на сервере, чтобы не предлагать нигде.
         preferences?.hide(movie)
-        advance(movie)
+        advance(movie, kind: .skip)
     }
 
     /// Фильм сохранили в подборку через лист: считаем это симпатией и идём дальше.
@@ -110,7 +124,28 @@ final class DiscoverViewModel {
         guard let movie = current else { return }
         remember(liked: movie)
         bumpSaveStreak(movie)
-        advance(movie)
+        advance(movie, kind: .save)
+    }
+
+    /// Вернуть последнюю карточку в колоду.
+    func undo() {
+        guard let item = undoItem else { return }
+        switch item.kind {
+        case .skip:
+            preferences?.restore(item.movie.id)
+        case .save:
+            if let me = session.currentUser {
+                try? collections.remove(movieID: item.movie.id, from: collections.watchLater(of: me), as: me)
+            }
+            if saveStreak > 0 { saveStreak -= 1 }
+        }
+        unmarkSeen(item.movie.id)
+        if browseCount > 0 { browseCount -= 1 }
+        queue.insert(item.movie, at: 0)
+        undoItem = nil
+        phase = .swiping
+        prefetchFacts()
+        prefetchPosters()
     }
 
     private func errorMessageToast(_ error: Error) {
@@ -119,9 +154,9 @@ final class DiscoverViewModel {
 
     private func bumpSaveStreak(_ movie: Movie) {
         saveStreak += 1
-        let message = Self.streakMilestones.contains(saveStreak)
-            ? streakToast(for: saveStreak) : String(localized: "Added to Saved")
-        SaveFlow.shared.showSaved(movie, message: message)
+        // Обычный save — без «Added to Saved»; только milestone-тост.
+        guard Self.streakMilestones.contains(saveStreak) else { return }
+        ToastCenter.shared.show(streakToast(for: saveStreak))
     }
 
     private func streakToast(for streak: Int) -> String {
@@ -129,18 +164,35 @@ final class DiscoverViewModel {
         case 3: String(localized: "3 in a row — you're cooking")
         case 5: String(localized: "5 streak! Stack looking good")
         case 10: String(localized: "10 saves — absolute menace")
-        default: String(localized: "Added to Saved")
+        default: String(localized: "Nice")
         }
     }
 
-    private func advance(_ movie: Movie) {
+    private func advance(_ movie: Movie, kind: UndoKind) {
+        undoItem = (movie, kind)
         markSeen(movie.id)
+        browseCount += 1
+        if Self.browseMilestones.contains(browseCount) {
+            browseMilestoneTick += 1
+            ToastCenter.shared.show(browseToast(for: browseCount))
+        }
         if !queue.isEmpty { queue.removeFirst() }
         if queue.isEmpty {
             phase = isFetching || page < totalPages ? .loading : .empty
         }
-        if queue.count < 6 { Task { await fetchMore() } }
+        // Держим запас карточек и картинок, чтобы не мигал пустой экран.
+        if queue.count < 8 { Task { await fetchMore() } }
         prefetchFacts()
+        prefetchPosters()
+    }
+
+    private func browseToast(for count: Int) -> String {
+        switch count {
+        case 10: String(localized: "10 deep — you're on fire")
+        case 25: String(localized: "25 cards — unstoppable")
+        case 50: String(localized: "50 swipes — legend mode")
+        default: String(localized: "Keep going")
+        }
     }
 
     // MARK: Загрузка
@@ -181,8 +233,17 @@ final class DiscoverViewModel {
                     phase = .empty
                 }
             } else {
-                phase = .swiping
                 prefetchFacts()
+                // Ждём первые постеры до показа колоды — без вспышки пустого кадра.
+                await ImageCache.shared.prefetchPostersAwait(queue.prefix(4).map(\.posterPath), size: .w780)
+                ImageCache.shared.prefetchPosters(queue.prefix(4).map(\.posterPath), size: .w342)
+                guard gen == generation else { return }
+                phase = .swiping
+                // Если после фильтрации запас тонкий — сразу догружаем ещё страницу.
+                if queue.count < 8, page < totalPages {
+                    isFetching = false
+                    await fetchMore()
+                }
             }
         } catch {
             guard gen == generation else { return }
@@ -208,10 +269,18 @@ final class DiscoverViewModel {
     // MARK: Подробности карточки
 
     func prefetchFacts() {
-        for movie in queue.prefix(3) where facts[movie.id] == nil && !requested.contains(movie.id) {
+        for movie in queue.prefix(4) where facts[movie.id] == nil && !requested.contains(movie.id) {
             requested.insert(movie.id)
             Task { await loadFacts(movie) }
         }
+    }
+
+    /// 3–4 следующих постера в ImageCache, чтобы смена карточки была без серой вспышки.
+    func prefetchPosters() {
+        let paths = queue.prefix(4).map(\.posterPath)
+        ImageCache.shared.prefetchPosters(paths, size: .w780)
+        // Маленький размер для фона тоже — backdrop не тормозит.
+        ImageCache.shared.prefetchPosters(paths, size: .w342)
     }
 
     private func loadFacts(_ movie: Movie) async {
@@ -237,6 +306,12 @@ final class DiscoverViewModel {
         var list = defaults.array(forKey: seenKey) as? [Int] ?? []
         list.append(id)
         defaults.set(Array(list.suffix(2000)), forKey: seenKey)
+    }
+
+    private func unmarkSeen(_ id: Int) {
+        var list = defaults.array(forKey: seenKey) as? [Int] ?? []
+        list.removeAll { $0 == id }
+        defaults.set(list, forKey: seenKey)
     }
 
     /// Жанры по убыванию симпатии.

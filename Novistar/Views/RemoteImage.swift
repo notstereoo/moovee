@@ -19,7 +19,25 @@ final class ImageCache {
 
     /// Любой уже загруженный размер этого постера: например, тот, что только что был на карточке в ленте.
     func cachedPoster(_ path: String?) -> UIImage? {
-        [TMDBImage.Size.w500, .w342, .w185].lazy.compactMap { TMDBImage.url(path, $0) }.compactMap { self.cached($0) }.first
+        [TMDBImage.Size.w780, .w500, .w342, .w185].lazy.compactMap { TMDBImage.url(path, $0) }.compactMap { self.cached($0) }.first
+    }
+
+    /// Прогрев кэша для списка постеров (Discover-колода и т.п.).
+    func prefetchPosters(_ paths: [String?], size: TMDBImage.Size = .w780) {
+        for path in paths {
+            guard let url = TMDBImage.url(path, size), cached(url) == nil else { continue }
+            Task { _ = await load(url) }
+        }
+    }
+
+    /// Дождаться загрузки первых N постеров — чтобы колода не мигала серым.
+    func prefetchPostersAwait(_ paths: [String?], size: TMDBImage.Size = .w780) async {
+        await withTaskGroup(of: Void.self) { group in
+            for path in paths {
+                guard let url = TMDBImage.url(path, size) else { continue }
+                group.addTask { @MainActor in _ = await self.load(url) }
+            }
+        }
     }
 
     func load(_ url: URL) async -> UIImage? {
@@ -66,9 +84,19 @@ struct RemoteImage<Placeholder: View>: View {
             }
         }
         .task(id: url) {
-            guard let url else { return }
-            if ImageCache.shared.cached(url) != nil { return }
-            if let image = await ImageCache.shared.load(url) { loaded = (url, image) }
+            guard let url else {
+                loaded = nil
+                return
+            }
+            // Сразу подставляем кэш в @State — иначе один кадр может мигнуть placeholder’ом.
+            if let hit = ImageCache.shared.cached(url) {
+                loaded = (url, hit)
+                return
+            }
+            loaded = nil
+            if let image = await ImageCache.shared.load(url) {
+                loaded = (url, image)
+            }
         }
     }
 }

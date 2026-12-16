@@ -2,18 +2,28 @@
 
 import { useEffect, useState } from "react";
 
-let pushToast: ((message: string) => void) | null = null;
+type ToastPayload = {
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+};
 
-export function toast(message: string) {
-  pushToast?.(message);
+let pushToast: ((payload: ToastPayload) => void) | null = null;
+
+export function toast(message: string, options?: { actionLabel?: string; onAction?: () => void }) {
+  pushToast?.({
+    message,
+    actionLabel: options?.actionLabel,
+    onAction: options?.onAction,
+  });
 }
 
 export function ToastHost() {
-  const [message, setMessage] = useState<string | null>(null);
+  const [payload, setPayload] = useState<ToastPayload | null>(null);
 
   useEffect(() => {
     pushToast = (next) => {
-      setMessage(next);
+      setPayload(next);
     };
     return () => {
       pushToast = null;
@@ -21,16 +31,30 @@ export function ToastHost() {
   }, []);
 
   useEffect(() => {
-    if (!message) return;
-    const id = window.setTimeout(() => setMessage(null), 2000);
+    if (!payload) return;
+    const id = window.setTimeout(() => setPayload(null), payload.actionLabel ? 4000 : 2000);
     return () => window.clearTimeout(id);
-  }, [message]);
+  }, [payload]);
 
-  if (!message) return null;
+  if (!payload) return null;
 
   return (
     <div className="toast-host" role="status">
-      <div className="toast">{message}</div>
+      <div className="toast toast-with-action">
+        <span>{payload.message}</span>
+        {payload.actionLabel && payload.onAction ? (
+          <button
+            type="button"
+            className="toast-action"
+            onClick={() => {
+              payload.onAction?.();
+              setPayload(null);
+            }}
+          >
+            {payload.actionLabel}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

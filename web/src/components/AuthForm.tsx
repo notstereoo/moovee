@@ -1,15 +1,17 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { isValidUsername } from "@/lib/media";
+import { USERNAME_KEY, clearSessionLocalStorage, safeNextPath } from "@/lib/sessionLocal";
 
 type Mode = "login" | "signup";
 
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -23,6 +25,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
     const supabase = createClient();
 
     try {
+      // Drop previous account cache before adopting a new session.
+      clearSessionLocalStorage();
+
       if (mode === "signup") {
         const name = username.trim().toLowerCase();
         if (!isValidUsername(name)) {
@@ -55,13 +60,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
           data: { session },
         } = await supabase.auth.getSession();
         const meta = session?.user?.user_metadata?.username as string | undefined;
-        if (meta) localStorage.setItem("novistar-username", meta);
-        else if (mode === "signup") localStorage.setItem("novistar-username", username.trim().toLowerCase());
+        if (meta) localStorage.setItem(USERNAME_KEY, meta);
+        else if (mode === "signup") localStorage.setItem(USERNAME_KEY, username.trim().toLowerCase());
       } catch {
         /* ignore */
       }
 
-      router.replace("/home");
+      const next = safeNextPath(searchParams.get("next"));
+      router.replace(next);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -69,6 +75,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
       setBusy(false);
     }
   }
+
+  const otherHref =
+    mode === "login"
+      ? `/signup${searchParams.get("next") ? `?next=${encodeURIComponent(searchParams.get("next")!)}` : ""}`
+      : `/login${searchParams.get("next") ? `?next=${encodeURIComponent(searchParams.get("next")!)}` : ""}`;
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-6 py-12">
@@ -81,10 +92,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
       </div>
 
       <div className="segmented mb-5">
-        <Link href="/login" className={mode === "login" ? "active" : undefined}>
+        <Link href={mode === "login" ? "/login" : otherHref} className={mode === "login" ? "active" : undefined}>
           Log in
         </Link>
-        <Link href="/signup" className={mode === "signup" ? "active" : undefined}>
+        <Link href={mode === "signup" ? "/signup" : otherHref} className={mode === "signup" ? "active" : undefined}>
           Sign up
         </Link>
       </div>
