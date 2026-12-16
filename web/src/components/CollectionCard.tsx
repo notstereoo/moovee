@@ -30,7 +30,7 @@ export function CollectionCard({
     .slice(0, 5);
 
   const cover = paths[0] ?? null;
-  const coverSrc = posterUrl(cover, "w780");
+  const coverSrc = posterUrl(cover, "w500");
   const stack = paths.slice(1, 4);
 
   return (

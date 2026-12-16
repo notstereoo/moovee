@@ -37,6 +37,12 @@ export function AppChrome({ demo = false }: { demo?: boolean }) {
       setUsername(demoProfile.username);
       return;
     }
+    try {
+      const cached = localStorage.getItem(USERNAME_KEY);
+      if (cached) setUsername(cached);
+    } catch {
+      /* ignore */
+    }
     let cancelled = false;
     (async () => {
       try {
@@ -85,7 +91,7 @@ export function AppChrome({ demo = false }: { demo?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [demo, pathname]);
+  }, [demo]);
 
   function onSearch(e: FormEvent) {
     e.preventDefault();

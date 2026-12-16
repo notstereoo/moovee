@@ -36,8 +36,9 @@ export function RatingForm({
       }
       const supabase = createClient();
       const {
-        data: { user },
-      } = await supabase.auth.getUser();
+        data: { session },
+      } = await supabase.auth.getSession();
+      const user = session?.user;
       if (!user) throw new Error("Not signed in");
       await setRating(supabase, user.id, movie, rating);
 

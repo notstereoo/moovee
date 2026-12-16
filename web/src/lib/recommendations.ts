@@ -158,7 +158,7 @@ export async function fetchRecommendedCollectionIds(
     action: "collections",
     type: "movie",
     page: 1,
-    page_size: 300,
+    page_size: 24,
   });
   if (!dto?.items?.length || dto.mode === "popular") return [];
   return dto.items.map((i) => ({ id: i.id, likes: i.likes ?? 0 }));

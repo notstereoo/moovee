@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bookmark,
@@ -46,7 +46,7 @@ import {
 import { posterUrl, yearOf } from "@/lib/media";
 import { loadHiddenTitleIds, setTitleFeedback } from "@/lib/recommendations";
 import { createClient } from "@/lib/supabase/client";
-import { details, titleExtras, discover } from "@/lib/tmdb";
+import { titleCardFacts, discover } from "@/lib/tmdb";
 import type { Movie } from "@/lib/types";
 
 type Phase = "intro" | "loading" | "swiping" | "empty" | "failed";
@@ -65,14 +65,6 @@ type Burst = {
   style: "ring" | "scatter" | "rise" | "firework";
   seed: number;
   big: boolean;
-};
-
-type Trail = {
-  id: number;
-  symbol: string;
-  x: number;
-  y: number;
-  size: number;
 };
 
 const SWIPE_THRESHOLD = 100;
@@ -104,6 +96,7 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 export function DiscoverDeck() {
+  const router = useRouter();
   const [phase, setPhase] = useState<Phase>("intro");
   const [filter, setFilter] = useState<DiscoverFilter>(() => emptyFilter(false));
   const [queue, setQueue] = useState<Movie[]>([]);
@@ -128,7 +121,6 @@ export function DiscoverDeck() {
   const [saveStamp, setSaveStamp] = useState<string>(SAVE_STAMPS[0]);
   const [skipStamp, setSkipStamp] = useState<string>(SKIP_STAMPS[0]);
   const [bursts, setBursts] = useState<Burst[]>([]);
-  const [trails, setTrails] = useState<Trail[]>([]);
   const [fireTick, setFireTick] = useState(0);
   const [bgA, setBgA] = useState<string | null>(null);
   const [bgB, setBgB] = useState<string | null>(null);
@@ -140,9 +132,15 @@ export function DiscoverDeck() {
   const didDrag = useRef(false);
   const lastTrailX = useRef(0);
   const burstId = useRef(0);
-  const trailId = useRef(0);
   const factsRequested = useRef<Set<number>>(new Set());
   const exitTimer = useRef<number | null>(null);
+  const frontRef = useRef<HTMLDivElement | null>(null);
+  const stampSaveRef = useRef<HTMLSpanElement | null>(null);
+  const stampSkipRef = useRef<HTMLSpanElement | null>(null);
+  const dragListeners = useRef<{
+    move: (e: PointerEvent) => void;
+    up: (e: PointerEvent) => void;
+  } | null>(null);
   const queueRef = useRef(queue);
   const pageRef = useRef(page);
   const totalPagesRef = useRef(totalPages);
@@ -157,6 +155,9 @@ export function DiscoverDeck() {
   const dragXRef = useRef(dragX);
   const gestureRef = useRef(gesture);
   const bgShowARef = useRef(true);
+  const exclusionsReady = useRef(false);
+  const exclusionsLoading = useRef<Promise<void> | null>(null);
+  const watchLaterIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -208,6 +209,73 @@ export function DiscoverDeck() {
       setUserId(data.session?.user?.id ?? null);
     });
   }, []);
+
+  const hydrateExclusions = useCallback(async (force = false) => {
+    if (DEMO_MODE) {
+      exclusionsReady.current = true;
+      return;
+    }
+    const uid = userIdRef.current;
+    if (!uid) {
+      exclusionsReady.current = true;
+      return;
+    }
+    if (!force && exclusionsReady.current) return;
+    if (exclusionsLoading.current) {
+      await exclusionsLoading.current;
+      return;
+    }
+
+    const run = (async () => {
+      try {
+        const supabase = createClient();
+        // ensure в фоне — не блокируем старт колоды
+        void ensureSystemCollections(supabase, uid).catch(() => {});
+
+        const [cols, hidden] = await Promise.all([
+          listMyCollections(supabase, uid),
+          loadHiddenTitleIds(supabase, uid).catch(() => [] as number[]),
+        ]);
+
+        const hiddenSet = new Set(hidden);
+        setHiddenIds(hiddenSet);
+        hiddenRef.current = hiddenSet;
+
+        watchLaterIdRef.current = cols.find((c) => c.is_watch_later)?.id ?? null;
+
+        const watched = cols.find((c) => c.is_watched);
+        if (watched) {
+          // Только id — без join media (раньше тянули весь watched список с постерами)
+          const { data } = await supabase
+            .from("collection_items")
+            .select("tmdb_id, media_type")
+            .eq("collection_id", watched.id);
+          const ids = new Set(
+            (data ?? []).map((i) => (i.media_type === "tv" ? -Number(i.tmdb_id) : Number(i.tmdb_id))),
+          );
+          setWatchedIds(ids);
+          watchedRef.current = ids;
+        } else {
+          setWatchedIds(new Set());
+          watchedRef.current = new Set();
+        }
+        exclusionsReady.current = true;
+      } catch {
+        exclusionsReady.current = true;
+      } finally {
+        exclusionsLoading.current = null;
+      }
+    })();
+
+    exclusionsLoading.current = run;
+    await run;
+  }, []);
+
+  // Прогрев exclusions сразу после логина — чтобы Surprise me не ждал Supabase.
+  useEffect(() => {
+    if (!userId || DEMO_MODE) return;
+    void hydrateExclusions(false);
+  }, [userId, hydrateExclusions]);
 
   const current = queue[0] ?? null;
   const activeCount = activeFilterCount(filter);
@@ -291,21 +359,18 @@ export function DiscoverDeck() {
   const prefetchFacts = useCallback(async (movies: Movie[]) => {
     const need = movies
       .filter((m) => !factsRef.current[m.id] && !factsRequested.current.has(m.id))
-      .slice(0, 4);
+      .slice(0, 1);
     for (const m of need) factsRequested.current.add(m.id);
     await Promise.all(
       need.map(async (m) => {
         try {
-          const [detail, extras] = await Promise.all([
-            details(m.id).catch(() => null),
-            titleExtras(m.id).catch(() => null),
-          ]);
+          const facts = await titleCardFacts(m.id);
           setFacts((prev) => ({
             ...prev,
             [m.id]: {
-              runtime: detail?.runtime ?? m.runtime,
-              genres: detail?.genres ?? m.genres ?? [],
-              certification: extras?.certification ?? null,
+              runtime: facts.runtime ?? m.runtime,
+              genres: facts.genres.length ? facts.genres : (m.genres ?? []),
+              certification: facts.certification,
             },
           }));
         } catch {
@@ -376,12 +441,11 @@ export function DiscoverDeck() {
         return next;
       });
 
-      if (nextLen === 0 && pageNow < total) {
+      // Добираем страницы в фоне — UI уже может показывать первую карточку.
+      if ((nextLen === 0 || nextLen < 8) && pageNow < total) {
         fetching.current = false;
-        await fetchMore();
-      } else if (nextLen > 0 && nextLen < 8 && pageNow < total) {
-        fetching.current = false;
-        await fetchMore();
+        void fetchMore();
+        return;
       }
     } catch (e) {
       if (gen !== generation.current) return;
@@ -396,14 +460,17 @@ export function DiscoverDeck() {
 
   const reload = useCallback(
     async (nextFilter: DiscoverFilter) => {
-      generation.current += 1;
-      fetching.current = false;
+      const gen = ++generation.current;
+      fetching.current = true;
       if (exitTimer.current) window.clearTimeout(exitTimer.current);
       setFilter(nextFilter);
       filterRef.current = nextFilter;
       setQueue([]);
+      queueRef.current = [];
       setPage(0);
+      pageRef.current = 0;
       setTotalPages(1);
+      totalPagesRef.current = 1;
       setError(null);
       setPhase("loading");
       setDragX(0);
@@ -413,37 +480,70 @@ export function DiscoverDeck() {
       setBrowseCount(0);
       factsRequested.current = new Set();
 
-      if (!DEMO_MODE && userIdRef.current) {
-        try {
-          const supabase = createClient();
-          await ensureSystemCollections(supabase, userIdRef.current);
-          const [cols, hidden] = await Promise.all([
-            listMyCollections(supabase, userIdRef.current),
-            loadHiddenTitleIds(supabase, userIdRef.current).catch(() => [] as number[]),
-          ]);
-          const hiddenSet = new Set(hidden);
-          setHiddenIds(hiddenSet);
-          hiddenRef.current = hiddenSet;
-          const watched = cols.find((c) => c.is_watched);
-          if (watched) {
-            const { getCollectionItems } = await import("@/lib/collections");
-            const items = await getCollectionItems(supabase, watched.id);
-            const ids = new Set(
-              items.map((i) => (i.media_type === "tv" ? -i.tmdb_id : i.tmdb_id)),
-            );
-            setWatchedIds(ids);
-            watchedRef.current = ids;
-          }
-        } catch {
-          /* ignore */
-        }
-      }
+      try {
+        const top = topTasteGenre(userIdRef.current);
+        const eff = effectiveFilter(nextFilter, top);
+        const opts = filterToDiscoverOpts(eff);
+        const nextPage = 1 + Math.floor(Math.random() * 4);
 
-      window.setTimeout(() => {
-        void fetchMore();
-      }, 0);
+        // TMDB и exclusions параллельно — не ждём Supabase перед прокси.
+        const exclusionsP = hydrateExclusions(false);
+        let result = await discover({ ...opts, page: nextPage } as Parameters<typeof discover>[0]);
+        await exclusionsP;
+
+        if (gen !== generation.current) return;
+
+        let usedPage = nextPage;
+        if (result.results.length === 0 && nextPage > 1) {
+          result = await discover({ ...opts, page: 1 } as Parameters<typeof discover>[0]);
+          usedPage = 1;
+        }
+        if (gen !== generation.current) return;
+
+        const total = Math.max(1, result.totalPages);
+        const pageNow = Math.min(usedPage, total);
+        setPage(pageNow);
+        setTotalPages(total);
+        pageRef.current = pageNow;
+        totalPagesRef.current = total;
+
+        const seen = new Set(loadSeen(userIdRef.current));
+        const fresh = result.results.filter(
+          (m) =>
+            m.posterPath &&
+            !seen.has(m.id) &&
+            !watchedRef.current.has(m.id) &&
+            !hiddenRef.current.has(m.id),
+        );
+
+        const next = fresh;
+        queueRef.current = next;
+        setQueue(next);
+        if (next.length === 0) {
+          if (pageNow >= total) setPhase("empty");
+          else {
+            fetching.current = false;
+            void fetchMore();
+            return;
+          }
+        } else {
+          setPhase("swiping");
+          void prefetchFacts(next);
+          if (next.length < 8 && pageNow < total) {
+            fetching.current = false;
+            void fetchMore();
+            return;
+          }
+        }
+      } catch (e) {
+        if (gen !== generation.current) return;
+        setError(e instanceof Error ? e.message : "Couldn’t load the deck");
+        setPhase("failed");
+      } finally {
+        if (gen === generation.current) fetching.current = false;
+      }
     },
-    [fetchMore],
+    [fetchMore, hydrateExclusions, prefetchFacts],
   );
 
   function start(genres: number[], series: boolean) {
@@ -505,10 +605,14 @@ export function DiscoverDeck() {
     if (DEMO_MODE || !userIdRef.current) return;
     try {
       const supabase = createClient();
-      await ensureSystemCollections(supabase, userIdRef.current);
-      const cols = await listMyCollections(supabase, userIdRef.current);
-      const wl = cols.find((c) => c.is_watch_later);
-      if (wl) await addMovieToCollection(supabase, wl.id, movie);
+      let wlId = watchLaterIdRef.current;
+      if (!wlId) {
+        await ensureSystemCollections(supabase, userIdRef.current);
+        const cols = await listMyCollections(supabase, userIdRef.current);
+        wlId = cols.find((c) => c.is_watch_later)?.id ?? null;
+        watchLaterIdRef.current = wlId;
+      }
+      if (wlId) await addMovieToCollection(supabase, wlId, movie);
     } catch {
       toast("Could not save");
     }
@@ -585,10 +689,14 @@ export function DiscoverDeck() {
     } else if (!DEMO_MODE && userIdRef.current) {
       try {
         const supabase = createClient();
-        await ensureSystemCollections(supabase, userIdRef.current);
-        const cols = await listMyCollections(supabase, userIdRef.current);
-        const wl = cols.find((c) => c.is_watch_later);
-        if (wl) await removeMovieFromCollection(supabase, wl.id, item.movie);
+        let wlId = watchLaterIdRef.current;
+        if (!wlId) {
+          await ensureSystemCollections(supabase, userIdRef.current);
+          const cols = await listMyCollections(supabase, userIdRef.current);
+          wlId = cols.find((c) => c.is_watch_later)?.id ?? null;
+          watchLaterIdRef.current = wlId;
+        }
+        if (wlId) await removeMovieFromCollection(supabase, wlId, item.movie);
       } catch {
         /* ignore */
       }
@@ -615,85 +723,153 @@ export function DiscoverDeck() {
     void prefetchFacts([item.movie, ...queueRef.current]);
   }
 
+  function paintDrag(dx: number) {
+    dragXRef.current = dx;
+    const el = frontRef.current;
+    if (!el) return;
+    const progress = Math.max(-1, Math.min(1, dx / SWIPE_THRESHOLD));
+    const glow = Math.abs(progress);
+    el.style.setProperty("--drag-x", `${dx}px`);
+    el.style.setProperty("--drag-rot", `${dx / 28}deg`);
+    el.style.setProperty("--drag-scale", String(1 - 0.015 * glow));
+    el.style.setProperty("--tint-opacity", String(glow > 0.08 ? 0.1 + 0.22 * glow : 0));
+    el.classList.toggle("tint-save", progress > 0.08);
+    el.classList.toggle("tint-skip", progress < -0.08);
+
+    const laterT = Math.max(0, Math.min(1, (progress - 0.2) / 0.8));
+    const skipT = Math.max(0, Math.min(1, (-progress - 0.2) / 0.8));
+    if (stampSaveRef.current) {
+      const on = progress > 0.2;
+      stampSaveRef.current.style.opacity = on ? String(0.45 + 0.55 * laterT) : "0";
+      stampSaveRef.current.style.transform = `rotate(-14deg) scale(${0.8 + 0.35 * laterT})`;
+    }
+    if (stampSkipRef.current) {
+      const on = progress < -0.2;
+      stampSkipRef.current.style.opacity = on ? String(0.45 + 0.55 * skipT) : "0";
+      stampSkipRef.current.style.transform = `rotate(14deg) scale(${0.8 + 0.35 * skipT})`;
+    }
+  }
+
+  function detachDragListeners() {
+    if (!dragListeners.current) return;
+    window.removeEventListener("pointermove", dragListeners.current.move);
+    window.removeEventListener("pointerup", dragListeners.current.up);
+    window.removeEventListener("pointercancel", dragListeners.current.up);
+    dragListeners.current = null;
+  }
+
   function commit(direction: 1 | -1) {
     if (gestureRef.current === "exiting" || gestureRef.current === "settling") return;
     if (!queueRef.current[0]) return;
+    detachDragListeners();
     setExitDir(direction);
-    setGesture("exiting");
     gestureRef.current = "exiting";
-    setDragX(direction * 720);
+    const fly = direction * 720;
+    const el = frontRef.current;
+    el?.classList.remove("gesture-dragging", "gesture-idle", "gesture-settling");
+    el?.classList.add("gesture-exiting");
+    paintDrag(fly);
+    setDragX(fly);
+    setGesture("exiting");
     spawnBurst(direction > 0);
     spawnBurst(direction > 0);
 
     if (exitTimer.current) window.clearTimeout(exitTimer.current);
     exitTimer.current = window.setTimeout(() => {
-      // settling: advance + drag=0 без transition на новой фронтальной
-      setGesture("settling");
       gestureRef.current = "settling";
+      paintDrag(0);
       setDragX(0);
+      setGesture("settling");
       if (direction > 0) saveNow();
       else skipNow();
       lastTrailX.current = 0;
       requestAnimationFrame(() => {
-        setGesture("idle");
         gestureRef.current = "idle";
+        setGesture("idle");
       });
     }, EXIT_MS);
   }
 
-  function maybeTrail(clientX: number, clientY: number, saving: boolean) {
+  function spawnTrailDom(clientX: number, clientY: number, saving: boolean) {
     if (Math.abs(dragXRef.current) < SWIPE_THRESHOLD * 0.35) return;
-    if (Math.abs(clientX - lastTrailX.current) < 28) return;
+    if (Math.abs(clientX - lastTrailX.current) < 36) return;
     lastTrailX.current = clientX;
-    const id = ++trailId.current;
-    const rect = document.querySelector(".discover-deck-stage")?.getBoundingClientRect();
-    const x = clientX - (rect?.left ?? 0);
-    const y = clientY - (rect?.top ?? 0);
-    const particle: Trail = {
-      id,
-      symbol: pick(saving ? ["✨", "💚", "🔥", "⭐️"] : ["💨", "👋", "❄️", "🌀"]),
-      x,
-      y,
-      size: 16 + Math.random() * 10,
-    };
-    setTrails((prev) => [...prev, particle]);
-    window.setTimeout(() => {
-      setTrails((prev) => prev.filter((t) => t.id !== id));
-    }, 480);
+    const stage = frontRef.current?.parentElement;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const node = document.createElement("span");
+    node.className = "discover-trail";
+    node.textContent = pick(saving ? ["✨", "💚", "🔥", "⭐️"] : ["💨", "👋", "❄️", "🌀"]);
+    node.style.left = `${clientX - rect.left}px`;
+    node.style.top = `${clientY - rect.top}px`;
+    node.style.fontSize = `${16 + Math.random() * 10}px`;
+    stage.appendChild(node);
+    window.setTimeout(() => node.remove(), 480);
+  }
+
+  function finishDrag(clientX: number) {
+    if (dragOrigin.current == null || gestureRef.current !== "dragging") return;
+    const dx = clientX - dragOrigin.current;
+    dragOrigin.current = null;
+    detachDragListeners();
+    const predicted = dx * 1.35;
+    if (dx > SWIPE_THRESHOLD || predicted > PREDICT_THRESHOLD) commit(1);
+    else if (dx < -SWIPE_THRESHOLD || predicted < -PREDICT_THRESHOLD) commit(-1);
+    else {
+      gestureRef.current = "idle";
+      const el = frontRef.current;
+      el?.classList.remove("gesture-dragging");
+      el?.classList.add("gesture-idle");
+      paintDrag(0);
+      setDragX(0);
+      setGesture("idle");
+      lastTrailX.current = 0;
+    }
   }
 
   function onPointerDown(e: React.PointerEvent) {
     if (gestureRef.current === "exiting" || gestureRef.current === "settling") return;
     if (phase !== "swiping") return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    // Не трогаем React state здесь — иначе ре-рендер Tune panel блокирует main thread.
+    e.preventDefault();
+    e.stopPropagation();
+    const target = e.currentTarget as HTMLElement;
+    try {
+      target.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
     dragOrigin.current = e.clientX;
     didDrag.current = false;
-    setGesture("dragging");
     gestureRef.current = "dragging";
+    const el = frontRef.current ?? target;
+    el.classList.remove("gesture-idle", "gesture-exiting", "gesture-settling");
+    el.classList.add("gesture-dragging");
+    el.style.transition = "none";
+
+    const onMove = (ev: PointerEvent) => {
+      if (dragOrigin.current == null || gestureRef.current !== "dragging") return;
+      const dx = ev.clientX - dragOrigin.current;
+      if (Math.abs(dx) > 8) didDrag.current = true;
+      paintDrag(dx);
+      spawnTrailDom(ev.clientX, ev.clientY, dx > 0);
+    };
+    const onUp = (ev: PointerEvent) => {
+      finishDrag(ev.clientX);
+    };
+    detachDragListeners();
+    dragListeners.current = { move: onMove, up: onUp };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   }
 
-  function onPointerMove(e: React.PointerEvent) {
-    if (dragOrigin.current == null || gestureRef.current !== "dragging") return;
-    const dx = e.clientX - dragOrigin.current;
-    if (Math.abs(dx) > 8) didDrag.current = true;
-    setDragX(dx);
-    maybeTrail(e.clientX, e.clientY, dx > 0);
-  }
-
-  function onPointerUp(e: React.PointerEvent) {
-    if (dragOrigin.current == null || gestureRef.current !== "dragging") return;
-    const dx = e.clientX - dragOrigin.current;
-    dragOrigin.current = null;
-    const predicted = dx * 1.35;
-    if (dx > SWIPE_THRESHOLD || predicted > PREDICT_THRESHOLD) commit(1);
-    else if (dx < -SWIPE_THRESHOLD || predicted < -PREDICT_THRESHOLD) commit(-1);
-    else {
-      setGesture("idle");
-      gestureRef.current = "idle";
-      setDragX(0);
-      lastTrailX.current = 0;
-    }
-  }
+  useEffect(
+    () => () => {
+      detachDragListeners();
+    },
+    [],
+  );
 
   async function shareCurrent() {
     if (!current) return;
@@ -710,13 +886,8 @@ export function DiscoverDeck() {
     }
   }
 
-  const progress = Math.max(-1, Math.min(1, displayDrag / SWIPE_THRESHOLD));
-  const glow = Math.abs(progress);
-  const showLater = progress > 0.2;
-  const showSkip = progress < -0.2;
-  const stampT = (p: number) => Math.max(0, Math.min(1, (p - 0.2) / 0.8));
   const busy = gesture === "exiting" || gesture === "settling";
-  const frontScale = gesture === "settling" ? 0.97 : 1 - 0.015 * glow;
+  const settleScale = gesture === "settling" ? 0.97 : 1;
 
   const deckColumn = phase === "swiping" && current ? (
     <div className="discover-deck">
@@ -726,66 +897,56 @@ export function DiscoverDeck() {
           return (
             <div
               key={movie.id}
+              ref={isFront ? frontRef : undefined}
               className={`discover-slide${isFront ? " is-front" : " is-back"}${
-                isFront && glow > 0.08 ? (progress > 0 ? " tint-save" : " tint-skip") : ""
-              }${isFront ? ` gesture-${gesture}` : ""}`}
+                isFront ? ` gesture-${gesture}` : ""
+              }`}
               style={
-                isFront
+                isFront && gestureRef.current !== "dragging"
                   ? ({
                       "--drag-x": `${displayDrag}px`,
                       "--drag-rot": `${displayDrag / 28}deg`,
-                      "--drag-scale": String(frontScale),
-                      "--tint-opacity": String(0.1 + 0.22 * glow),
+                      "--drag-scale": String(settleScale),
+                      "--tint-opacity": "0",
                     } as React.CSSProperties)
                   : undefined
               }
               onPointerDown={isFront && !busy ? onPointerDown : undefined}
-              onPointerMove={isFront && !busy ? onPointerMove : undefined}
-              onPointerUp={isFront && !busy ? onPointerUp : undefined}
-              onPointerCancel={isFront && !busy ? onPointerUp : undefined}
+              onClick={
+                isFront && !busy
+                  ? () => {
+                      if (didDrag.current) return;
+                      router.push(`/title/${movie.id}`);
+                    }
+                  : undefined
+              }
+              role={isFront ? "link" : undefined}
+              tabIndex={isFront ? 0 : undefined}
+              aria-label={isFront ? `Open ${movie.title}` : undefined}
               aria-hidden={!isFront}
             >
-              {isFront && showLater ? (
-                <span
-                  className="discover-stamp later"
-                  style={{
-                    opacity: 0.45 + 0.55 * stampT(progress),
-                    transform: `rotate(-14deg) scale(${0.8 + 0.35 * stampT(progress)})`,
-                  }}
-                >
-                  {saveStamp}
-                </span>
+              {isFront ? (
+                <>
+                  <span
+                    ref={stampSaveRef}
+                    className="discover-stamp later"
+                    style={{ opacity: 0, transform: "rotate(-14deg) scale(0.8)" }}
+                  >
+                    {saveStamp}
+                  </span>
+                  <span
+                    ref={stampSkipRef}
+                    className="discover-stamp skip"
+                    style={{ opacity: 0, transform: "rotate(14deg) scale(0.8)" }}
+                  >
+                    {skipStamp}
+                  </span>
+                </>
               ) : null}
-              {isFront && showSkip ? (
-                <span
-                  className="discover-stamp skip"
-                  style={{
-                    opacity: 0.45 + 0.55 * stampT(-progress),
-                    transform: `rotate(14deg) scale(${0.8 + 0.35 * stampT(-progress)})`,
-                  }}
-                >
-                  {skipStamp}
-                </span>
-              ) : null}
-              <DiscoverCard
-                movie={movie}
-                facts={facts[movie.id]}
-                href={isFront ? `/title/${movie.id}` : undefined}
-                shouldBlockNav={isFront ? () => didDrag.current : undefined}
-              />
+              <DiscoverCard movie={movie} facts={facts[movie.id]} />
             </div>
           );
         })}
-
-        {trails.map((t) => (
-          <span
-            key={t.id}
-            className="discover-trail"
-            style={{ left: t.x, top: t.y, fontSize: t.size }}
-          >
-            {t.symbol}
-          </span>
-        ))}
 
         {bursts.map((b) => (
           <EmojiBurst key={b.id} burst={b} />
@@ -1016,17 +1177,7 @@ export function DiscoverDeck() {
   );
 }
 
-function DiscoverCard({
-  movie,
-  facts,
-  href,
-  shouldBlockNav,
-}: {
-  movie: Movie;
-  facts?: CardFacts;
-  href?: string;
-  shouldBlockNav?: () => boolean;
-}) {
+function DiscoverCard({ movie, facts }: { movie: Movie; facts?: CardFacts }) {
   const poster = posterUrl(movie.posterPath, "w780");
   const meta = [
     movie.id < 0 ? "Series" : "Movie",
@@ -1038,8 +1189,8 @@ function DiscoverCard({
   const cert = formatCertification(facts?.certification);
   const genres = (facts?.genres ?? movie.genres ?? []).slice(0, 3).map((g) => g.name).filter(Boolean);
 
-  const body = (
-    <>
+  return (
+    <div className="discover-card-hit" aria-hidden>
       {poster ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={poster} alt="" className="discover-poster" draggable={false} />
@@ -1058,25 +1209,8 @@ function DiscoverCard({
         {genres.length ? <p className="discover-genres">{genres.join(" · ")}</p> : null}
         {movie.overview ? <p className="discover-overview">{movie.overview}</p> : null}
       </div>
-    </>
+    </div>
   );
-
-  if (href) {
-    return (
-      <Link
-        href={href}
-        className="discover-card-hit"
-        draggable={false}
-        aria-label={`Open ${movie.title}`}
-        onClick={(e) => {
-          if (shouldBlockNav?.()) e.preventDefault();
-        }}
-      >
-        {body}
-      </Link>
-    );
-  }
-  return <div className="discover-card-hit">{body}</div>;
 }
 
 function Intro({

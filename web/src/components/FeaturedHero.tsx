@@ -125,8 +125,21 @@ export function FeaturedHero({ movies }: { movies: Movie[] }) {
       >
         <div className="featured-stage" aria-hidden>
           {slides.map((slide, i) => {
+            const near =
+              i === index ||
+              i === (index + 1) % slides.length ||
+              i === (index - 1 + slides.length) % slides.length;
+            if (!near) {
+              return (
+                <div
+                  key={slide.id}
+                  className={`featured-slide${i === index ? " is-active" : ""}`}
+                />
+              );
+            }
             const url =
-              backdropUrl(slide.backdropPath) ?? backdropUrl(slide.posterPath);
+              backdropUrl(slide.backdropPath, "w780") ??
+              backdropUrl(slide.posterPath, "w780");
             return (
               <div
                 key={slide.id}
@@ -134,7 +147,13 @@ export function FeaturedHero({ movies }: { movies: Movie[] }) {
               >
                 {url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={url} alt="" />
+                  <img
+                    src={url}
+                    alt=""
+                    loading={i === index ? "eager" : "lazy"}
+                    decoding="async"
+                    fetchPriority={i === index ? "high" : "auto"}
+                  />
                 ) : null}
               </div>
             );
