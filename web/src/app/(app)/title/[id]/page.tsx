@@ -6,8 +6,8 @@ import { MovieRow } from "@/components/MovieRow";
 import { EngagementBar } from "@/components/EngagementBar";
 import { RatingForm } from "@/components/RatingForm";
 import { SeasonEpisodes } from "@/components/SeasonEpisodes";
-import { StillsGallery } from "@/components/StillsGallery";
 import { TitleActions } from "@/components/TitleActions";
+import { TitleStills } from "@/components/TitleStills";
 import { WhereToWatch } from "@/components/WhereToWatch";
 import { DEMO_MODE, demoReviews } from "@/lib/demo";
 import { formatCertification } from "@/lib/discover";
@@ -50,10 +50,6 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
     .filter((person) => person.job === "Director" || person.department === "Directing")
     .slice(0, 8);
 
-  const franchise = extras?.franchise
-    ? await collectionParts(extras.franchise.id).catch(() => null)
-    : null;
-
   let community = { average: null as number | null, votes: 0 };
   let mine: { rating: number } | null = null;
   let reviews = demoReviews.filter((review) => {
@@ -64,9 +60,25 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
   let watched = false;
   let favorite = false;
 
-  if (!DEMO_MODE) {
+  const franchiseP = extras?.franchise
+    ? collectionParts(extras.franchise.id).catch(() => null)
+    : Promise.resolve(null);
+
+  const socialP = (async () => {
+    if (DEMO_MODE) {
+      if (id === 27205 || id === 550) {
+        return {
+          community: { average: 9.2, votes: 2 },
+          mine: { rating: 9 } as { rating: number } | null,
+          reviews,
+          viewerId: null as string | null,
+          watched: false,
+          favorite: false,
+        };
+      }
+      return { community, mine, reviews, viewerId, watched, favorite };
+    }
     const { supabase, user } = await getAuthedClient();
-    viewerId = user?.id ?? null;
     const tasks: Promise<unknown>[] = [
       communityRating(supabase, id).catch(() => ({ average: null, votes: 0 })),
       listReviews(supabase, id).catch(() => []),
@@ -79,17 +91,23 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
       );
     }
     const results = await Promise.all(tasks);
-    community = results[0] as typeof community;
-    reviews = results[1] as typeof reviews;
-    if (user) {
-      mine = results[2] as typeof mine;
-      watched = results[3] as boolean;
-      favorite = results[4] as boolean;
-    }
-  } else if (id === 27205 || id === 550) {
-    community = { average: 9.2, votes: 2 };
-    mine = { rating: 9 };
-  }
+    return {
+      community: results[0] as typeof community,
+      reviews: results[1] as typeof reviews,
+      mine: user ? (results[2] as typeof mine) : null,
+      viewerId: user?.id ?? null,
+      watched: user ? (results[3] as boolean) : false,
+      favorite: user ? (results[4] as boolean) : false,
+    };
+  })();
+
+  const [franchise, social] = await Promise.all([franchiseP, socialP]);
+  community = social.community;
+  mine = social.mine;
+  reviews = social.reviews;
+  viewerId = social.viewerId;
+  watched = social.watched;
+  favorite = social.favorite;
 
   const backdrop = backdropUrl(pickBackdrop(movie, extras?.backdrops.map((image) => image.path) ?? []));
   const poster = posterUrl(movie.posterPath, "w500");
@@ -305,9 +323,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
         <div className="mt-10 space-y-10">
           {extras?.providers ? <WhereToWatch providers={extras.providers} /> : null}
           {series && extras?.seasons.length ? <SeasonEpisodes tvId={id} seasons={extras.seasons} /> : null}
-          {extras?.backdrops.length ? (
-            <StillsGallery paths={extras.backdrops.map((image) => image.path)} />
-          ) : null}
+          <TitleStills id={id} />
         </div>
       </div>
 

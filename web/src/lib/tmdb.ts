@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { DEMO_MODE, demoMovieById, demoMovies, demoPage, demoSearch } from "./demo";
 import { appMediaId } from "./media";
 import type {
@@ -368,8 +369,7 @@ export async function discover(opts: {
   return mapPage(raw, series);
 }
 
-/** Готовые ряды Home — те же условия, что на iOS FeedSection. */
-export async function homeCatalog(series: boolean): Promise<{
+async function loadHomeCatalog(series: boolean): Promise<{
   trending: Movie[];
   newest: Movie[];
   topRated: Movie[];
@@ -439,6 +439,15 @@ export async function homeCatalog(series: boolean): Promise<{
     gems: gems.results.slice(0, 12),
     shortOrExtra: shortOrExtra.results.slice(0, 12),
   };
+}
+
+/** Готовые ряды Home — те же условия, что на iOS FeedSection. Кэш 1ч. */
+export function homeCatalog(series: boolean) {
+  return unstable_cache(
+    () => loadHomeCatalog(series),
+    ["home-catalog", series ? "tv" : "movie"],
+    { revalidate: 3600 },
+  )();
 }
 
 type TmdbVideo = {
@@ -545,6 +554,40 @@ function pickCertification(
   return null;
 }
 
+/** Лёгкие факты для карточки Discover: runtime/genres/cert без images/similar. */
+export async function titleCardFacts(
+  id: number,
+  region = "US",
+): Promise<{
+  runtime: number | null;
+  genres: { id: number; name: string }[];
+  certification: string | null;
+}> {
+  if (DEMO_MODE) {
+    const movie = demoMovieById(id);
+    return {
+      runtime: movie?.runtime ?? null,
+      genres: movie?.genres ?? [],
+      certification: movie ? "R" : null,
+    };
+  }
+  const series = id < 0;
+  const path = series ? `/tv/${Math.abs(id)}` : `/movie/${id}`;
+  const append = series ? "content_ratings" : "release_dates";
+  const raw = await tmdbGet<
+    TmdbMovie & {
+      release_dates?: TmdbExtrasRaw["release_dates"];
+      content_ratings?: TmdbExtrasRaw["content_ratings"];
+    }
+  >(path, { append_to_response: append });
+  const movie = mapMovie(raw, series);
+  return {
+    runtime: movie.runtime,
+    genres: movie.genres ?? [],
+    certification: pickCertification(region, raw.release_dates, raw.content_ratings),
+  };
+}
+
 function mapImage(img: TmdbImage): TitleImage {
   return {
     path: img.file_path,
@@ -625,13 +668,13 @@ export async function titleExtras(id: number, region = "US"): Promise<TitleExtra
 
   const series = id < 0;
   const path = series ? `/tv/${Math.abs(id)}` : `/movie/${id}`;
+  // Без images — они тяжёлые; кадры грузит TitleStills отдельно.
   const append = series
-    ? "videos,images,similar,recommendations,keywords,watch/providers,content_ratings"
-    : "videos,images,similar,recommendations,keywords,watch/providers,release_dates";
+    ? "videos,similar,recommendations,watch/providers,content_ratings"
+    : "videos,similar,recommendations,watch/providers,release_dates";
 
   const raw = await tmdbGet<TmdbExtrasRaw>(path, {
     append_to_response: append,
-    include_image_language: "en,null",
     include_video_language: "en,null",
   });
 
@@ -647,15 +690,32 @@ export async function titleExtras(id: number, region = "US"): Promise<TitleExtra
     certification: pickCertification(region, raw.release_dates, raw.content_ratings),
     tagline: raw.tagline?.trim() ? raw.tagline : null,
     providers: mapProviders(raw["watch/providers"], region),
-    backdrops: (raw.images?.backdrops ?? []).slice(0, 30).map(mapImage),
-    posters: (raw.images?.posters ?? []).slice(0, 30).map(mapImage),
-    similar: similar.slice(0, 20),
-    recommendations: recommendations.slice(0, 20),
+    backdrops: [],
+    posters: [],
+    similar: similar.slice(0, 12),
+    recommendations: recommendations.slice(0, 12),
     seasons: series ? mapSeasons(raw.seasons) : [],
     franchise: raw.belongs_to_collection
       ? { id: raw.belongs_to_collection.id, name: raw.belongs_to_collection.name }
       : null,
   };
+}
+
+/** Только кадры — для ленивой галереи на title page. */
+export async function titleBackdropPaths(id: number): Promise<string[]> {
+  if (DEMO_MODE) {
+    const movie = demoMovieById(id);
+    return movie?.backdropPath ? [movie.backdropPath] : [];
+  }
+  const series = id < 0;
+  const path = series ? `/tv/${Math.abs(id)}/images` : `/movie/${id}/images`;
+  const raw = await tmdbGet<{ backdrops?: TmdbImage[] }>(path, {
+    include_image_language: "en,null",
+  });
+  return (raw.backdrops ?? [])
+    .map((img) => img.file_path)
+    .filter(Boolean)
+    .slice(0, 20);
 }
 
 export async function collectionParts(collectionId: number): Promise<Franchise> {

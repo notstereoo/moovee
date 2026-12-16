@@ -1,9 +1,7 @@
 import type { Collection, CollectionItem, Movie, Profile, Review } from "./types";
 
-export const DEMO_MODE =
-  process.env.NEXT_PUBLIC_DEMO_MODE === "1" ||
-  process.env.NEXT_PUBLIC_DEMO_MODE === "true" ||
-  process.env.NEXT_PUBLIC_SUPABASE_URL?.includes("example.supabase.co");
+/** Demo mode removed — always talk to Supabase. Env flags are ignored. */
+export const DEMO_MODE = false;
 
 export const demoProfile: Profile = {
   id: "00000000-0000-4000-8000-000000000001",

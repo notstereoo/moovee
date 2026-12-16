@@ -6,7 +6,7 @@ import { FormEvent, useEffect, useState, useTransition } from "react";
 import { DEMO_MODE } from "@/lib/demo";
 import { avatarPublicUrl, backdropUrl, mediaParts, posterUrl } from "@/lib/media";
 import { createClient } from "@/lib/supabase/client";
-import { search, titleExtras } from "@/lib/tmdb";
+import { search, titleBackdropPaths } from "@/lib/tmdb";
 import type { Movie } from "@/lib/types";
 import { toast } from "./Toast";
 
@@ -168,13 +168,10 @@ export function ProfileEditor({
     setMovieHits([]);
     setMovieQuery(movie.title);
     try {
-      const extras = await titleExtras(movie.id);
-      const paths = [
-        movie.backdropPath,
-        ...extras.backdrops.map((b) => b.path),
-        movie.posterPath,
-        ...extras.posters.map((p) => p.path),
-      ].filter((p): p is string => Boolean(p));
+      const backdrops = await titleBackdropPaths(movie.id);
+      const paths = [movie.backdropPath, ...backdrops, movie.posterPath].filter(
+        (p): p is string => Boolean(p),
+      );
       const unique = [...new Set(paths)].slice(0, 24);
       setStillPaths(unique);
     } catch {
@@ -204,8 +201,9 @@ export function ProfileEditor({
         }
         const supabase = createClient();
         const {
-          data: { user },
-        } = await supabase.auth.getUser();
+          data: { session },
+        } = await supabase.auth.getSession();
+        const user = session?.user;
         if (!user) throw new Error("Not signed in");
 
         let nextAvatarPath = avatarPath;

@@ -15,7 +15,7 @@ export function Poster({
   wide?: boolean;
   highlight?: boolean;
 }) {
-  const src = posterUrl(movie.posterPath, wide ? "w500" : "w342");
+  const src = posterUrl(movie.posterPath, wide ? "w342" : "w185");
   const year = yearOf(movie);
 
   return (

@@ -55,35 +55,69 @@ export type CollectionCardStats = {
   posters: (string | null)[];
 };
 
-/** Постеры + число фильмов/сейвов для карточек коллекций. */
+/** Постеры + число фильмов/сейвов для карточек коллекций (2 запроса вместо 2N). */
 export async function collectionCardStats(
   supabase: SupabaseClient,
   collections: Collection[],
 ): Promise<Record<string, CollectionCardStats>> {
   const out: Record<string, CollectionCardStats> = {};
-  await Promise.all(
-    collections.map(async (c) => {
-      const [items, savesRes] = await Promise.all([
-        getCollectionItems(supabase, c.id).catch(() => []),
-        supabase
-          .from("saved_collections")
-          .select("*", { count: "exact", head: true })
-          .eq("collection_id", c.id),
-      ]);
-      const posters = [
-        c.cover_poster_path,
-        ...items.map((i) => i.media?.poster_path ?? null),
-      ]
-        .filter((p): p is string => Boolean(p))
-        .filter((p, i, arr) => arr.indexOf(p) === i)
-        .slice(0, 5);
-      out[c.id] = {
-        count: items.length,
-        saves: savesRes.count ?? 0,
-        posters: posters.length > 0 ? posters : [c.cover_poster_path],
-      };
-    }),
-  );
+  if (!collections.length) return out;
+
+  for (const c of collections) {
+    out[c.id] = {
+      count: 0,
+      saves: 0,
+      posters: c.cover_poster_path ? [c.cover_poster_path] : [],
+    };
+  }
+
+  const ids = collections.map((c) => c.id);
+
+  const [itemsRes, savesRes] = await Promise.all([
+    supabase
+      .from("collection_items")
+      .select("collection_id, position, media(poster_path)")
+      .in("collection_id", ids)
+      .order("position", { ascending: true }),
+    supabase.from("saved_collections").select("collection_id").in("collection_id", ids),
+  ]);
+
+  const saveCounts = new Map<string, number>();
+  for (const row of savesRes.data ?? []) {
+    const id = row.collection_id as string;
+    saveCounts.set(id, (saveCounts.get(id) ?? 0) + 1);
+  }
+
+  const postersById = new Map<string, string[]>();
+  const countById = new Map<string, number>();
+
+  for (const row of itemsRes.data ?? []) {
+    const id = row.collection_id as string;
+    countById.set(id, (countById.get(id) ?? 0) + 1);
+    const mediaRaw = row.media as { poster_path?: string | null } | { poster_path?: string | null }[] | null;
+    const media = Array.isArray(mediaRaw) ? mediaRaw[0] ?? null : mediaRaw;
+    const path = media?.poster_path ?? null;
+    if (!path) continue;
+    const list = postersById.get(id) ?? [];
+    if (list.length < 5 && !list.includes(path)) list.push(path);
+    postersById.set(id, list);
+  }
+
+  for (const c of collections) {
+    const itemPosters = postersById.get(c.id) ?? [];
+    const posters = [
+      c.cover_poster_path,
+      ...itemPosters.filter((p) => p !== c.cover_poster_path),
+    ]
+      .filter((p): p is string => Boolean(p))
+      .slice(0, 5);
+    out[c.id] = {
+      count: countById.get(c.id) ?? 0,
+      saves: saveCounts.get(c.id) ?? 0,
+      posters: posters.length > 0 ? posters : [c.cover_poster_path],
+    };
+  }
+
   return out;
 }
 

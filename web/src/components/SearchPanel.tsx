@@ -124,11 +124,13 @@ export function SearchPanel({
           if (cancelled) return;
           const merged = mergeRecentSearches(remote, local);
           setRecents(merged);
+          // Sync missing local→remote in background; don't block search UI.
           const remoteIds = new Set(remote.map((item) => item.id));
-          for (const item of merged) {
-            if (!remoteIds.has(item.id)) {
-              await upsertRecentSearch(supabase, uid, item).catch(() => {});
-            }
+          const missing = merged.filter((item) => !remoteIds.has(item.id)).slice(0, 8);
+          if (missing.length) {
+            void Promise.all(
+              missing.map((item) => upsertRecentSearch(supabase, uid, item).catch(() => {})),
+            );
           }
         } catch {
           /* local fallback */
