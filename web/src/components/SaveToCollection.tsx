@@ -20,11 +20,14 @@ export function SaveToCollection({
   variant = "button",
   open: controlledOpen,
   onOpenChange,
+  onSaved,
 }: {
   movie: Movie;
   variant?: "button" | "glass" | "controlled";
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Вызывается после успешного добавления в подборку (как iOS savedElsewhere). */
+  onSaved?: () => void;
 }) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = variant === "controlled" ? Boolean(controlledOpen) : internalOpen;
@@ -102,6 +105,7 @@ export function SaveToCollection({
           return next;
         });
         toast(already ? `Removed from ${collection.title}` : `Saved to ${collection.title}`);
+        if (!already) onSaved?.();
         return;
       }
       const supabase = createClient();
@@ -116,7 +120,11 @@ export function SaveToCollection({
       } else {
         await addMovieToCollection(supabase, collection.id, movie);
         setSavedIds((prev) => new Set(prev).add(collection.id));
-        toast(`Saved to ${collection.title}`);
+        toast(`Saved to ${collection.title}`, {
+          actionLabel: "Change",
+          onAction: () => setOpen(true),
+        });
+        onSaved?.();
       }
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to save");
@@ -147,6 +155,7 @@ export function SaveToCollection({
       setCreating(false);
       setNewTitle("");
       toast(`Saved to ${collection.title}`);
+      onSaved?.();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to create");
     } finally {

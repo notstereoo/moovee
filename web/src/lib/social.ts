@@ -225,18 +225,3 @@ export async function searchProfiles(
   return (data ?? []) as Profile[];
 }
 
-export async function discoverProfiles(
-  supabase: SupabaseClient,
-  viewerId: string,
-  limit = 8,
-): Promise<Profile[]> {
-  const following = await listFollowing(supabase, viewerId);
-  const skip = new Set([viewerId, ...following.map((p) => p.id)]);
-  const { data } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("is_private", false)
-    .order("username")
-    .limit(limit * 3);
-  return ((data ?? []) as Profile[]).filter((p) => !skip.has(p.id)).slice(0, limit);
-}

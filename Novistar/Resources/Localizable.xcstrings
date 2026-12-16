@@ -31,16 +31,6 @@
     "%@ · private" : {
 
     },
-    "%@ %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ %2$@"
-          }
-        }
-      }
-    },
     "%@'s collections" : {
 
     },
@@ -94,16 +84,40 @@
     "%lld/10" : {
 
     },
+    "%lld+ and up" : {
+
+    },
+    "→" : {
+
+    },
     "1 series" : {
+
+    },
+    "2h" : {
 
     },
     "3 in a row — you're cooking" : {
 
     },
+    "3h" : {
+
+    },
     "5 streak! Stack looking good" : {
 
     },
+    "10 deep — you're on fire" : {
+
+    },
     "10 saves — absolute menace" : {
+
+    },
+    "25 cards — unstoppable" : {
+
+    },
+    "50 swipes — legend mode" : {
+
+    },
+    "90m" : {
 
     },
     "A collection can hold up to %lld movies." : {
@@ -172,6 +186,9 @@
     "Added to Saved" : {
 
     },
+    "Age" : {
+
+    },
     "Age rating" : {
 
     },
@@ -193,7 +210,13 @@
     "Anime" : {
 
     },
-    "Apply" : {
+    "Any" : {
+
+    },
+    "Any rating" : {
+
+    },
+    "Apply ✨" : {
 
     },
     "Author's order" : {
@@ -523,6 +546,9 @@
     "Home" : {
 
     },
+    "Keep going" : {
+
+    },
     "Language" : {
 
     },
@@ -638,6 +664,9 @@
 
     },
     "Newest first" : {
+
+    },
+    "Nice" : {
 
     },
     "No added collections" : {
@@ -790,7 +819,7 @@
     "Pick actors you love" : {
 
     },
-    "Pick genres. Swipe right to save, left to skip — feel it." : {
+    "Pick genres. Swipe right to save, left to skip." : {
 
     },
     "Pick movies you love" : {
@@ -991,6 +1020,9 @@
     "Search actors" : {
 
     },
+    "Search actors…" : {
+
+    },
     "Search any movie or series" : {
 
     },
@@ -1007,6 +1039,9 @@
 
     },
     "Seasons" : {
+
+    },
+    "Selected" : {
 
     },
     "Send comment" : {
@@ -1244,6 +1279,9 @@
 
     },
     "Under 90 minutes" : {
+
+    },
+    "Undo" : {
 
     },
     "Unfollow" : {

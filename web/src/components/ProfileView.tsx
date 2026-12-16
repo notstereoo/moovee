@@ -5,8 +5,9 @@ import { FollowButton } from "./FollowButton";
 import { PosterFan } from "./PosterFan";
 import { ProfileEditor } from "./ProfileEditor";
 import { peopleText, themeCssVars, themeForId } from "@/lib/themes";
-import { avatarPublicUrl, backdropUrl } from "@/lib/media";
+import { appMediaId, avatarPublicUrl, backdropUrl, posterUrl } from "@/lib/media";
 import type { Collection, Profile } from "@/lib/types";
+import type { UserReviewRow } from "@/lib/reviews";
 
 function seedHue(seed: string) {
   let n = 0;
@@ -33,6 +34,7 @@ export function ProfileView({
   postersById = {},
   countsById = {},
   savesById = {},
+  reviews = [],
 }: {
   profile: Profile;
   isMe: boolean;
@@ -52,6 +54,7 @@ export function ProfileView({
   postersById?: Record<string, (string | null)[]>;
   countsById?: Record<string, number>;
   savesById?: Record<string, number>;
+  reviews?: UserReviewRow[];
 }) {
   const name = profile.display_name?.trim() || profile.username;
   const customBanner =
@@ -161,25 +164,18 @@ export function ProfileView({
               </div>
 
               <div className="profile-stats">
-                {isMe ? (
-                  <>
-                    <Link href="/profile/followers" className="profile-stat">
-                      <strong>{followers}</strong> Followers
-                    </Link>
-                    <Link href="/profile/following" className="profile-stat">
-                      <strong>{following}</strong> Following
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <span className="profile-stat">
-                      <strong>{followers}</strong> Followers
-                    </span>
-                    <span className="profile-stat">
-                      <strong>{following}</strong> Following
-                    </span>
-                  </>
-                )}
+                <Link
+                  href={isMe ? "/profile/followers" : `${sectionBasePath}/followers`}
+                  className="profile-stat"
+                >
+                  <strong>{followers}</strong> Followers
+                </Link>
+                <Link
+                  href={isMe ? "/profile/following" : `${sectionBasePath}/following`}
+                  className="profile-stat"
+                >
+                  <strong>{following}</strong> Following
+                </Link>
                 <span className="profile-stat">
                   <strong>{saves}</strong> Saves
                 </span>
@@ -205,7 +201,7 @@ export function ProfileView({
             ) : (
               <div className="profile-main">
                 <Link
-                  href={isMe ? "/favorites" : `${sectionBasePath}?section=collections`}
+                  href={isMe ? "/favorites" : `${sectionBasePath}/favorites`}
                   className="profile-favorites"
                   style={themeCssVars(favTheme) as React.CSSProperties}
                 >
@@ -226,6 +222,37 @@ export function ProfileView({
                 </Link>
 
                 <div className="profile-mobile-only">{collectionsList}</div>
+
+                {reviews.length > 0 ? (
+                  <section className="profile-reviews">
+                    <h2 className="profile-panel-title">Reviews</h2>
+                    <ul className="profile-reviews-list">
+                      {reviews.map((r) => {
+                        const titleId = appMediaId(r.media_type, r.tmdb_id);
+                        const src = posterUrl(r.media?.poster_path, "w185");
+                        return (
+                          <li key={r.id}>
+                            <Link href={`/title/${titleId}`} className="profile-review-row">
+                              {src ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={src} alt="" className="profile-review-poster" />
+                              ) : (
+                                <span className="profile-review-poster is-empty" />
+                              )}
+                              <div>
+                                <p className="profile-review-title">
+                                  {r.media?.title ?? "Title"}
+                                  {r.media?.year ? ` (${r.media.year})` : ""}
+                                </p>
+                                <p className="profile-review-body">{r.body}</p>
+                              </div>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ) : null}
               </div>
             )}
           </div>

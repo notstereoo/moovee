@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { Clapperboard, Home, Sparkles, User } from "lucide-react";
 import { DEMO_MODE, demoProfile } from "@/lib/demo";
+import { USERNAME_KEY } from "@/lib/sessionLocal";
 import { createClient } from "@/lib/supabase/client";
 import { useLogoEmojiBurst } from "./LogoEmojiBurst";
 import { ThemeToggle } from "./ThemeToggle";
@@ -18,7 +19,6 @@ const tabs = [
 ] as const;
 
 const iconClass = "nav-ico";
-const USERNAME_KEY = "novistar-username";
 
 function isActive(pathname: string, tab: (typeof tabs)[number]) {
   return tab.match.some((m) => pathname === m || pathname.startsWith(`${m}/`));
@@ -38,25 +38,33 @@ export function AppChrome({ demo = false }: { demo?: boolean }) {
       return;
     }
     let cancelled = false;
-    try {
-      const cached = localStorage.getItem(USERNAME_KEY);
-      if (cached) setUsername(cached);
-    } catch {
-      /* ignore */
-    }
     (async () => {
       try {
         const supabase = createClient();
         const {
           data: { session },
         } = await supabase.auth.getSession();
-        const meta = session?.user?.user_metadata?.username as string | undefined;
-        if (meta && !cancelled) {
-          setUsername(meta);
-          localStorage.setItem(USERNAME_KEY, meta);
+        if (!session?.user) {
+          if (!cancelled) {
+            setUsername(null);
+            try {
+              localStorage.removeItem(USERNAME_KEY);
+            } catch {
+              /* ignore */
+            }
+          }
           return;
         }
-        if (!session?.user || cancelled) return;
+        const meta = session.user.user_metadata?.username as string | undefined;
+        if (meta && !cancelled) {
+          setUsername(meta);
+          try {
+            localStorage.setItem(USERNAME_KEY, meta);
+          } catch {
+            /* ignore */
+          }
+          return;
+        }
         const { data } = await supabase
           .from("profiles")
           .select("username")
@@ -64,7 +72,11 @@ export function AppChrome({ demo = false }: { demo?: boolean }) {
           .maybeSingle();
         if (!cancelled && data?.username) {
           setUsername(data.username);
-          localStorage.setItem(USERNAME_KEY, data.username);
+          try {
+            localStorage.setItem(USERNAME_KEY, data.username);
+          } catch {
+            /* ignore */
+          }
         }
       } catch {
         /* ignore */
@@ -73,7 +85,7 @@ export function AppChrome({ demo = false }: { demo?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [demo]);
+  }, [demo, pathname]);
 
   function onSearch(e: FormEvent) {
     e.preventDefault();

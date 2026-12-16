@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
+import { getAuthedClient } from "@/lib/auth";
 import { DEMO_MODE } from "@/lib/demo";
-import { createClient } from "@/lib/supabase/server";
 
 export default async function RootPage() {
   const configured =
@@ -23,9 +23,6 @@ export default async function RootPage() {
 
   if (DEMO_MODE) redirect("/home");
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getAuthedClient();
   redirect(user ? "/home" : "/login");
 }

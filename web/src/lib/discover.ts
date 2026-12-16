@@ -75,6 +75,100 @@ export function genresFor(series: boolean) {
   return series ? TV_GENRES : MOVIE_GENRES;
 }
 
+/** Эмодзи-префикс жанровых чипов — как на iOS DiscoverOptions.genreEmoji. */
+export function genreEmoji(id: number): string {
+  switch (id) {
+    case 28:
+    case 10759:
+      return "💥";
+    case 12:
+      return "🧭";
+    case 16:
+      return "✨";
+    case 35:
+      return "😂";
+    case 80:
+      return "🔫";
+    case 99:
+      return "🎥";
+    case 18:
+      return "🎭";
+    case 10751:
+      return "🏠";
+    case 14:
+    case 10765:
+      return "🐉";
+    case 36:
+      return "📜";
+    case 27:
+      return "👻";
+    case 10402:
+      return "🎵";
+    case 9648:
+      return "🔍";
+    case 10749:
+      return "💕";
+    case 878:
+      return "🚀";
+    case 53:
+      return "😱";
+    case 10752:
+    case 10768:
+      return "⚔️";
+    case 37:
+      return "🤠";
+    case 10762:
+      return "🧒";
+    case 10764:
+      return "📺";
+    default:
+      return "🎬";
+  }
+}
+
+export function yearBounds(): { min: number; max: number } {
+  const current = new Date().getFullYear();
+  return { min: 1950, max: current + 1 };
+}
+
+export function formatRuntime(minutes: number | null | undefined): string | null {
+  if (minutes == null || minutes <= 0) return null;
+  if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  return `${minutes}m`;
+}
+
+export const SAVE_STREAK_MILESTONES = new Set([3, 5, 10]);
+export const BROWSE_MILESTONES = new Set([10, 25, 50]);
+
+export function streakToast(streak: number): string {
+  switch (streak) {
+    case 3:
+      return "3 in a row — you're cooking";
+    case 5:
+      return "5 streak! Stack looking good";
+    case 10:
+      return "10 saves — absolute menace";
+    default:
+      return "Nice";
+  }
+}
+
+export function browseToast(count: number): string {
+  switch (count) {
+    case 10:
+      return "10 deep — you're on fire";
+    case 25:
+      return "25 cards — unstoppable";
+    case 50:
+      return "50 swipes — legend mode";
+    default:
+      return "Keep going";
+  }
+}
+
+export const SAVE_STAMPS = ["HELL YES", "SAVE", "YES!", "LOCKED IN", "KEEP", "SLAY"] as const;
+export const SKIP_STAMPS = ["NAH", "SKIP", "NEXT", "PASS", "NOPE", "BYE"] as const;
+
 export function emptyFilter(series = false): DiscoverFilter {
   return {
     series,
@@ -184,6 +278,12 @@ export function saveSeen(userId: string | null, ids: number[]) {
 
 export function markSeen(userId: string | null, id: number) {
   const next = [...loadSeen(userId).filter((x) => x !== id), id];
+  saveSeen(userId, next);
+  return next;
+}
+
+export function unmarkSeen(userId: string | null, id: number) {
+  const next = loadSeen(userId).filter((x) => x !== id);
   saveSeen(userId, next);
   return next;
 }

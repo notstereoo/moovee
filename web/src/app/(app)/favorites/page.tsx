@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ReorderableFavorites } from "@/components/ReorderableFavorites";
+import { getAuthedClient } from "@/lib/auth";
 import { DEMO_MODE, demoMovies } from "@/lib/demo";
 import { listAllFavoriteTitles, listFavoritePeople } from "@/lib/favorites";
 import { appMediaId, profileUrl } from "@/lib/media";
-import { createClient } from "@/lib/supabase/server";
 import type { Movie } from "@/lib/types";
 
 export default async function FavoritesPage({
@@ -27,10 +27,7 @@ export default async function FavoritesPage({
     );
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getAuthedClient();
   if (!user) redirect("/login");
 
   const [titles, actors, directors] = await Promise.all([

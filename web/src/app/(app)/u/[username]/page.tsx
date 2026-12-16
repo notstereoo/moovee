@@ -5,6 +5,7 @@ import { totalLikesForUser } from "@/lib/engagement";
 import { collectionCardStats } from "@/lib/collections";
 import { DEMO_MODE, demoProfile } from "@/lib/demo";
 import { listAllFavoriteTitles, listFavoritePeople } from "@/lib/favorites";
+import { listUserReviews } from "@/lib/reviews";
 import {
   areFriends,
   followCounts,
@@ -15,10 +16,13 @@ import type { Collection, Profile } from "@/lib/types";
 
 export default async function PublicProfilePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ username: string }>;
+  searchParams: Promise<{ section?: string }>;
 }) {
   const { username } = await params;
+  const { section } = await searchParams;
 
   if (DEMO_MODE) {
     if (username.toLowerCase() !== demoProfile.username) notFound();
@@ -36,6 +40,13 @@ export default async function PublicProfilePage({
 
   if (user?.id === profile.id) redirect("/profile");
 
+  // Deep links for profile sections (Favorites card / Collections).
+  if (section === "favorites") redirect(`/u/${profile.username}/favorites`);
+  if (section === "collections") redirect(`/u/${profile.username}`);
+  if (section === "followers") redirect(`/u/${profile.username}/followers`);
+  if (section === "following") redirect(`/u/${profile.username}/following`);
+
+  // Match iOS / RLS can_see_content: owner or public profile only (followers do not unlock).
   const canSee = !profile.is_private || user?.id === profile.id;
   const [counts, saves, likes] = await Promise.all([
     followCounts(supabase, profile.id).catch(() => ({
@@ -59,9 +70,10 @@ export default async function PublicProfilePage({
   let postersById: Record<string, (string | null)[]> = {};
   let countsById: Record<string, number> = {};
   let savesById: Record<string, number> = {};
+  let reviews: Awaited<ReturnType<typeof listUserReviews>> = [];
 
   if (canSee) {
-    const [{ data: cols }, favs, actors, directors] = await Promise.all([
+    const [{ data: cols }, favs, actors, directors, userReviews] = await Promise.all([
       supabase
         .from("collections")
         .select("*")
@@ -75,18 +87,17 @@ export default async function PublicProfilePage({
       listAllFavoriteTitles(supabase, profile.id).catch(() => []),
       listFavoritePeople(supabase, profile.id, "actors").catch(() => []),
       listFavoritePeople(supabase, profile.id, "directors").catch(() => []),
+      listUserReviews(supabase, profile.id, 8).catch(() => []),
     ]);
     collections = (cols ?? []) as Collection[];
     favPosters = favs.map((f) => f.media?.poster_path ?? null).filter(Boolean);
     peopleCount = actors.length + directors.length;
+    reviews = userReviews;
 
     const stats = await collectionCardStats(supabase, collections);
     postersById = Object.fromEntries(Object.entries(stats).map(([id, s]) => [id, s.posters]));
     countsById = Object.fromEntries(Object.entries(stats).map(([id, s]) => [id, s.count]));
     savesById = Object.fromEntries(Object.entries(stats).map(([id, s]) => [id, s.saves]));
-
-    if (user) {
-    }
   }
 
   return (
@@ -108,6 +119,7 @@ export default async function PublicProfilePage({
       postersById={postersById}
       countsById={countsById}
       savesById={savesById}
+      reviews={reviews}
     />
   );
 }

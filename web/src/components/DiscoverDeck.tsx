@@ -4,53 +4,104 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bookmark,
-  Clock3,
   Filter,
+  Layers,
   Share2,
-  Sparkles,
+  Undo2,
   X,
 } from "lucide-react";
+import { DiscoverTunePanel } from "./DiscoverTunePanel";
 import { SaveToCollection } from "./SaveToCollection";
 import { toast } from "./Toast";
 import {
   activeFilterCount,
-  CERTIFICATIONS,
+  BROWSE_MILESTONES,
+  browseToast,
   clearSeen,
   effectiveFilter,
   emptyFilter,
   filterToDiscoverOpts,
   formatCertification,
+  formatRuntime,
+  genreEmoji,
   genresFor,
-  LANGUAGES,
   loadSeen,
   markSeen,
   rememberTaste,
+  SAVE_STAMPS,
+  SAVE_STREAK_MILESTONES,
+  SKIP_STAMPS,
+  streakToast,
   topTasteGenre,
+  unmarkSeen,
   type DiscoverFilter,
-  type DiscoverSort,
 } from "@/lib/discover";
 import { DEMO_MODE } from "@/lib/demo";
-import { communityRating } from "@/lib/reviews";
 import {
   addMovieToCollection,
   ensureSystemCollections,
   listMyCollections,
+  removeMovieFromCollection,
 } from "@/lib/collections";
 import { posterUrl, yearOf } from "@/lib/media";
+import { loadHiddenTitleIds, setTitleFeedback } from "@/lib/recommendations";
 import { createClient } from "@/lib/supabase/client";
-import { details, discover, searchPeople } from "@/lib/tmdb";
-import type { Movie, Person } from "@/lib/types";
+import { details, titleExtras, discover } from "@/lib/tmdb";
+import type { Movie } from "@/lib/types";
 
 type Phase = "intro" | "loading" | "swiping" | "empty" | "failed";
+type UndoKind = "skip" | "save";
+type Gesture = "idle" | "dragging" | "exiting" | "settling";
 
 type CardFacts = {
   runtime: number | null;
   genres: { id: number; name: string }[];
   certification: string | null;
-  community: { average: number | null; votes: number };
 };
 
-const SWIPE_THRESHOLD = 110;
+type Burst = {
+  id: number;
+  symbols: string[];
+  style: "ring" | "scatter" | "rise" | "firework";
+  seed: number;
+  big: boolean;
+};
+
+type Trail = {
+  id: number;
+  symbol: string;
+  x: number;
+  y: number;
+  size: number;
+};
+
+const SWIPE_THRESHOLD = 100;
+const PREDICT_THRESHOLD = 260;
+const EXIT_MS = 280;
+
+const SAVE_SETS = [
+  ["🔥", "💚", "🔖", "✨", "🎬", "💫", "⭐️"],
+  ["💫", "⭐️", "🙌", "💖", "🍿", "🎯", "✅"],
+  ["🎯", "✅", "💥", "🌟", "🎥", "🔥", "💚"],
+];
+const SKIP_SETS = [
+  ["👋", "💨", "🙈", "➡️", "💤", "🙃", "🌀"],
+  ["🙃", "🙅", "📉", "⏭️", "💭", "❄️", "👻"],
+  ["😬", "👻", "🌀", "👉", "❄️", "💨", "👋"],
+];
+
+function pick<T>(arr: readonly T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)]!;
+}
+
+function shuffle<T>(arr: T[]): T[] {
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
 
 export function DiscoverDeck() {
   const [phase, setPhase] = useState<Phase>("intro");
@@ -65,19 +116,47 @@ export function DiscoverDeck() {
   const [introSeries, setIntroSeries] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
-  const [drag, setDrag] = useState({ x: 0, y: 0 });
-  const [flying, setFlying] = useState<"left" | "right" | null>(null);
+  const [changeMovie, setChangeMovie] = useState<Movie | null>(null);
+  const [dragX, setDragX] = useState(0);
+  const [gesture, setGesture] = useState<Gesture>("idle");
+  const [exitDir, setExitDir] = useState<1 | -1>(1);
   const [watchedIds, setWatchedIds] = useState<Set<number>>(new Set());
+  const [hiddenIds, setHiddenIds] = useState<Set<number>>(new Set());
+  const [undo, setUndo] = useState<{ movie: Movie; kind: UndoKind } | null>(null);
+  const [saveStreak, setSaveStreak] = useState(0);
+  const [browseCount, setBrowseCount] = useState(0);
+  const [saveStamp, setSaveStamp] = useState<string>(SAVE_STAMPS[0]);
+  const [skipStamp, setSkipStamp] = useState<string>(SKIP_STAMPS[0]);
+  const [bursts, setBursts] = useState<Burst[]>([]);
+  const [trails, setTrails] = useState<Trail[]>([]);
+  const [fireTick, setFireTick] = useState(0);
+  const [bgA, setBgA] = useState<string | null>(null);
+  const [bgB, setBgB] = useState<string | null>(null);
+  const [bgShowA, setBgShowA] = useState(true);
 
   const generation = useRef(0);
   const fetching = useRef(false);
-  const dragOrigin = useRef<{ x: number; y: number } | null>(null);
+  const dragOrigin = useRef<number | null>(null);
+  const didDrag = useRef(false);
+  const lastTrailX = useRef(0);
+  const burstId = useRef(0);
+  const trailId = useRef(0);
+  const factsRequested = useRef<Set<number>>(new Set());
+  const exitTimer = useRef<number | null>(null);
   const queueRef = useRef(queue);
   const pageRef = useRef(page);
   const totalPagesRef = useRef(totalPages);
   const filterRef = useRef(filter);
   const userIdRef = useRef(userId);
   const watchedRef = useRef(watchedIds);
+  const hiddenRef = useRef(hiddenIds);
+  const factsRef = useRef(facts);
+  const undoRef = useRef(undo);
+  const saveStreakRef = useRef(saveStreak);
+  const browseCountRef = useRef(browseCount);
+  const dragXRef = useRef(dragX);
+  const gestureRef = useRef(gesture);
+  const bgShowARef = useRef(true);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -97,6 +176,27 @@ export function DiscoverDeck() {
   useEffect(() => {
     watchedRef.current = watchedIds;
   }, [watchedIds]);
+  useEffect(() => {
+    hiddenRef.current = hiddenIds;
+  }, [hiddenIds]);
+  useEffect(() => {
+    factsRef.current = facts;
+  }, [facts]);
+  useEffect(() => {
+    undoRef.current = undo;
+  }, [undo]);
+  useEffect(() => {
+    saveStreakRef.current = saveStreak;
+  }, [saveStreak]);
+  useEffect(() => {
+    browseCountRef.current = browseCount;
+  }, [browseCount]);
+  useEffect(() => {
+    dragXRef.current = dragX;
+  }, [dragX]);
+  useEffect(() => {
+    gestureRef.current = gesture;
+  }, [gesture]);
 
   useEffect(() => {
     if (DEMO_MODE) {
@@ -104,44 +204,116 @@ export function DiscoverDeck() {
       return;
     }
     const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      setUserId(data.user?.id ?? null);
+    supabase.auth.getSession().then(({ data }) => {
+      setUserId(data.session?.user?.id ?? null);
     });
   }, []);
 
   const current = queue[0] ?? null;
-  const currentFacts = current ? facts[current.id] : undefined;
   const activeCount = activeFilterCount(filter);
+  const displayDrag =
+    gesture === "exiting" ? exitDir * 720 : gesture === "settling" ? 0 : dragX;
+
+  const rollStamps = useCallback(() => {
+    setSaveStamp(pick(SAVE_STAMPS));
+    setSkipStamp(pick(SKIP_STAMPS));
+  }, []);
+
+  useEffect(() => {
+    rollStamps();
+  }, [current?.id, rollStamps]);
+
+  // Backdrop crossfade — без remount/key.
+  useEffect(() => {
+    const next = current?.posterPath ? posterUrl(current.posterPath, "w342") : null;
+    if (!next) return;
+    if (bgShowARef.current) {
+      if (bgA === next) return;
+      setBgB(next);
+      requestAnimationFrame(() => {
+        bgShowARef.current = false;
+        setBgShowA(false);
+      });
+    } else {
+      if (bgB === next) return;
+      setBgA(next);
+      requestAnimationFrame(() => {
+        bgShowARef.current = true;
+        setBgShowA(true);
+      });
+    }
+  }, [current?.posterPath, bgA, bgB]);
+
+  const spawnBurst = useCallback((saving: boolean, big = false) => {
+    const styles: Burst["style"][] = ["ring", "scatter", "rise", "firework"];
+    const id = ++burstId.current;
+    const burst: Burst = {
+      id,
+      symbols: shuffle(pick(saving ? SAVE_SETS : SKIP_SETS)),
+      style: pick(styles),
+      seed: Math.random(),
+      big,
+    };
+    setBursts((prev) => [...prev, burst]);
+    window.setTimeout(() => {
+      setBursts((prev) => prev.filter((b) => b.id !== id));
+    }, 900);
+  }, []);
+
+  const spawnFireBurst = useCallback(() => {
+    for (let i = 0; i < 2; i += 1) {
+      const id = ++burstId.current;
+      const burst: Burst = {
+        id,
+        symbols: shuffle(["🔥", "🔥", "🧡", "✨", "💥", "🔥", "🌟", "🔥", "⚡️"]),
+        style: pick(["rise", "scatter", "ring"] as const),
+        seed: Math.random(),
+        big: true,
+      };
+      setBursts((prev) => [...prev, burst]);
+      window.setTimeout(() => {
+        setBursts((prev) => prev.filter((b) => b.id !== id));
+      }, 1200);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (fireTick > 0) spawnFireBurst();
+  }, [fireTick, spawnFireBurst]);
+
+  useEffect(
+    () => () => {
+      if (exitTimer.current) window.clearTimeout(exitTimer.current);
+    },
+    [],
+  );
 
   const prefetchFacts = useCallback(async (movies: Movie[]) => {
-    const need = movies.filter((m) => !facts[m.id]).slice(0, 3);
+    const need = movies
+      .filter((m) => !factsRef.current[m.id] && !factsRequested.current.has(m.id))
+      .slice(0, 4);
+    for (const m of need) factsRequested.current.add(m.id);
     await Promise.all(
       need.map(async (m) => {
         try {
-          const [detail, community] = await Promise.all([
+          const [detail, extras] = await Promise.all([
             details(m.id).catch(() => null),
-            DEMO_MODE
-              ? Promise.resolve({ average: m.voteAverage, votes: 12 })
-              : communityRating(createClient(), m.id).catch(() => ({
-                  average: null,
-                  votes: 0,
-                })),
+            titleExtras(m.id).catch(() => null),
           ]);
           setFacts((prev) => ({
             ...prev,
             [m.id]: {
               runtime: detail?.runtime ?? m.runtime,
               genres: detail?.genres ?? m.genres ?? [],
-              certification: detail?.certification ?? null,
-              community,
+              certification: extras?.certification ?? null,
             },
           }));
         } catch {
-          /* ignore */
+          factsRequested.current.delete(m.id);
         }
       }),
     );
-  }, [facts]);
+  }, []);
 
   const fetchMore = useCallback(async () => {
     if (fetching.current) return;
@@ -170,29 +342,33 @@ export function DiscoverDeck() {
       }
 
       if (gen !== generation.current) return;
-      setPage(usedPage);
-      setTotalPages(Math.max(result.totalPages, usedPage));
+      const total = Math.max(1, result.totalPages);
+      const pageNow = Math.min(usedPage, total);
+      setPage(pageNow);
+      setTotalPages(total);
+      pageRef.current = pageNow;
+      totalPagesRef.current = total;
 
       const seen = new Set(loadSeen(userIdRef.current));
       const known = new Set(queueRef.current.map((m) => m.id));
       const watched = watchedRef.current;
+      const hidden = hiddenRef.current;
 
       const fresh = result.results.filter(
         (m) =>
           m.posterPath &&
           !seen.has(m.id) &&
           !known.has(m.id) &&
-          !watched.has(m.id),
+          !watched.has(m.id) &&
+          !hidden.has(m.id),
       );
 
+      const nextLen = queueRef.current.length + fresh.length;
       setQueue((prev) => {
         const next = [...prev, ...fresh];
+        queueRef.current = next;
         if (next.length === 0) {
-          if (usedPage < Math.max(result.totalPages, usedPage)) {
-            // will recurse below
-          } else {
-            setPhase("empty");
-          }
+          if (pageNow >= total) setPhase("empty");
         } else {
           setPhase("swiping");
           void prefetchFacts(next);
@@ -200,19 +376,17 @@ export function DiscoverDeck() {
         return next;
       });
 
-      // If still empty and pages remain, keep fetching
-      setTimeout(() => {
-        if (gen !== generation.current) return;
-        if (queueRef.current.length === 0 && usedPage < Math.max(result.totalPages, usedPage)) {
-          void fetchMore();
-        } else if (queueRef.current.length === 0) {
-          setPhase("empty");
-        }
-      }, 0);
+      if (nextLen === 0 && pageNow < total) {
+        fetching.current = false;
+        await fetchMore();
+      } else if (nextLen > 0 && nextLen < 8 && pageNow < total) {
+        fetching.current = false;
+        await fetchMore();
+      }
     } catch (e) {
       if (gen !== generation.current) return;
       if (queueRef.current.length === 0) {
-        setError(e instanceof Error ? e.message : "Could not load movies");
+        setError(e instanceof Error ? e.message : "Couldn’t load the deck");
         setPhase("failed");
       }
     } finally {
@@ -224,6 +398,7 @@ export function DiscoverDeck() {
     async (nextFilter: DiscoverFilter) => {
       generation.current += 1;
       fetching.current = false;
+      if (exitTimer.current) window.clearTimeout(exitTimer.current);
       setFilter(nextFilter);
       filterRef.current = nextFilter;
       setQueue([]);
@@ -231,14 +406,24 @@ export function DiscoverDeck() {
       setTotalPages(1);
       setError(null);
       setPhase("loading");
-      setDrag({ x: 0, y: 0 });
-      setFlying(null);
+      setDragX(0);
+      setGesture("idle");
+      setUndo(null);
+      setSaveStreak(0);
+      setBrowseCount(0);
+      factsRequested.current = new Set();
 
       if (!DEMO_MODE && userIdRef.current) {
         try {
           const supabase = createClient();
           await ensureSystemCollections(supabase, userIdRef.current);
-          const cols = await listMyCollections(supabase, userIdRef.current);
+          const [cols, hidden] = await Promise.all([
+            listMyCollections(supabase, userIdRef.current),
+            loadHiddenTitleIds(supabase, userIdRef.current).catch(() => [] as number[]),
+          ]);
+          const hiddenSet = new Set(hidden);
+          setHiddenIds(hiddenSet);
+          hiddenRef.current = hiddenSet;
           const watched = cols.find((c) => c.is_watched);
           if (watched) {
             const { getCollectionItems } = await import("@/lib/collections");
@@ -254,8 +439,7 @@ export function DiscoverDeck() {
         }
       }
 
-      // Kick fetch after state settles
-      setTimeout(() => {
+      window.setTimeout(() => {
         void fetchMore();
       }, 0);
     },
@@ -271,89 +455,244 @@ export function DiscoverDeck() {
   function backToIntro() {
     generation.current += 1;
     fetching.current = false;
+    if (exitTimer.current) window.clearTimeout(exitTimer.current);
     setQueue([]);
     setPhase("intro");
-    setDrag({ x: 0, y: 0 });
-    setFlying(null);
+    setDragX(0);
+    setGesture("idle");
+    setUndo(null);
+    setSaveStreak(0);
+    setBrowseCount(0);
   }
 
-  function advance(movie: Movie) {
+  function bumpBrowse() {
+    const next = browseCountRef.current + 1;
+    setBrowseCount(next);
+    browseCountRef.current = next;
+    if (BROWSE_MILESTONES.has(next)) {
+      setFireTick((t) => t + 1);
+      toast(browseToast(next));
+    }
+  }
+
+  function bumpSaveStreak(movie: Movie) {
+    rememberTaste(userIdRef.current, factsRef.current[movie.id]?.genres ?? movie.genres);
+    const next = saveStreakRef.current + 1;
+    setSaveStreak(next);
+    saveStreakRef.current = next;
+    if (SAVE_STREAK_MILESTONES.has(next)) toast(streakToast(next));
+  }
+
+  function advance(movie: Movie, kind: UndoKind) {
+    setUndo({ movie, kind });
+    undoRef.current = { movie, kind };
     markSeen(userIdRef.current, movie.id);
+    bumpBrowse();
     setQueue((prev) => {
       const next = prev.filter((m) => m.id !== movie.id);
+      queueRef.current = next;
       if (next.length === 0) {
-        if (fetching.current || pageRef.current < totalPagesRef.current) {
-          setPhase("loading");
-        } else {
-          setPhase("empty");
-        }
+        if (fetching.current || pageRef.current < totalPagesRef.current) setPhase("loading");
+        else setPhase("empty");
       }
-      if (next.length < 6) void fetchMore();
+      if (next.length < 8) void fetchMore();
       void prefetchFacts(next);
       return next;
     });
-    setDrag({ x: 0, y: 0 });
-    setFlying(null);
   }
 
-  async function watchLater() {
-    if (!current) return;
-    const movie = current;
-    if (!DEMO_MODE && userIdRef.current) {
+  async function persistSave(movie: Movie) {
+    if (DEMO_MODE || !userIdRef.current) return;
+    try {
+      const supabase = createClient();
+      await ensureSystemCollections(supabase, userIdRef.current);
+      const cols = await listMyCollections(supabase, userIdRef.current);
+      const wl = cols.find((c) => c.is_watch_later);
+      if (wl) await addMovieToCollection(supabase, wl.id, movie);
+    } catch {
+      toast("Could not save");
+    }
+  }
+
+  async function persistSkip(movie: Movie) {
+    if (DEMO_MODE || !userIdRef.current) return;
+    try {
+      const supabase = createClient();
+      await setTitleFeedback(supabase, {
+        movieId: movie.id,
+        hidden: true,
+        title: movie.title,
+        posterPath: movie.posterPath,
+      });
+      setHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.add(movie.id);
+        hiddenRef.current = next;
+        return next;
+      });
+    } catch {
+      /* local seen still advances */
+    }
+  }
+
+  function saveNow() {
+    const movie = queueRef.current[0];
+    if (!movie) return;
+    bumpSaveStreak(movie);
+    advance(movie, "save");
+    void persistSave(movie);
+  }
+
+  function skipNow() {
+    const movie = queueRef.current[0];
+    if (!movie) return;
+    setSaveStreak(0);
+    saveStreakRef.current = 0;
+    advance(movie, "skip");
+    void persistSkip(movie);
+  }
+
+  function savedElsewhere() {
+    const movie = queueRef.current[0];
+    if (!movie) return;
+    bumpSaveStreak(movie);
+    advance(movie, "save");
+  }
+
+  async function undoLast() {
+    const item = undoRef.current;
+    if (!item || gestureRef.current === "exiting") return;
+    if (item.kind === "skip") {
+      if (!DEMO_MODE && userIdRef.current) {
+        try {
+          const supabase = createClient();
+          await setTitleFeedback(supabase, {
+            movieId: item.movie.id,
+            hidden: false,
+            title: item.movie.title,
+            posterPath: item.movie.posterPath,
+          });
+        } catch {
+          /* ignore */
+        }
+      }
+      setHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.movie.id);
+        hiddenRef.current = next;
+        return next;
+      });
+    } else if (!DEMO_MODE && userIdRef.current) {
       try {
         const supabase = createClient();
         await ensureSystemCollections(supabase, userIdRef.current);
         const cols = await listMyCollections(supabase, userIdRef.current);
         const wl = cols.find((c) => c.is_watch_later);
-        if (wl) await addMovieToCollection(supabase, wl.id, movie);
-        rememberTaste(userIdRef.current, currentFacts?.genres ?? movie.genres);
-        toast("Saved to Watch later");
+        if (wl) await removeMovieFromCollection(supabase, wl.id, item.movie);
       } catch {
-        toast("Could not save");
+        /* ignore */
       }
-    } else {
-      rememberTaste(userIdRef.current, currentFacts?.genres ?? movie.genres);
-      toast("Saved to Watch later");
+      if (saveStreakRef.current > 0) {
+        const next = saveStreakRef.current - 1;
+        setSaveStreak(next);
+        saveStreakRef.current = next;
+      }
     }
-    advance(movie);
+    unmarkSeen(userIdRef.current, item.movie.id);
+    if (browseCountRef.current > 0) {
+      const next = browseCountRef.current - 1;
+      setBrowseCount(next);
+      browseCountRef.current = next;
+    }
+    setQueue((prev) => {
+      const next = [item.movie, ...prev.filter((m) => m.id !== item.movie.id)];
+      queueRef.current = next;
+      return next;
+    });
+    setUndo(null);
+    undoRef.current = null;
+    setPhase("swiping");
+    void prefetchFacts([item.movie, ...queueRef.current]);
   }
 
-  function skip() {
-    if (!current) return;
-    advance(current);
+  function commit(direction: 1 | -1) {
+    if (gestureRef.current === "exiting" || gestureRef.current === "settling") return;
+    if (!queueRef.current[0]) return;
+    setExitDir(direction);
+    setGesture("exiting");
+    gestureRef.current = "exiting";
+    setDragX(direction * 720);
+    spawnBurst(direction > 0);
+    spawnBurst(direction > 0);
+
+    if (exitTimer.current) window.clearTimeout(exitTimer.current);
+    exitTimer.current = window.setTimeout(() => {
+      // settling: advance + drag=0 без transition на новой фронтальной
+      setGesture("settling");
+      gestureRef.current = "settling";
+      setDragX(0);
+      if (direction > 0) saveNow();
+      else skipNow();
+      lastTrailX.current = 0;
+      requestAnimationFrame(() => {
+        setGesture("idle");
+        gestureRef.current = "idle";
+      });
+    }, EXIT_MS);
   }
 
-  function fly(side: "left" | "right") {
-    if (flying || !current) return;
-    setFlying(side);
-    setDrag({ x: side === "right" ? 600 : -600, y: drag.y * 0.3 });
+  function maybeTrail(clientX: number, clientY: number, saving: boolean) {
+    if (Math.abs(dragXRef.current) < SWIPE_THRESHOLD * 0.35) return;
+    if (Math.abs(clientX - lastTrailX.current) < 28) return;
+    lastTrailX.current = clientX;
+    const id = ++trailId.current;
+    const rect = document.querySelector(".discover-deck-stage")?.getBoundingClientRect();
+    const x = clientX - (rect?.left ?? 0);
+    const y = clientY - (rect?.top ?? 0);
+    const particle: Trail = {
+      id,
+      symbol: pick(saving ? ["✨", "💚", "🔥", "⭐️"] : ["💨", "👋", "❄️", "🌀"]),
+      x,
+      y,
+      size: 16 + Math.random() * 10,
+    };
+    setTrails((prev) => [...prev, particle]);
     window.setTimeout(() => {
-      if (side === "right") void watchLater();
-      else skip();
-    }, 220);
+      setTrails((prev) => prev.filter((t) => t.id !== id));
+    }, 480);
   }
 
   function onPointerDown(e: React.PointerEvent) {
-    if (flying || phase !== "swiping") return;
+    if (gestureRef.current === "exiting" || gestureRef.current === "settling") return;
+    if (phase !== "swiping") return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    dragOrigin.current = { x: e.clientX, y: e.clientY };
+    dragOrigin.current = e.clientX;
+    didDrag.current = false;
+    setGesture("dragging");
+    gestureRef.current = "dragging";
   }
 
   function onPointerMove(e: React.PointerEvent) {
-    if (!dragOrigin.current || flying) return;
-    setDrag({
-      x: e.clientX - dragOrigin.current.x,
-      y: e.clientY - dragOrigin.current.y,
-    });
+    if (dragOrigin.current == null || gestureRef.current !== "dragging") return;
+    const dx = e.clientX - dragOrigin.current;
+    if (Math.abs(dx) > 8) didDrag.current = true;
+    setDragX(dx);
+    maybeTrail(e.clientX, e.clientY, dx > 0);
   }
 
   function onPointerUp(e: React.PointerEvent) {
-    if (!dragOrigin.current || flying) return;
-    const dx = e.clientX - dragOrigin.current.x;
+    if (dragOrigin.current == null || gestureRef.current !== "dragging") return;
+    const dx = e.clientX - dragOrigin.current;
     dragOrigin.current = null;
-    if (dx > SWIPE_THRESHOLD) fly("right");
-    else if (dx < -SWIPE_THRESHOLD) fly("left");
-    else setDrag({ x: 0, y: 0 });
+    const predicted = dx * 1.35;
+    if (dx > SWIPE_THRESHOLD || predicted > PREDICT_THRESHOLD) commit(1);
+    else if (dx < -SWIPE_THRESHOLD || predicted < -PREDICT_THRESHOLD) commit(-1);
+    else {
+      setGesture("idle");
+      gestureRef.current = "idle";
+      setDragX(0);
+      lastTrailX.current = 0;
+    }
   }
 
   async function shareCurrent() {
@@ -367,40 +706,178 @@ export function DiscoverDeck() {
         toast("Link copied");
       }
     } catch {
-      /* ignore cancel */
+      /* cancel */
     }
   }
 
-  const stampOpacity = Math.min(Math.abs(drag.x) / SWIPE_THRESHOLD, 1);
-  const showLater = drag.x > SWIPE_THRESHOLD * 0.25;
-  const showSkip = drag.x < -SWIPE_THRESHOLD * 0.25;
+  const progress = Math.max(-1, Math.min(1, displayDrag / SWIPE_THRESHOLD));
+  const glow = Math.abs(progress);
+  const showLater = progress > 0.2;
+  const showSkip = progress < -0.2;
+  const stampT = (p: number) => Math.max(0, Math.min(1, (p - 0.2) / 0.8));
+  const busy = gesture === "exiting" || gesture === "settling";
+  const frontScale = gesture === "settling" ? 0.97 : 1 - 0.015 * glow;
 
-  const bgPoster = current?.posterPath
-    ? posterUrl(current.posterPath, "w342")
-    : null;
+  const deckColumn = phase === "swiping" && current ? (
+    <div className="discover-deck">
+      <div className="discover-deck-stage">
+        {queue.slice(0, 2).map((movie, index) => {
+          const isFront = index === 0;
+          return (
+            <div
+              key={movie.id}
+              className={`discover-slide${isFront ? " is-front" : " is-back"}${
+                isFront && glow > 0.08 ? (progress > 0 ? " tint-save" : " tint-skip") : ""
+              }${isFront ? ` gesture-${gesture}` : ""}`}
+              style={
+                isFront
+                  ? ({
+                      "--drag-x": `${displayDrag}px`,
+                      "--drag-rot": `${displayDrag / 28}deg`,
+                      "--drag-scale": String(frontScale),
+                      "--tint-opacity": String(0.1 + 0.22 * glow),
+                    } as React.CSSProperties)
+                  : undefined
+              }
+              onPointerDown={isFront && !busy ? onPointerDown : undefined}
+              onPointerMove={isFront && !busy ? onPointerMove : undefined}
+              onPointerUp={isFront && !busy ? onPointerUp : undefined}
+              onPointerCancel={isFront && !busy ? onPointerUp : undefined}
+              aria-hidden={!isFront}
+            >
+              {isFront && showLater ? (
+                <span
+                  className="discover-stamp later"
+                  style={{
+                    opacity: 0.45 + 0.55 * stampT(progress),
+                    transform: `rotate(-14deg) scale(${0.8 + 0.35 * stampT(progress)})`,
+                  }}
+                >
+                  {saveStamp}
+                </span>
+              ) : null}
+              {isFront && showSkip ? (
+                <span
+                  className="discover-stamp skip"
+                  style={{
+                    opacity: 0.45 + 0.55 * stampT(-progress),
+                    transform: `rotate(14deg) scale(${0.8 + 0.35 * stampT(-progress)})`,
+                  }}
+                >
+                  {skipStamp}
+                </span>
+              ) : null}
+              <DiscoverCard
+                movie={movie}
+                facts={facts[movie.id]}
+                href={isFront ? `/title/${movie.id}` : undefined}
+                shouldBlockNav={isFront ? () => didDrag.current : undefined}
+              />
+            </div>
+          );
+        })}
+
+        {trails.map((t) => (
+          <span
+            key={t.id}
+            className="discover-trail"
+            style={{ left: t.x, top: t.y, fontSize: t.size }}
+          >
+            {t.symbol}
+          </span>
+        ))}
+
+        {bursts.map((b) => (
+          <EmojiBurst key={b.id} burst={b} />
+        ))}
+      </div>
+
+      <div className="discover-actions">
+        <button
+          type="button"
+          className="glass-circle discover-act discover-act-lg text-[var(--red)]"
+          aria-label="Not interested"
+          disabled={busy}
+          onClick={() => commit(-1)}
+        >
+          <X size={22} strokeWidth={2.5} />
+        </button>
+        <button
+          type="button"
+          className="glass-circle discover-act"
+          style={{ opacity: undo ? 1 : 0.35 }}
+          aria-label="Undo"
+          disabled={!undo || busy}
+          onClick={() => void undoLast()}
+        >
+          <Undo2 size={16} />
+        </button>
+        <button
+          type="button"
+          className="glass-circle discover-act"
+          aria-label="Save to collection"
+          disabled={busy}
+          onClick={() => setSaveOpen(true)}
+        >
+          <Layers size={16} />
+        </button>
+        <button
+          type="button"
+          className="glass-circle discover-act"
+          aria-label="Share"
+          disabled={busy}
+          onClick={() => void shareCurrent()}
+        >
+          <Share2 size={16} />
+        </button>
+        <button
+          type="button"
+          className="glass-circle discover-act discover-act-lg text-[var(--green)]"
+          aria-label="Save"
+          disabled={busy}
+          onClick={() => commit(1)}
+        >
+          <Bookmark size={20} fill="currentColor" />
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  const showTuneDesktop = phase !== "intro";
 
   return (
-    <div className="discover-screen">
-      {bgPoster && phase === "swiping" ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={bgPoster} alt="" className="discover-bg" />
-      ) : null}
-      <div className="discover-veil" />
+    <div className={`discover-screen${phase === "swiping" ? " is-swiping" : ""}`}>
+      <div className="discover-backdrop" aria-hidden>
+        {bgA ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={bgA} alt="" className={`discover-bg${bgShowA ? " is-on" : ""}`} />
+        ) : null}
+        {bgB ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={bgB} alt="" className={`discover-bg${!bgShowA ? " is-on" : ""}`} />
+        ) : null}
+        <div className="discover-veil" />
+        <div className="discover-blob discover-blob-a" />
+        <div className="discover-blob discover-blob-b" />
+        <div className="discover-blob discover-blob-c" />
+      </div>
 
       {phase !== "intro" ? (
         <div className="discover-top">
-          <button type="button" className="glass-circle" onClick={backToIntro} aria-label="Change mood">
-            <ChevronLeft />
-          </button>
-          <button
-            type="button"
-            className={`glass-circle${activeCount > 0 ? " is-on" : ""}`}
-            onClick={() => setFiltersOpen(true)}
-            aria-label="Filters"
-          >
-            <Filter size={20} />
-            {activeCount > 0 ? <span className="discover-badge">{activeCount}</span> : null}
-          </button>
+          <div className="discover-top-left">
+            <button type="button" className="glass-circle" onClick={backToIntro} aria-label="Change mood">
+              <ChevronLeft />
+            </button>
+            <button
+              type="button"
+              className={`glass-circle discover-filter-btn discover-filter-mobile${activeCount > 0 ? " is-on" : ""}`}
+              onClick={() => setFiltersOpen(true)}
+              aria-label="Filters"
+            >
+              <Filter size={20} />
+              {activeCount > 0 ? <span className="discover-badge">{activeCount}</span> : null}
+            </button>
+          </div>
         </div>
       ) : null}
 
@@ -419,179 +896,187 @@ export function DiscoverDeck() {
           }
           onStart={() => start(selectedGenres, introSeries)}
         />
-      ) : null}
-
-      {phase === "loading" ? (
-        <div className="discover-center">
-          <div className="discover-spinner" />
-        </div>
-      ) : null}
-
-      {phase === "failed" ? (
-        <div className="discover-center empty">
-          <p className="page-title" style={{ fontSize: 22 }}>
-            Could not load movies
-          </p>
-          <p className="text-[var(--secondary)]">{error}</p>
-          <button type="button" className="discover-cta mt-4" onClick={() => void reload(filter)}>
-            Try again
-          </button>
-        </div>
-      ) : null}
-
-      {phase === "empty" ? (
-        <div className="discover-center empty">
-          <p className="page-title" style={{ fontSize: 22 }}>
-            No more movies for these filters
-          </p>
-          <button
-            type="button"
-            className="discover-cta mt-4"
-            onClick={() => {
-              clearSeen(userId);
-              void reload(filter);
-            }}
-          >
-            Reset history
-          </button>
-        </div>
-      ) : null}
-
-      {phase === "swiping" && current ? (
-        <div className="discover-deck">
-          <div
-            className="discover-card"
-            style={{
-              transform: `translate(${drag.x}px, ${drag.y * 0.3}px) rotate(${drag.x / 22}deg)`,
-              transition: flying || !dragOrigin.current ? "transform 0.22s ease-in" : "none",
-            }}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
-          >
-            {showLater ? (
-              <span className="discover-stamp later" style={{ opacity: stampOpacity }}>
-                WATCH LATER
-              </span>
-            ) : null}
-            {showSkip ? (
-              <span className="discover-stamp skip" style={{ opacity: stampOpacity }}>
-                SKIP
-              </span>
-            ) : null}
-            <Link href={`/title/${current.id}`} className="discover-card-link" draggable={false}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={posterUrl(current.posterPath, "w500") ?? ""}
-                alt={current.title}
-                className="discover-poster"
-                draggable={false}
-              />
-              <div className="discover-meta">
-                <h2>{current.title}</h2>
-                <p>
-                  {[
-                    current.id < 0 ? "Series" : "Movie",
-                    yearOf(current),
-                    currentFacts?.runtime
-                      ? `${currentFacts.runtime} min`
-                      : current.runtime
-                        ? `${current.runtime} min`
-                        : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                <div className="discover-badges">
-                  {formatCertification(currentFacts?.certification) ? (
-                    <span>{formatCertification(currentFacts?.certification)}</span>
-                  ) : null}
-                  {current.voteAverage && current.voteAverage > 0 ? (
-                    <span>★ {current.voteAverage.toFixed(1)}</span>
-                  ) : null}
-                  {currentFacts?.community.average != null ? (
-                    <span>
-                      ★ {Number(currentFacts.community.average).toFixed(1)}
-                      {currentFacts.community.votes
-                        ? ` · ${currentFacts.community.votes}`
-                        : ""}
-                    </span>
-                  ) : null}
-                </div>
-                {(currentFacts?.genres ?? current.genres)?.length ? (
-                  <p className="discover-genres">
-                    {(currentFacts?.genres ?? current.genres ?? [])
-                      .slice(0, 3)
-                      .map((g) => g.name)
-                      .join(" · ")}
-                  </p>
-                ) : null}
-                {current.overview ? <p className="discover-overview">{current.overview}</p> : null}
+      ) : (
+        <div
+          className={`discover-scene${
+            phase === "empty" || phase === "failed" ? " is-empty" : ""
+          }`}
+        >
+          <div className="discover-scene-main">
+            {phase === "loading" ? (
+              <div className="discover-center">
+                <div className="discover-spinner" />
               </div>
-            </Link>
+            ) : null}
+
+            {phase === "failed" ? (
+              <div className="discover-center empty">
+                <p className="discover-msg-title">Couldn’t load the deck</p>
+                <p className="discover-msg-text">{error}</p>
+                <div className="discover-msg-actions">
+                  <button type="button" className="discover-cta" onClick={() => void reload(filter)}>
+                    Try again
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {phase === "empty" ? (
+              <div className="discover-center empty">
+                <p className="discover-msg-title">Deck’s empty</p>
+                <p className="discover-msg-text">
+                  These vibes ran dry. Shake the filters or wipe history.
+                </p>
+                <div className="discover-msg-actions">
+                  <button
+                    type="button"
+                    className="discover-cta discover-filter-mobile"
+                    onClick={() => setFiltersOpen(true)}
+                  >
+                    Tweaks
+                  </button>
+                  <button
+                    type="button"
+                    className="discover-cta discover-cta-dim"
+                    onClick={() => {
+                      clearSeen(userId);
+                      void reload(filter);
+                    }}
+                  >
+                    Reset history
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {phase === "swiping" ? deckColumn : null}
           </div>
 
-          <div className="discover-actions">
-            <button
-              type="button"
-              className="glass-circle text-[var(--red)]"
-              style={{ width: 58, height: 58 }}
-              aria-label="Not interested"
-              onClick={() => fly("left")}
-            >
-              <X size={26} />
-            </button>
-            <button
-              type="button"
-              className="glass-circle"
-              style={{ width: 46, height: 46 }}
-              aria-label="Save to collection"
-              onClick={() => setSaveOpen(true)}
-            >
-              <Bookmark size={18} />
-            </button>
-            <button
-              type="button"
-              className="glass-circle"
-              style={{ width: 46, height: 46 }}
-              aria-label="Share"
-              onClick={() => void shareCurrent()}
-            >
-              <Share2 size={18} />
-            </button>
-            <button
-              type="button"
-              className="glass-circle text-[var(--green)]"
-              style={{ width: 58, height: 58 }}
-              aria-label="Watch later"
-              onClick={() => fly("right")}
-            >
-              <Clock3 size={24} />
-            </button>
-          </div>
-
-          <SaveToCollection
-            movie={current}
-            variant="controlled"
-            open={saveOpen}
-            onOpenChange={setSaveOpen}
-          />
+          {showTuneDesktop ? (
+            <aside className="discover-scene-tune" aria-label="Tune it">
+              <DiscoverTunePanel
+                filter={filter}
+                onApply={(next) => {
+                  void reload(next);
+                }}
+              />
+            </aside>
+          ) : null}
         </div>
-      ) : null}
+      )}
 
-      {filtersOpen ? (
-        <FilterSheet
-          filter={filter}
-          onClose={() => setFiltersOpen(false)}
-          onApply={(next) => {
-            setFiltersOpen(false);
-            void reload(next);
+      {(changeMovie || current) && (
+        <SaveToCollection
+          movie={changeMovie ?? current!}
+          variant="controlled"
+          open={saveOpen}
+          onOpenChange={(open) => {
+            setSaveOpen(open);
+            if (!open) setChangeMovie(null);
+          }}
+          onSaved={() => {
+            if (changeMovie) return;
+            setSaveOpen(false);
+            savedElsewhere();
           }}
         />
+      )}
+
+      {filtersOpen ? (
+        <div className="sheet-scrim" role="dialog" aria-modal="true" aria-label="Tune it">
+          <button
+            type="button"
+            className="sheet-backdrop"
+            aria-label="Close"
+            onClick={() => setFiltersOpen(false)}
+          />
+          <div className="sheet-panel discover-filter-sheet">
+            <div className="sheet-handle" aria-hidden />
+            <div className="sheet-head">
+              <button type="button" className="sheet-link" onClick={() => setFiltersOpen(false)}>
+                Cancel
+              </button>
+              <strong>Tune it</strong>
+              <span className="sheet-link" style={{ visibility: "hidden" }}>
+                —
+              </span>
+            </div>
+            <DiscoverTunePanel
+              filter={filter}
+              embedded
+              onApply={(next) => {
+                setFiltersOpen(false);
+                void reload(next);
+              }}
+            />
+          </div>
+        </div>
       ) : null}
     </div>
   );
+}
+
+function DiscoverCard({
+  movie,
+  facts,
+  href,
+  shouldBlockNav,
+}: {
+  movie: Movie;
+  facts?: CardFacts;
+  href?: string;
+  shouldBlockNav?: () => boolean;
+}) {
+  const poster = posterUrl(movie.posterPath, "w780");
+  const meta = [
+    movie.id < 0 ? "Series" : "Movie",
+    yearOf(movie),
+    formatRuntime(facts?.runtime ?? movie.runtime),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const cert = formatCertification(facts?.certification);
+  const genres = (facts?.genres ?? movie.genres ?? []).slice(0, 3).map((g) => g.name).filter(Boolean);
+
+  const body = (
+    <>
+      {poster ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={poster} alt="" className="discover-poster" draggable={false} />
+      ) : (
+        <div className="discover-poster-fallback">🎬</div>
+      )}
+      <div className="discover-meta-overlay">
+        <h2>{movie.title}</h2>
+        <p className="discover-meta-line">
+          <span>{meta}</span>
+          {cert ? <span className="discover-cert">{cert}</span> : null}
+          {movie.voteAverage && movie.voteAverage > 0 ? (
+            <span className="discover-vote">★ {movie.voteAverage.toFixed(1)}</span>
+          ) : null}
+        </p>
+        {genres.length ? <p className="discover-genres">{genres.join(" · ")}</p> : null}
+        {movie.overview ? <p className="discover-overview">{movie.overview}</p> : null}
+      </div>
+    </>
+  );
+
+  if (href) {
+    return (
+      <Link
+        href={href}
+        className="discover-card-hit"
+        draggable={false}
+        aria-label={`Open ${movie.title}`}
+        onClick={(e) => {
+          if (shouldBlockNav?.()) e.preventDefault();
+        }}
+      >
+        {body}
+      </Link>
+    );
+  }
+  return <div className="discover-card-hit">{body}</div>;
 }
 
 function Intro({
@@ -610,14 +1095,11 @@ function Intro({
   const genres = useMemo(() => genresFor(series), [series]);
   return (
     <div className="discover-intro">
-      <Sparkles className="mx-auto mb-3 text-[var(--tint)]" size={28} />
-      <h1 className="page-title" style={{ textAlign: "center" }}>
-        What do you want to watch today?
-      </h1>
-      <p className="mx-auto mt-2 max-w-md text-center text-[15px] text-[var(--secondary)]">
-        Pick a mood or genre. Swipe right to save for later, left to skip.
-      </p>
-      <div className="segmented mx-auto mt-6 w-fit">
+      <div className="discover-intro-copy">
+        <h1>What are we watching?</h1>
+        <p>Pick genres. Swipe right to save, left to skip.</p>
+      </div>
+      <div className="segmented discover-intro-seg">
         <button type="button" className={!series ? "active" : undefined} onClick={() => onSeries(false)}>
           Movies
         </button>
@@ -625,335 +1107,90 @@ function Intro({
           Series
         </button>
       </div>
-      <div className="discover-chips">
+      <div className="discover-genre-cloud">
         {genres.map((g) => {
           const on = selected.includes(g.id);
           return (
             <button
               key={g.id}
               type="button"
-              className={`discover-chip${on ? " is-on" : ""}`}
+              className={`discover-genre-pill${on ? " is-on" : ""}`}
               onClick={() => onToggle(g.id)}
             >
-              {g.name}
+              <span aria-hidden>{genreEmoji(g.id)}</span>
+              <span>{g.name}</span>
             </button>
           );
         })}
       </div>
-      <button type="button" className="discover-cta discover-start" onClick={onStart}>
-        {selected.length === 0 ? "Surprise me" : "Show me movies"}
-      </button>
+      <div className="discover-start">
+        <button type="button" className="discover-cta" onClick={onStart}>
+          {selected.length === 0 ? "Surprise me" : "Let’s go"}
+        </button>
+      </div>
     </div>
   );
 }
 
-function FilterSheet({
-  filter,
-  onClose,
-  onApply,
-}: {
-  filter: DiscoverFilter;
-  onClose: () => void;
-  onApply: (f: DiscoverFilter) => void;
-}) {
-  const [draft, setDraft] = useState<DiscoverFilter>({ ...filter, genres: [...filter.genres] });
-  const [castQuery, setCastQuery] = useState(filter.withCastName ?? "");
-  const [castHits, setCastHits] = useState<Person[]>([]);
-  const yearNow = new Date().getFullYear();
-  const years = useMemo(
-    () => Array.from({ length: yearNow - 1949 }, (_, i) => yearNow + 1 - i),
-    [yearNow],
-  );
-
-  useEffect(() => {
-    if (draft.series || castQuery.trim().length < 2) {
-      setCastHits([]);
-      return;
-    }
-    const t = window.setTimeout(() => {
-      void searchPeople(castQuery.trim(), 1).then((r) => setCastHits(r.results.slice(0, 5)));
-    }, 300);
-    return () => window.clearTimeout(t);
-  }, [castQuery, draft.series]);
-
-  const genres = genresFor(draft.series);
-
+function EmojiBurst({ burst }: { burst: Burst }) {
+  const count = burst.symbols.length;
   return (
-    <div className="sheet-scrim" role="dialog" aria-modal="true" aria-label="Filters">
-      <button type="button" className="sheet-backdrop" aria-label="Close" onClick={onClose} />
-      <div className="sheet-panel discover-filter-sheet">
-        <div className="sheet-handle" aria-hidden />
-        <div className="sheet-head">
-          <button type="button" className="sheet-link" onClick={onClose}>
-            Cancel
-          </button>
-          <strong>Filters</strong>
-          <button
-            type="button"
-            className="sheet-link"
-            onClick={() => {
-              const reset = emptyFilter(draft.series);
-              setDraft(reset);
-              setCastQuery("");
-            }}
+    <div className="discover-burst" aria-hidden>
+      {burst.symbols.map((symbol, index) => {
+        const t = burst.seed;
+        const jitter = Math.sin(t * 17 + index * 3.1);
+        const size = (burst.big ? 28 : 22) + Math.abs(jitter) * 12;
+        let x = 0;
+        let y = 0;
+        let spin = index * 20;
+        const delay = index * 0.02;
+        switch (burst.style) {
+          case "ring": {
+            const angle = (index / Math.max(count, 1)) * Math.PI * 2 - Math.PI / 2 + t * 0.7;
+            const radius = (burst.big ? 120 : 86) + (index % 3) * 18 + t * 14;
+            x = Math.cos(angle) * radius;
+            y = Math.sin(angle) * radius - 12;
+            break;
+          }
+          case "scatter": {
+            x = (Math.sin(t * 9 + index * 2.1) * 0.5 + 0.5) * 180 - 90 + (index % 2 === 0 ? 24 : -24);
+            y = (Math.cos(t * 7 + index * 1.7) * 0.5 + 0.5) * 160 - 100;
+            spin = index * -28 + t * 50;
+            break;
+          }
+          case "rise": {
+            const spread = index - (count - 1) / 2;
+            x = spread * (burst.big ? 30 : 24) + Math.sin(t * 6 + index) * 12;
+            y = -(burst.big ? 150 : 110) - (index % 3) * 20 - t * 24;
+            break;
+          }
+          case "firework": {
+            const angle = (index / Math.max(count, 1)) * Math.PI * 2 + t * 12.3 + index * 0.37;
+            const dist = (burst.big ? 100 : 78) + Math.abs(jitter) * 70 + (index % 5) * 10;
+            x = Math.cos(angle) * dist + ((index % 3) - 1) * 14;
+            y = Math.sin(angle) * dist - 40 - (index % 4) * 10;
+            spin = jitter * 90;
+            break;
+          }
+        }
+        return (
+          <span
+            key={`${burst.id}-${index}`}
+            className="discover-burst-emoji"
+            style={
+              {
+                "--bx": `${x}px`,
+                "--by": `${y}px`,
+                "--bspin": `${spin}deg`,
+                "--bsize": `${size}px`,
+                "--bdelay": `${delay}s`,
+              } as React.CSSProperties
+            }
           >
-            Reset
-          </button>
-        </div>
-
-        <div className="discover-filter-body space-y-5 p-4">
-          <div className="segmented w-full">
-            <button
-              type="button"
-              className={!draft.series ? "active" : undefined}
-              onClick={() =>
-                setDraft((d) => ({
-                  ...emptyFilter(false),
-                  sort: d.sort,
-                }))
-              }
-            >
-              Movies
-            </button>
-            <button
-              type="button"
-              className={draft.series ? "active" : undefined}
-              onClick={() =>
-                setDraft((d) => ({
-                  ...emptyFilter(true),
-                  sort: d.sort === "boxOffice" ? "popularity" : d.sort,
-                }))
-              }
-            >
-              Series
-            </button>
-          </div>
-
-          <section>
-            <h3 className="mb-2 text-sm font-semibold">Genres</h3>
-            <div className="discover-chips !mt-0">
-              {genres.map((g) => {
-                const on = draft.genres.includes(g.id);
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    className={`discover-chip${on ? " is-on" : ""}`}
-                    onClick={() =>
-                      setDraft((d) => ({
-                        ...d,
-                        genres: on ? d.genres.filter((x) => x !== g.id) : [...d.genres, g.id],
-                      }))
-                    }
-                  >
-                    {g.name}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="grid grid-cols-2 gap-3">
-            <label className="text-sm">
-              <span className="mb-1 block text-[var(--secondary)]">Year from</span>
-              <select
-                className="field"
-                value={draft.yearFrom ?? ""}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    yearFrom: e.target.value ? Number(e.target.value) : null,
-                  }))
-                }
-              >
-                <option value="">Any</option>
-                {years.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm">
-              <span className="mb-1 block text-[var(--secondary)]">Year to</span>
-              <select
-                className="field"
-                value={draft.yearTo ?? ""}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    yearTo: e.target.value ? Number(e.target.value) : null,
-                  }))
-                }
-              >
-                <option value="">Any</option>
-                {years.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </section>
-
-          <label className="block text-sm">
-            <span className="mb-1 block text-[var(--secondary)]">
-              Min rating {draft.minRating > 0 ? draft.minRating.toFixed(1) : "Any"}
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={9}
-              step={0.5}
-              value={draft.minRating}
-              onChange={(e) => setDraft((d) => ({ ...d, minRating: Number(e.target.value) }))}
-              className="w-full"
-            />
-          </label>
-
-          <label className="block text-sm">
-            <span className="mb-1 block text-[var(--secondary)]">Length</span>
-            <select
-              className="field"
-              value={
-                draft.maxRuntime === 90
-                  ? "90"
-                  : draft.maxRuntime === 120
-                    ? "120"
-                    : draft.maxRuntime === 180
-                      ? "180"
-                      : "any"
-              }
-              onChange={(e) => {
-                const v = e.target.value;
-                setDraft((d) => ({
-                  ...d,
-                  minRuntime: null,
-                  maxRuntime: v === "any" ? null : Number(v),
-                }));
-              }}
-            >
-              <option value="any">Any</option>
-              <option value="90">Under 90 min</option>
-              <option value="120">Under 2 h</option>
-              <option value="180">Under 3 h</option>
-            </select>
-          </label>
-
-          <label className="block text-sm">
-            <span className="mb-1 block text-[var(--secondary)]">Language</span>
-            <select
-              className="field"
-              value={draft.language ?? ""}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, language: e.target.value || null }))
-              }
-            >
-              <option value="">Any</option>
-              {LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block text-sm">
-            <span className="mb-1 block text-[var(--secondary)]">Sort</span>
-            <select
-              className="field"
-              value={draft.sort}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, sort: e.target.value as DiscoverSort }))
-              }
-            >
-              <option value="popularity">Popular</option>
-              <option value="rating">Top rated</option>
-              <option value="newest">Newest</option>
-              {!draft.series ? <option value="boxOffice">Box office</option> : null}
-            </select>
-          </label>
-
-          {!draft.series ? (
-            <>
-              <label className="block text-sm">
-                <span className="mb-1 block text-[var(--secondary)]">Max age rating</span>
-                <select
-                  className="field"
-                  value={draft.maxCertification ?? ""}
-                  onChange={(e) =>
-                    setDraft((d) => ({
-                      ...d,
-                      maxCertification: e.target.value || null,
-                    }))
-                  }
-                >
-                  <option value="">Any</option>
-                  {CERTIFICATIONS.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="text-sm">
-                <span className="mb-1 block text-[var(--secondary)]">Actor</span>
-                <input
-                  className="field"
-                  value={castQuery}
-                  placeholder="Search actor…"
-                  onChange={(e) => {
-                    setCastQuery(e.target.value);
-                    if (!e.target.value) {
-                      setDraft((d) => ({ ...d, withCast: null, withCastName: null }));
-                    }
-                  }}
-                />
-                {draft.withCastName ? (
-                  <button
-                    type="button"
-                    className="mt-2 text-xs text-[var(--tint)]"
-                    onClick={() => {
-                      setCastQuery("");
-                      setDraft((d) => ({ ...d, withCast: null, withCastName: null }));
-                    }}
-                  >
-                    Clear {draft.withCastName}
-                  </button>
-                ) : null}
-                {castHits.length > 0 ? (
-                  <ul className="mt-2 space-y-1">
-                    {castHits.map((p) => (
-                      <li key={p.id}>
-                        <button
-                          type="button"
-                          className="w-full rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
-                          onClick={() => {
-                            setDraft((d) => ({
-                              ...d,
-                              withCast: p.id,
-                              withCastName: p.name,
-                            }));
-                            setCastQuery(p.name);
-                            setCastHits([]);
-                          }}
-                        >
-                          {p.name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-            </>
-          ) : null}
-
-          <button type="button" className="discover-cta w-full" onClick={() => onApply(draft)}>
-            Apply
-          </button>
-        </div>
-      </div>
+            {symbol}
+          </span>
+        );
+      })}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { totalLikesForUser } from "@/lib/engagement";
 import { collectionCardStats, listMyCollections } from "@/lib/collections";
 import { DEMO_MODE, demoCollections, demoItems, demoMovies, demoProfile } from "@/lib/demo";
 import { listAllFavoriteTitles, listFavoritePeople } from "@/lib/favorites";
+import { listUserReviews } from "@/lib/reviews";
 import { profileSavesCount } from "@/lib/social";
 import type { Collection, Profile } from "@/lib/types";
 
@@ -22,6 +23,7 @@ export default async function ProfilePage({
   let favPosters = demoMovies.slice(0, 5).map((m) => m.posterPath);
   let peopleCount = 2;
   let likes = 6;
+  let reviews: Awaited<ReturnType<typeof listUserReviews>> = [];
   let postersById: Record<string, (string | null)[]> = Object.fromEntries(
     demoCollections.map((c) => [
       c.id,
@@ -43,22 +45,25 @@ export default async function ProfilePage({
     const { data: row } = await supabase.from("profiles").select("*").eq("id", user.id).single();
     if (row) profile = row as Profile;
 
-    const [all, f1, f2, saveCount, favs, actors, directors, likeCount] = await Promise.all([
-      listMyCollections(supabase, user.id),
-      supabase.from("follows").select("*", { count: "exact", head: true }).eq("followee_id", user.id),
-      supabase.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", user.id),
-      profileSavesCount(supabase, user.id).catch(() => 0),
-      listAllFavoriteTitles(supabase, user.id).catch(() => []),
-      listFavoritePeople(supabase, user.id, "actors").catch(() => []),
-      listFavoritePeople(supabase, user.id, "directors").catch(() => []),
-      totalLikesForUser(supabase, user.id).catch(() => 0),
-    ]);
+    const [all, f1, f2, saveCount, favs, actors, directors, likeCount, userReviews] =
+      await Promise.all([
+        listMyCollections(supabase, user.id),
+        supabase.from("follows").select("*", { count: "exact", head: true }).eq("followee_id", user.id),
+        supabase.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", user.id),
+        profileSavesCount(supabase, user.id).catch(() => 0),
+        listAllFavoriteTitles(supabase, user.id).catch(() => []),
+        listFavoritePeople(supabase, user.id, "actors").catch(() => []),
+        listFavoritePeople(supabase, user.id, "directors").catch(() => []),
+        totalLikesForUser(supabase, user.id).catch(() => 0),
+        listUserReviews(supabase, user.id, 8).catch(() => []),
+      ]);
 
     collections = (all as Collection[]).filter((c) => !c.is_watch_later && !c.is_watched);
     followers = f1.count ?? 0;
     following = f2.count ?? 0;
     saves = saveCount;
     likes = likeCount;
+    reviews = userReviews;
     favPosters = favs.map((f) => f.media?.poster_path ?? null).filter(Boolean);
     peopleCount = actors.length + directors.length;
 
@@ -92,6 +97,7 @@ export default async function ProfilePage({
       postersById={postersById}
       countsById={countsById}
       savesById={savesById}
+      reviews={reviews}
     />
   );
 }
