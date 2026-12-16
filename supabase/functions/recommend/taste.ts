@@ -24,16 +24,37 @@ export function titleSignals(user: UserData, weights: Weights): Signal[] {
     if (!old || Math.abs(weight) > Math.abs(old.weight)) bucket.set(key, { type: ref.type, id: ref.id, weight });
   };
   for (const f of user.favorites) put(f, weights.favoriteTitle);
-  for (const s of user.saved) put(s, weights.saved);
+  for (const s of user.saved) put(s, s.watched ? weights.watched : weights.saved);
   for (const r of user.ratings) put(r, weights.rating[String(r.rating)] ?? 0);
   for (const h of user.hidden) put(h, weights.notInterested);
   for (const key of negative.keys()) positive.delete(key);
   return [...positive.values(), ...negative.values()].sort((a, b) => b.weight - a.weight);
 }
 
-/** Всё, что повторно предлагать нельзя: любимое, сохранённое, оценённое и отклонённое. */
-export function excludedKeys(user: UserData): Set<string> {
-  return new Set([...user.favorites, ...user.saved, ...user.ratings, ...user.hidden].map(titleKey));
+/**
+ * Всё, что повторно предлагать нельзя: любимое, сохранённое, оценённое и отклонённое за последние
+ * `cooldownDays` дней. Позже отклонённое может вернуться, но отрицательный вес у него остаётся.
+ */
+export function excludedKeys(user: UserData, today = new Date(), cooldownDays = 180): Set<string> {
+  const since = today.getTime() - cooldownDays * 86_400_000;
+  const hidden = user.hidden.filter((h) => !h.at || Date.parse(h.at) > since);
+  return new Set([...user.favorites, ...user.saved, ...user.ratings, ...hidden].map(titleKey));
+}
+
+/** Мультфильмы, семейное и детское: предлагаем, только если интерес к ним явно перевешивает отказы. */
+const OPT_IN_GENRES = [16, 10751, 10762];
+
+function mutedGenres(signals: Signal[], details: Map<string, Details>): number[] {
+  return OPT_IN_GENRES.filter((genre) => {
+    let yes = 0;
+    let no = 0;
+    for (const s of signals) {
+      if (!details.get(titleKey(s))?.genres.includes(genre)) continue;
+      if (s.weight > 0) yes += s.weight;
+      else no -= s.weight;
+    }
+    return yes < 4 || yes <= no;
+  });
 }
 
 type Vector = Map<number, number>;
@@ -111,6 +132,7 @@ export function buildProfile(user: UserData, details: Map<string, Details>, conf
     strength,
     confidence: Math.round(confidence * 1000) / 1000,
     mode,
+    muted: mutedGenres(signals, details),
   };
 }
 

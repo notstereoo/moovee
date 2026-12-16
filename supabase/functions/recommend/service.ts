@@ -141,7 +141,7 @@ export async function handle(ctx: Context, request: Request_): Promise<Response_
         // Следующие страницы берём из того же списка, чтобы порядок не менялся под пальцем.
         const { set, stale } = await current(ctx, kind, action === "refresh", page === 1);
         // Исключения применяются при чтении: только что сохранённое пропадает сразу.
-        const excluded = excludedKeys(await ctx.store.userData());
+        const excluded = excludedKeys(await ctx.store.userData(), new Date(ctx.now()), ctx.config.params.hiddenCooldownDays);
         const items = (set.items as Item[]).filter((i) => i.type === type && !excluded.has(titleKey(i)));
         return paginate(items, set, stale);
       }

@@ -89,7 +89,9 @@ export function score(candidate: Candidate, profile: TasteProfile, config: Confi
   const personal = parts.similar + parts.actor + parts.director + parts.genre + parts.keyword;
   const generic = p.quality * quality + p.popularity * popularity + p.recency * recency;
   // Чем меньше известно о вкусе, тем больше решают качество и популярность — переход плавный.
-  const total = profile.confidence * personal + generic * (1 + (1 - profile.confidence));
+  // Отклонённые жанры опускают кандидата в полную силу, даже когда понравившегося ещё нет и уверенность нулевая.
+  const aversion = (1 - profile.confidence) * p.genre * Math.min(0, genre);
+  const total = profile.confidence * personal + generic * (1 + (1 - profile.confidence)) + aversion;
 
   // Причину называем только когда совпадение настоящее: общую популярность за вкус не выдаём.
   let reason: Reason = { type: "popular" };
@@ -107,7 +109,8 @@ export function score(candidate: Candidate, profile: TasteProfile, config: Confi
 }
 
 /** Годится ли кандидат вообще: вышел, с постером, не из уже известного и не «пустышка». */
-export function eligible(s: Summary, excluded: Set<string>, config: Config, today: Date): boolean {
+export function eligible(s: Summary, excluded: Set<string>, config: Config, today: Date, muted: number[] = []): boolean {
+  if (s.genres.some((g) => muted.includes(g))) return false;
   if (excluded.has(titleKey(s)) || !s.posterPath || !s.date) return false;
   if (Date.parse(s.date) > today.getTime()) return false;
   // Ток-шоу, новости и реалити — не то, что ищут в рекомендациях.

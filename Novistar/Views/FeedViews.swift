@@ -95,7 +95,10 @@ struct FeedView: View {
                 // Кнопка и мягкий верх — как на остальных вкладках.
                 .pinnedButton { filterMenu }
                 .task(id: kind) { await feed.loadFirstIfNeeded() }
-                .task(id: feed.movies.first?.id) { hero.load(from: feed.movies) }
+                .task(id: feed.movies.first?.id) {
+                    let hidden = dependencies.preferences.hiddenIDs
+                    hero.load(from: feed.movies.filter { !hidden.contains($0.id) })
+                }
             }
             .background(Color(.systemBackground).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
@@ -140,7 +143,9 @@ private struct FeedRow: View {
         if let model, model.phase == .loaded {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(model.movies.prefix(14)) { movie in poster(movie) }
+                    // Отклонённое («не интересно») не повторяется и в общих рядах.
+                    let hidden = dependencies.preferences.hiddenIDs
+                    ForEach(model.movies.filter { !hidden.contains($0.id) }.prefix(14)) { movie in poster(movie) }
                 }
                 .padding(.horizontal, 16)
             }

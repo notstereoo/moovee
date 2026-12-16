@@ -55,7 +55,7 @@ struct MainTabView: View {
                 tab = new
             })
         ) {
-            // Внутри вкладок всё одноцветное: малиновый нужен только меню. (tint(nil) его не сбрасывает.)
+            // Всё одноцветное, и меню тоже.
             FeedView().tint(Color.primary).tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
             DiscoverTab().tint(Color.primary).tabItem { Label("Discover", systemImage: "sparkles.rectangle.stack") }.tag(Tab.discover)
             CollectionsView().tint(Color.primary).tabItem { Label("Collections", systemImage: "square.grid.2x2") }.tag(Tab.collections)
@@ -63,7 +63,7 @@ struct MainTabView: View {
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
             ProfileTab().tint(Color.primary).tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
         }
-        .tint(Color.brand)
+        .tint(Color.primary)
         .modifier(MinimizingTabBar())
         // В Discover снизу свои кнопки: подсказка с «Change» не должна их закрывать.
         .overlay(alignment: .bottom) { ToastHost(bottom: tab == .discover ? 165 : 100) }

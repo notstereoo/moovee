@@ -27,6 +27,13 @@ final class SaveToCollectionViewModel {
         return repository.watchLater(of: me)
     }
 
+    /// «Watched» — сразу под «All Saved».
+    var watched: MovieCollection? {
+        _ = repository.revision
+        guard let me = session.currentUser else { return nil }
+        return repository.watched(of: me)
+    }
+
     func contains(_ c: MovieCollection) -> Bool { c.items.contains { $0.movieID == movie.id } }
 
     /// `true` — фильм добавлен, `false` — убран, `nil` — ошибка.

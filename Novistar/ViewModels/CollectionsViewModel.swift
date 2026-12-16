@@ -82,6 +82,20 @@ final class CollectionsViewModel {
     /// Фильмы «Saved» (новые сверху).
     var savedMovies: [Movie] { watchLater?.sortedItems.map(Movie.init(item:)) ?? [] }
 
+    var watched: MovieCollection? {
+        _ = repository.revision
+        guard let me = session.currentUser else { return nil }
+        return repository.existingWatched(of: me)
+    }
+
+    /// Записи встроенной подборки с датой добавления.
+    func items(of list: SystemList) -> [CollectionItem] {
+        switch list {
+        case .saved: savedItems
+        case .watched: watched?.items ?? []
+        }
+    }
+
     var visible: [MovieCollection] {
         switch scope {
         case .mine: mine

@@ -75,8 +75,9 @@ private struct SaveToCollectionContent: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    // «Saved» закреплён отдельной кнопкой над своими подборками.
+                    // «Saved» и «Watched» закреплены отдельными кнопками над своими подборками.
                     if let saved = model.watchLater { savedButton(saved) }
+                    if let watched = model.watched { savedButton(watched).padding(.top, 8) }
                     Text("Collections")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                         .padding(.top, 18).padding(.bottom, 4).padding(.horizontal, 10)

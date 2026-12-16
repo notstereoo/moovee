@@ -34,6 +34,9 @@ protocol CollectionRepository: AnyObject {
     func watchLater(of user: UserAccount) -> MovieCollection
     /// Те же подборки, но только если они уже есть — безопасно вызывать при построении экрана.
     func existingWatchLater(of user: UserAccount) -> MovieCollection?
+    /// Личная подборка «Watched» (уже смотрел); создаётся при первом обращении.
+    func watched(of user: UserAccount) -> MovieCollection
+    func existingWatched(of user: UserAccount) -> MovieCollection?
     /// Создаёт системные подборки сразу после входа, чтобы экраны не создавали их на лету.
     func ensureSystemCollections(for user: UserAccount)
     /// Публичные подборки всех, кроме `user`.

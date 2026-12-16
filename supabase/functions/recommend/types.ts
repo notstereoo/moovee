@@ -45,10 +45,10 @@ export interface Filmography {
 export interface UserData {
   favorites: TitleRef[];
   /** Фильмы своих подборок, включая «Saved» и «Watched». */
-  saved: (TitleRef & { addedAt: string })[];
+  saved: (TitleRef & { addedAt: string; watched?: boolean })[];
   ratings: (TitleRef & { rating: number })[];
   /** «Не интересно». */
-  hidden: TitleRef[];
+  hidden: (TitleRef & { at?: string })[];
   actors: Person[];
   directors: Person[];
 }
@@ -67,6 +67,8 @@ export interface TasteProfile {
   strength: number;
   confidence: number;
   mode: Mode;
+  /** Жанры, которые не предлагаем (мультфильмы, семейное, детское без явного интереса). */
+  muted: number[];
 }
 
 export interface Reason {

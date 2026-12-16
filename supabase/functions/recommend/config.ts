@@ -6,6 +6,8 @@ export const DEFAULT_WEIGHTS = {
   favoriteActor: 4,
   favoriteDirector: 3,
   saved: 2,
+  /** Лежит в «Watched»: посмотрел — интерес сильнее, чем «на потом». */
+  watched: 3,
   notInterested: -2,
   /** Оценка 1–10 звёзд: плохие — от -5 до -2, хорошие — слабый плюс. */
   rating: { "1": -5, "2": -4, "3": -3, "4": -2, "5": 0, "6": 0, "7": 1, "8": 2, "9": 3, "10": 3 } as Record<string, number>,
@@ -35,6 +37,8 @@ export const DEFAULT_PARAMS = {
   enrich: 60,
   listSize: 120,
   minVotes: 40,
+  /** Сколько дней «не интересно» убирает название из выдачи. */
+  hiddenCooldownDays: 180,
   /** Через сколько часов список пересчитывается, даже если пользователь ничего не менял. */
   maxAgeHours: 12,
   collectionsMaxAgeHours: 1,

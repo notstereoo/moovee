@@ -103,17 +103,17 @@ function store(user: SupabaseClient, admin: SupabaseClient, uid: string): Store 
       all<Row>((a, b) => user.from("favorite_directors").select("person_id, people(name)").eq("user_id", uid).order("position").range(a, b)),
       all<Row>((a, b) => user.from("ratings").select("media_type, tmdb_id, rating").eq("user_id", uid).order("tmdb_id").range(a, b)),
       all<Row>((a, b) =>
-        user.from("collection_items").select("media_type, tmdb_id, added_at, collections!inner(owner_id)")
+        user.from("collection_items").select("media_type, tmdb_id, added_at, collections!inner(owner_id, is_watched)")
           .eq("collections.owner_id", uid).order("added_at", { ascending: false }).range(a, b)
       ),
-      all<Row>((a, b) => user.from("title_feedback").select("media_type, tmdb_id").eq("user_id", uid).eq("active", true).order("tmdb_id").range(a, b)),
+      all<Row>((a, b) => user.from("title_feedback").select("media_type, tmdb_id, updated_at").eq("user_id", uid).eq("active", true).order("tmdb_id").range(a, b)),
     ]);
     const person = (r: Row) => ({ id: r.person_id as number, name: (r.people?.name ?? "") as string });
     return {
       favorites: [...movies.map(ref("movie")), ...series.map(ref("tv"))],
-      saved: items.map((r) => ({ type: r.media_type, id: r.tmdb_id, addedAt: r.added_at })),
+      saved: items.map((r) => ({ type: r.media_type, id: r.tmdb_id, addedAt: r.added_at, watched: r.collections?.is_watched === true })),
       ratings: ratings.map((r) => ({ type: r.media_type, id: r.tmdb_id, rating: r.rating })),
-      hidden: hidden.map((r) => ({ type: r.media_type, id: r.tmdb_id })),
+      hidden: hidden.map((r) => ({ type: r.media_type, id: r.tmdb_id, at: r.updated_at })),
       actors: actors.map(person),
       directors: directors.map(person),
     };

@@ -417,3 +417,30 @@ test("подборки через API", async () => {
   const response = await handle(context(db, "anna"), { action: "collections" });
   assert.deepEqual((response.body as { items: { id: string }[] }).items.map((x) => x.id), ["c1"]);
 });
+
+// ---------- Мультфильмы и срок «не интересно» ----------
+
+const details = (id: number, genres: number[]) => [`movie:${id}`, {
+  type: "movie" as const, id, title: `T${id}`, posterPath: "/p.jpg", backdropPath: null, date: "2024-01-01", vote: 7,
+  votes: 900, popularity: 10, genres, cast: [], directors: [], keywords: [], franchise: null, recommendations: [], similar: [],
+}] as const;
+
+test("мультфильмы не предлагаются без явного интереса", () => {
+  const user: UserData = { favorites: [], saved: [], ratings: [], hidden: favorite(1, 2, 3), actors: [], directors: [] };
+  const films = new Map([details(1, [16, 35]), details(2, [16, 35]), details(3, [16, 35]), details(4, [16])]);
+  const muted = buildProfile(user, films, config).muted;
+  assert.ok(muted.includes(16));
+  assert.ok(!muted.includes(35));
+  assert.ok(!buildProfile({ ...user, hidden: [], favorites: favorite(4) }, films, config).muted.includes(16));
+});
+
+test("«не интересно» действует полгода, потом название может вернуться", () => {
+  const at = (days: number) => new Date(TODAY.getTime() - days * 86_400_000).toISOString();
+  const user: UserData = {
+    favorites: [], saved: [], ratings: [], actors: [], directors: [],
+    hidden: [{ type: "movie", id: 1, at: at(30) }, { type: "movie", id: 2, at: at(200) }],
+  };
+  const keys = excludedKeys(user, TODAY, 180);
+  assert.ok(keys.has("movie:1"));
+  assert.ok(!keys.has("movie:2"));
+});

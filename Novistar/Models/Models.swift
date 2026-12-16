@@ -17,6 +17,8 @@ struct Movie: Identifiable, Codable, Hashable, Sendable {
     var credits: Credits? = nil
     /// Популярность в каталоге; по ней выбирается лучший результат поиска.
     var popularity: Double? = nil
+    /// Жанры в списках каталога приходят только номерами.
+    var genreIds: [Int]? = nil
 
     struct Genre: Codable, Hashable, Sendable {
         let id: Int
@@ -189,7 +191,7 @@ final class MovieCollection {
     /// Системная подборка «Saved» (раньше «Watch later», имя поля и колонки осталось): всё, что пользователь сохранил.
     /// У каждого одна, личная, её нельзя удалить или изменить.
     var isWatchLater: Bool = false
-    /// Бывшая подборка «Watched». Функцию убрали: новые не создаются, старые остаются в базе скрытыми.
+    /// Системная подборка «Watched» (уже смотрел): личная, как и «Saved».
     var isWatched: Bool = false
     /// Ключ редакционной подборки Novistar (пусто у подборок людей).
     var editorialKey: String = ""
@@ -206,12 +208,13 @@ final class MovieCollection {
         self.createdAt = .now
     }
 
-    /// Встроенные подборки («Saved» и скрытая старая «Watched»): не видны среди обычных, их нельзя изменить.
+    /// Встроенные подборки («Saved» и «Watched»): не видны среди обычных, их нельзя изменить.
     var isSystem: Bool { isWatchLater || isWatched }
 
     /// Название для экрана. У встроенных подборок в базе может лежать старое («Watch later»).
     var displayTitle: String {
         if isWatchLater { return String(localized: "All Saved") }
+        if isWatched { return String(localized: "Watched") }
         return title
     }
 

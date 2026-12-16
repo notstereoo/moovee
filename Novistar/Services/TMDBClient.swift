@@ -52,12 +52,14 @@ struct TVShowDTO: Decodable {
     let genres: [Movie.Genre]?
     let credits: Credits?
     var popularity: Double? = nil
+    var genreIds: [Int]? = nil
 
     var movie: Movie {
         Movie(
             id: -id, title: name, overview: overview, posterPath: posterPath, backdropPath: backdropPath,
             releaseDate: firstAirDate, voteAverage: voteAverage, runtime: episodeRunTime?.first, genres: genres,
-            credits: credits, popularity: popularity)
+            credits: credits, popularity: popularity,
+            genreIds: genreIds)
     }
 }
 

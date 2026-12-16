@@ -10,6 +10,7 @@ final class DiscoverViewModel {
         var runtime: Int?
         var certification: String?
         var genres: [String] = []
+        var trailerKey: String?
     }
 
     private(set) var phase: Phase = .intro
@@ -33,6 +34,7 @@ final class DiscoverViewModel {
     private let reviews: any ReviewRepository
     private let session: AppSession
     private let preferences: PreferencesStore?
+    private let favorites: (any FavoritesRepository)?
     private var page = 0
     private var totalPages = 1
     private var isFetching = false
@@ -44,9 +46,10 @@ final class DiscoverViewModel {
 
     init(
         catalog: any MovieCatalog, collections: any CollectionRepository, reviews: any ReviewRepository, session: AppSession,
-        preferences: PreferencesStore? = nil
+        preferences: PreferencesStore? = nil, favorites: (any FavoritesRepository)? = nil
     ) {
         self.preferences = preferences
+        self.favorites = favorites
         self.catalog = catalog
         self.collections = collections
         self.reviews = reviews
@@ -105,6 +108,7 @@ final class DiscoverViewModel {
             try collections.add(movie, to: collections.watchLater(of: me), as: me)
             remember(liked: movie)
             bumpSaveStreak(movie)
+            confirmSaved(movie)
         } catch {
             errorMessageToast(error)
         }
@@ -116,6 +120,7 @@ final class DiscoverViewModel {
         saveStreak = 0
         // Свайп «нет» — явное «не интересно»: запоминаем на сервере, чтобы не предлагать нигде.
         preferences?.hide(movie)
+        countSkipped(movie, by: 1)
         advance(movie, kind: .skip)
     }
 
@@ -130,9 +135,11 @@ final class DiscoverViewModel {
     /// Вернуть последнюю карточку в колоду.
     func undo() {
         guard let item = undoItem else { return }
+        ToastCenter.shared.dismiss()
         switch item.kind {
         case .skip:
             preferences?.restore(item.movie.id)
+            countSkipped(item.movie, by: -1)
         case .save:
             if let me = session.currentUser {
                 try? collections.remove(movieID: item.movie.id, from: collections.watchLater(of: me), as: me)
@@ -154,9 +161,13 @@ final class DiscoverViewModel {
 
     private func bumpSaveStreak(_ movie: Movie) {
         saveStreak += 1
-        // Обычный save — без «Added to Saved»; только milestone-тост.
-        guard Self.streakMilestones.contains(saveStreak) else { return }
-        ToastCenter.shared.show(streakToast(for: saveStreak))
+    }
+
+    /// Короткое «сохранено» с кнопкой «Change»; на серии сохранений вместо обычного текста — поздравление.
+    private func confirmSaved(_ movie: Movie) {
+        let message = Self.streakMilestones.contains(saveStreak)
+            ? streakToast(for: saveStreak) : String(localized: "Added to Saved")
+        SaveFlow.shared.showSaved(movie, message: message)
     }
 
     private func streakToast(for streak: Int) -> String {
@@ -174,9 +185,13 @@ final class DiscoverViewModel {
         browseCount += 1
         if Self.browseMilestones.contains(browseCount) {
             browseMilestoneTick += 1
-            ToastCenter.shared.show(browseToast(for: browseCount))
+            // Не перебиваем подсказку о сохранении: в ней кнопка «Change».
+            if kind == .skip { ToastCenter.shared.show(browseToast(for: browseCount)) }
         }
         if !queue.isEmpty { queue.removeFirst() }
+        // Пока листали, фильм могли сохранить или отметить просмотренным на его странице.
+        let taken = excludedIDs
+        queue.removeAll { taken.contains($0.id) }
         if queue.isEmpty {
             phase = isFetching || page < totalPages ? .loading : .empty
         }
@@ -219,10 +234,12 @@ final class DiscoverViewModel {
             }
             guard gen == generation else { return }
             totalPages = max(result.totalPages, page)
-            let seen = seenIDs.union(preferences?.hiddenIDs ?? [])
+            let seen = seenIDs.union(excludedIDs)
+            let muted = Set(mutedGenres)
             let known = Set(queue.map(\.id))
             let fresh = result.results.filter { m in
                 m.posterPath != nil && !seen.contains(m.id) && !known.contains(m.id)
+                    && muted.isDisjoint(with: m.genreIds ?? [])
             }
             queue.append(contentsOf: fresh)
             if queue.isEmpty {
@@ -256,9 +273,11 @@ final class DiscoverViewModel {
         var f = filter
         f.minVotes = max(f.minVotes, f.series ? 80 : 300)
         if f.minRating == 0 { f.minRating = 5.8 }
-        if f.genres.isEmpty, f.withCast == nil, let top = tasteGenres.first {
+        let muted = mutedGenres
+        if f.genres.isEmpty, f.withCast == nil, let top = tasteGenres.first(where: { !muted.contains($0) }) {
             f.genres = [top]
         }
+        f.excludedGenres = muted.isEmpty ? nil : muted
         return f
     }
 
@@ -291,10 +310,43 @@ final class DiscoverViewModel {
         f.runtime = d?.runtime
         f.genres = (d?.genres ?? movie.genres ?? []).map(\.name)
         f.certification = e?.certification
+        f.trailerKey = e?.trailer?.key
         facts[movie.id] = f
     }
 
     // MARK: Память о просмотренном и вкусах
+
+    /// Всё, что уже есть у пользователя или отклонено: в колоду не попадает.
+    private var excludedIDs: Set<Int> {
+        var ids = preferences?.hiddenIDs ?? []
+        guard let me = session.currentUser else { return ids }
+        let lists = collections.collections(ownedBy: me)
+            + [collections.existingWatchLater(of: me), collections.existingWatched(of: me)].compactMap { $0 }
+        ids.formUnion(lists.flatMap { $0.items.map(\.movieID) })
+        ids.formUnion(favorites?.favorites(of: me).map(\.movieID) ?? [])
+        ids.formUnion(reviews.reviews(by: me).map(\.movieID))
+        return ids
+    }
+
+    /// Мультфильмы и семейное показываем, только если жанр выбран или такое чаще сохраняют, чем пропускают.
+    private var mutedGenres: [Int] {
+        let optIn = DiscoverOptions.optInGenres
+        guard Set(filter.genres).isDisjoint(with: optIn) else { return [] }
+        let liked = defaults.dictionary(forKey: tasteKey) as? [String: Int] ?? [:]
+        let skipped = defaults.dictionary(forKey: skippedKey) as? [String: Int] ?? [:]
+        return optIn.filter { id in
+            let yes = liked[String(id), default: 0]
+            return yes < 2 || yes <= skipped[String(id), default: 0]
+        }
+    }
+
+    private var skippedKey: String { "discover.skipped.\(scope)" }
+
+    private func countSkipped(_ movie: Movie, by step: Int) {
+        var raw = defaults.dictionary(forKey: skippedKey) as? [String: Int] ?? [:]
+        for id in movie.genreIds ?? [] { raw[String(id)] = max(0, raw[String(id), default: 0] + step) }
+        defaults.set(raw, forKey: skippedKey)
+    }
 
     private var scope: String { session.currentUser?.id.uuidString ?? "guest" }
     private var seenKey: String { "discover.seen.\(scope)" }
@@ -322,7 +374,7 @@ final class DiscoverViewModel {
 
     private func remember(liked movie: Movie) {
         var raw = defaults.dictionary(forKey: tasteKey) as? [String: Int] ?? [:]
-        for g in movie.genres ?? [] { raw[String(g.id), default: 0] += 1 }
+        for id in movie.genreIds ?? movie.genres?.map(\.id) ?? [] where id != 0 { raw[String(id), default: 0] += 1 }
         defaults.set(raw, forKey: tasteKey)
     }
 

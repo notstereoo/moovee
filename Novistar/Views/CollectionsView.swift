@@ -10,8 +10,11 @@ struct CollectionsView: View {
     }
 }
 
-/// Экран всех сохранённых фильмов.
-private struct SavedRoute: Hashable {}
+private extension SystemList {
+    var symbol: String {
+        self == .saved ? CollectionRowLabel.allSavedSymbol : CollectionRowLabel.watchedSymbol
+    }
+}
 
 private struct CollectionsContent: View {
     @Bindable var model: CollectionsViewModel
@@ -30,9 +33,11 @@ private struct CollectionsContent: View {
                 PillPicker(selection: $model.scope, options: CollectionsViewModel.Scope.allCases) { Text($0.title) }
                     .padding(.horizontal, 16)
 
-                // «All Saved» — всё сохранённое, всегда закреплено первым: крупной карточкой или обычной строкой.
+                // «All Saved» и под ним «Watched» всегда закреплены первыми: крупными карточками или строками.
                 if model.scope == .mine {
-                    if compact { savedRow } else { savedCard }
+                    ForEach(SystemList.allCases, id: \.self) { kind in
+                        if compact { systemRow(kind) } else { systemCard(kind) }
+                    }
                 }
 
                 let list = model.visible
@@ -82,7 +87,7 @@ private struct CollectionsContent: View {
         }
         .sheet(isPresented: $showEditor) { CollectionEditorView() }
         .errorAlert($model.errorMessage)
-        .navigationDestination(for: SavedRoute.self) { _ in SavedMoviesView(model: model) }
+        .navigationDestination(for: SystemList.self) { SavedMoviesView(model: model, list: $0) }
         .appDestinations()
     }
 
@@ -107,22 +112,22 @@ private struct CollectionsContent: View {
 
     private func isOthers(_ c: MovieCollection) -> Bool { c.owner?.id != model.currentUserID }
 
-    private var savedCard: some View {
-        let movies = model.savedMovies
-        let posters = movies.compactMap(\.posterPath).prefix(4).map { Optional($0) }
+    private func systemCard(_ kind: SystemList) -> some View {
+        let items = model.items(of: kind)
+        let posters = items.sorted { $0.addedAt > $1.addedAt }.compactMap(\.posterPath).prefix(CoverStack.maxCovers).map { Optional($0) }
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        return NavigationLink(value: SavedRoute()) {
+        return NavigationLink(value: kind) {
             HStack(spacing: 16) {
                 if posters.isEmpty {
-                    Image(systemName: CollectionRowLabel.allSavedSymbol).font(.largeTitle)
+                    Image(systemName: kind.symbol).font(.largeTitle)
                         .frame(width: 80, height: 120)
                         .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
-                    PosterFan(paths: Array(posters), title: String(localized: "All Saved"), mainWidth: 80)
+                    PosterFan(paths: Array(posters), title: kind.title, mainWidth: 80)
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("All Saved").font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.8)
-                    Text("\(filmsText(movies.count)) · private").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    Text(kind.title).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                    Text("\(filmsText(items.count)) · private").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -139,12 +144,11 @@ private struct CollectionsContent: View {
     }
 
     /// Свёрнутый вид: такая же строка, как у остальных, и тонкая черта под ней.
-    private var savedRow: some View {
+    private func systemRow(_ kind: SystemList) -> some View {
         VStack(spacing: 6) {
-            NavigationLink(value: SavedRoute()) {
+            NavigationLink(value: kind) {
                 CollectionRowLabel(
-                    title: String(localized: "All Saved"), films: model.savedMovies.count, isPublic: false,
-                    symbol: CollectionRowLabel.allSavedSymbol)
+                    title: kind.title, films: model.items(of: kind).count, isPublic: false, symbol: kind.symbol)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -188,20 +192,27 @@ private struct CollectionsContent: View {
     }
 }
 
-/// Всё сохранённое: фильтр «всё / фильмы / сериалы», порядок и поиск по названию (открывается, если потянуть вниз).
+/// «All Saved» или «Watched»: фильтр «всё / фильмы / сериалы», порядок и поиск по названию (открывается, если потянуть вниз).
 private struct SavedMoviesView: View {
     let model: CollectionsViewModel
+    let list: SystemList
     /// Сколько фильмов показано; растёт по мере прокрутки.
     @State private var shownCount = 30
     @State private var kind: SavedKind = .all
-    @AppStorage("allSavedSort") private var sort: SavedSort = .newest
+    @AppStorage private var sort: SavedSort
     @State private var query = ""
     @State private var showSearch = false
     @FocusState private var searching: Bool
     private let pageSize = 30
 
+    init(model: CollectionsViewModel, list: SystemList) {
+        self.model = model
+        self.list = list
+        _sort = AppStorage(wrappedValue: .newest, list.sortKey)
+    }
+
     var body: some View {
-        let total = model.savedItems
+        let total = model.items(of: list)
         let all = savedItems(total, kind: kind, sort: sort, query: query).map(Movie.init(item:))
         let shown = Array(all.prefix(shownCount))
         ScrollView {
@@ -209,7 +220,8 @@ private struct SavedMoviesView: View {
                 if showSearch { searchField.transition(.move(edge: .top).combined(with: .opacity)) }
                 if total.isEmpty {
                     ContentUnavailableView(
-                        "All Saved", systemImage: CollectionRowLabel.allSavedSymbol, description: Text("Movies you save")
+                        list.title, systemImage: list.symbol,
+                        description: Text(list == .saved ? "Movies you save" : "Movies you have watched")
                     ).padding(.top, 60)
                 } else {
                     PillPicker(selection: $kind, options: SavedKind.allCases) { Text($0.title) }
@@ -234,7 +246,7 @@ private struct SavedMoviesView: View {
         })
         .onChange(of: kind) { shownCount = pageSize }
         .onChange(of: query) { shownCount = pageSize }
-        .navigationTitle("All Saved")
+        .navigationTitle(list.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
@@ -255,7 +267,7 @@ private struct SavedMoviesView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search in All Saved", text: $query)
+            TextField(list == .saved ? "Search in All Saved" : "Search in Watched", text: $query)
                 .focused($searching)
                 .autocorrectionDisabled()
                 .submitLabel(.search)

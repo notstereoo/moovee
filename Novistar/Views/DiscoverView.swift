@@ -45,8 +45,17 @@ private struct DiscoverContent: View {
         }
         .overlay(alignment: .topTrailing) {
             if model.phase != .intro {
-                HeaderCircleButton(systemImage: model.filter.activeCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle", label: "Filters") {
-                    showFilters = true
+                HStack(spacing: 10) {
+                    if model.phase == .swiping, let movie = model.current {
+                        undoButton
+                        ShareLink(item: TitleLink.shareText(for: movie), preview: SharePreview(movie.title)) {
+                            topIcon("square.and.arrow.up")
+                        }
+                        .accessibilityLabel("Share")
+                    }
+                    HeaderCircleButton(systemImage: model.filter.activeCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle", label: "Filters") {
+                        showFilters = true
+                    }
                 }
             }
         }
@@ -67,6 +76,22 @@ private struct DiscoverContent: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+    }
+
+    private var undoButton: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeInOut(duration: 0.2)) { model.undo() }
+        } label: {
+            topIcon("arrow.uturn.backward").opacity(model.canUndo ? 1 : 0.35)
+        }
+        .disabled(!model.canUndo)
+        .accessibilityLabel("Undo")
+    }
+
+    private func topIcon(_ name: String) -> some View {
+        Image(systemName: name).font(.title3.weight(.semibold)).foregroundStyle(Color.primary)
+            .frame(width: 44, height: 44).glassCircle()
     }
 
     private func message(
@@ -325,6 +350,130 @@ private enum PosterPalette {
     }
 }
 
+// MARK: - Фон стартового экрана
+
+/// Переливающийся градиент: пока жанры не выбраны — чёрно-бело-серый, затем из цветов всех выбранных жанров.
+private struct GenreBackdrop: View {
+    let genres: Set<Int>
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Цветовое пятно: оттенок в градусах, насыщенность и яркость (доли от яркости темы).
+    private struct Tone {
+        var hue: Double
+        var saturation: Double
+        var brightness: Double = 1
+    }
+
+    private static func tones(_ genre: Int) -> [Tone] {
+        func t(_ hue: Double, _ saturation: Double = 0.9, _ brightness: Double = 1) -> Tone {
+            Tone(hue: hue, saturation: saturation, brightness: brightness)
+        }
+        return switch genre {
+        case 27: [t(0, 1), t(342, 1, 0.65)]  // хоррор: красный и бордовый
+        case 35: [t(46), t(26)]  // комедия: жёлтый и оранжевый
+        case 28, 10759: [t(18, 1), t(2)]
+        case 53: [t(188, 0.85, 0.75), t(262, 0.8, 0.8)]
+        case 10749: [t(338, 0.85), t(312, 0.7)]
+        case 14, 10765: [t(276, 0.8), t(174, 0.8)]
+        case 80: [t(218, 0.6, 0.7), t(352, 0.75, 0.7)]
+        case 18: [t(248, 0.75), t(222, 0.85)]
+        case 10402: [t(296, 0.85), t(204, 0.9)]
+        case 10752, 10768: [t(78, 0.6, 0.75), t(38, 0.55, 0.7)]
+        case 37: [t(30, 0.85, 0.95), t(12, 0.8, 0.75)]
+        case 36: [t(40, 0.65, 0.85), t(22, 0.6, 0.65)]
+        case 9648: [t(238, 0.8, 0.7), t(168, 0.75, 0.6)]
+        case 12: [t(148, 0.85, 0.85), t(92, 0.8, 0.85)]
+        case 16: [t(190, 0.85), t(322, 0.75)]
+        case 10751: [t(164, 0.7), t(52, 0.85)]
+        case 99: [t(198, 0.6, 0.8), t(138, 0.55, 0.7)]
+        case 878: [t(212, 0.95), t(182, 0.95)]
+        case 10762: [t(56), t(128, 0.7)]
+        case 10764: [t(322, 0.8), t(36)]
+        default: [t(0, 0)]
+        }
+    }
+
+    private static let blobs = 8
+
+    private var colors: [Color] {
+        let dark = colorScheme == .dark
+        guard !genres.isEmpty else {
+            let grays: [Double] = dark
+                ? [0.46, 0.0, 0.3, 0.02, 0.56, 0.14, 0.38, 0.0]
+                : [1.0, 0.52, 0.86, 0.62, 1.0, 0.7, 0.92, 0.56]
+            return grays.map { Color(white: $0) }
+        }
+        // Сначала главный цвет каждого жанра, потом вторые: так в смеси виден каждый выбранный.
+        let chosen = genres.sorted().map(Self.tones)
+        let mix = chosen.compactMap(\.first) + chosen.compactMap(\.last)
+        return (0..<Self.blobs).map { index in
+            let tone = mix[index % mix.count]
+            return Color(
+                hue: tone.hue / 360,
+                saturation: dark ? tone.saturation : tone.saturation * 0.6,
+                brightness: dark ? tone.brightness * 0.62 : 1 - (1 - tone.brightness) * 0.3)
+        }
+    }
+
+    private var base: Color {
+        let dark = colorScheme == .dark
+        guard let tone = genres.sorted().first.flatMap({ Self.tones($0).last }) else {
+            return Color(white: dark ? 0.07 : 0.86)
+        }
+        return Color(
+            hue: tone.hue / 360, saturation: tone.saturation * (dark ? 0.85 : 0.22),
+            brightness: dark ? 0.16 : 0.97)
+    }
+
+    var body: some View {
+        let palette = colors
+        GeometryReader { geo in
+            ZStack {
+                base
+                ForEach(0..<Self.blobs, id: \.self) { index in
+                    blob(palette[index], index: index, in: geo.size)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .animation(.easeInOut(duration: 0.7), value: genres)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+
+    /// Пятна стоят в два столбца и ходят по своим петлям с разной скоростью — цвета всё время перетекают.
+    private func blob(_ color: Color, index: Int, in size: CGSize) -> some View {
+        let diameter = size.width * 1.15
+        let column: CGFloat = index % 2 == 0 ? 0.15 : 0.85
+        let row = (CGFloat(index / 2) + 0.5) / CGFloat(Self.blobs / 2)
+        return Circle()
+            .fill(color)
+            .mask(RadialGradient(colors: [.black, .black.opacity(0)], center: .center, startRadius: 0, endRadius: diameter / 2))
+            .frame(width: diameter, height: diameter)
+            .modifier(Drift(index: index, range: CGSize(width: size.width * 0.42, height: size.height * 0.17), paused: reduceMotion))
+            .position(x: size.width * column, y: size.height * row)
+    }
+
+    private struct Drift: ViewModifier {
+        let index: Int
+        let range: CGSize
+        let paused: Bool
+
+        func body(content: Content) -> some View {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: paused)) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                let phase = Double(index) * 2.1
+                let speed = 0.55 + Double(index % 4) * 0.13
+                content
+                    .scaleEffect(1 + 0.22 * sin(time * speed * 0.9 + phase))
+                    .offset(x: range.width * sin(time * speed + phase), y: range.height * cos(time * speed * 0.8 + phase))
+            }
+        }
+    }
+}
+
 // MARK: - Приветствие
 
 private struct DiscoverIntro: View {
@@ -337,7 +486,7 @@ private struct DiscoverIntro: View {
 
     var body: some View {
         ZStack {
-            DiscoverBackdrop(path: nil)
+            GenreBackdrop(genres: selected)
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("What are we watching?")
@@ -355,10 +504,19 @@ private struct DiscoverIntro: View {
                 .pickerStyle(.segmented)
                 .sensoryFeedback(.selection, trigger: series)
 
-                GenrePills(genres: genres, selected: selected, style: .intro) { id in
-                    if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+                // Круг жанров — в середине свободного места; на низком экране прокручивается.
+                GeometryReader { geo in
+                    ScrollView {
+                        GenrePills(genres: genres, selected: selected, style: .intro) { id in
+                            if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+                        }
+                        .frame(minHeight: geo.size.height)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    // Отъехавшие кнопки не обрезаются по краю.
+                    .scrollClipDisabled()
+                    .scrollIndicators(.hidden)
                 }
-                .frame(maxHeight: .infinity, alignment: .top)
 
                 Button {
                     startPulse += 1
@@ -366,11 +524,12 @@ private struct DiscoverIntro: View {
                 } label: {
                     Text(selected.isEmpty ? "Surprise me" : "Let’s go")
                         .font(.headline)
-                        .frame(maxWidth: .infinity)
+                        .frame(width: 180)
                 }
                 .buttonStyle(.primary).controlSize(.large)
                 .sensoryFeedback(.success, trigger: startPulse)
-                .padding(.bottom, 6)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 20)
             }
             .foregroundStyle(Color.primary)
             .padding(.horizontal, 16)
@@ -397,6 +556,8 @@ private struct DiscoverDeck: View {
     @State private var saveStamp = "HELL YES"
     @State private var skipStamp = "NAH"
     @State private var lastTrailAt: CGFloat = 0
+    @State private var trailer: TrailerLink?
+    @State private var plusPressed = false
     private let threshold: CGFloat = 100
 
     private static let saveStamps = ["HELL YES", "SAVE", "YES!", "LOCKED IN", "KEEP", "SLAY"]
@@ -486,6 +647,7 @@ private struct DiscoverDeck: View {
             }
         }
         .navigationDestination(item: $opened) { MovieDetailView(movie: $0) }
+        .trailerPlayer($trailer)
         .sensoryFeedback(.success, trigger: commitTick)
         .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.9), trigger: skipTick)
         .sensoryFeedback(.impact(weight: .heavy), trigger: thresholdTick)
@@ -562,7 +724,7 @@ private struct DiscoverSwipeChrome: ViewModifier {
                 if enabled {
                     stamp(saveStamp, color: .green, show: showLater, progress: progress)
                         .padding(.leading, 20)
-                        .padding(.top, topInset + 52)
+                        .padding(.top, topInset + 64)
                         .rotationEffect(.degrees(-14))
                 }
             }
@@ -570,7 +732,7 @@ private struct DiscoverSwipeChrome: ViewModifier {
                 if enabled {
                     stamp(skipStamp, color: .red, show: showSkip, progress: -progress)
                         .padding(.trailing, 20)
-                        .padding(.top, topInset + 52)
+                        .padding(.top, topInset + 64)
                         .rotationEffect(.degrees(14))
                 }
             }
@@ -702,34 +864,40 @@ extension DiscoverDeck {
     }
 
     private func buttons(_ movie: Movie) -> some View {
-        HStack(spacing: 14) {
+        let key = model.facts[movie.id]?.trailerKey
+        return HStack(spacing: 22) {
             round("xmark", tint: .red, size: 62, label: "Not interested") {
                 commit(direction: -1) { model.skip() }
             }
-            round(
-                "arrow.uturn.backward",
-                tint: model.canUndo ? .primary : .primary.opacity(0.35),
-                size: 48,
-                label: "Undo"
-            ) {
-                guard model.canUndo else { return }
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(.easeInOut(duration: 0.2)) { model.undo() }
+            // Без трейлера кнопка гаснет, но остаётся на месте: ряд не прыгает между карточками.
+            TrailerButton(height: 52) {
+                if let key { $trailer.present(TrailerLink(key: key)) }
             }
-            .disabled(!model.canUndo)
-            round("rectangle.stack.badge.plus", tint: .primary, size: 48, label: "Save to collection") {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                SaveFlow.shared.openCollections(for: movie)
-            }
-            ShareLink(item: TitleLink.shareText(for: movie), preview: SharePreview(movie.title)) {
-                Image(systemName: "square.and.arrow.up").font(.title3.weight(.semibold)).foregroundStyle(Color.primary)
-                    .frame(width: 48, height: 48).glassCircle()
-            }
-            .accessibilityLabel("Share")
-            round("bookmark.fill", tint: .green, size: 62, label: "Save") {
-                commit(direction: 1) { model.save() }
-            }
+            .disabled(key == nil)
+            .opacity(key == nil ? 0.45 : 1)
+            plusButton(movie)
         }
+    }
+
+    /// «+»: нажатие — в Saved, долгое нажатие — выбор подборки. Не `Button`, иначе после долгого сработает и обычное.
+    private func plusButton(_ movie: Movie) -> some View {
+        let save = { commit(direction: 1) { model.save() } }
+        let choose = {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            SaveFlow.shared.openCollections(for: movie)
+        }
+        return Image(systemName: "plus").font(.system(size: 28, weight: .bold)).foregroundStyle(.green)
+            .frame(width: 62, height: 62).glassCircle()
+            .contentShape(Circle())
+            .scaleEffect(plusPressed ? 0.88 : 1)
+            .animation(.snappy(duration: 0.2), value: plusPressed)
+            .onTapGesture(perform: save)
+            .onLongPressGesture(minimumDuration: 0.35, perform: choose) { plusPressed = $0 }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Save")
+            .accessibilityAction(.default, save)
+            .accessibilityAction(named: "Choose collections", choose)
     }
 
     private func round(_ icon: String, tint: Color, size: CGFloat, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
@@ -936,7 +1104,7 @@ private struct DiscoverCardContent: View {
 
             Spacer(minLength: 0)
 
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .center, spacing: 7) {
                 Text(movie.title)
                     .font(.title.bold())
                     .foregroundStyle(.white)
@@ -975,7 +1143,8 @@ private struct DiscoverCardContent: View {
             .padding(.horizontal, 20)
             .padding(.top, 24)
             .padding(.bottom, max(24, bottomChrome))
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
             .background {
                 LinearGradient(
                     colors: [.clear, .black.opacity(0.4), .black.opacity(0.68), .black.opacity(0.78)],
@@ -994,7 +1163,6 @@ struct DiscoverFilterSheet: View {
     @State var filter: DiscoverFilter
     var onApply: (DiscoverFilter) -> Void
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(AppDependencies.self) private var dependencies
     @State private var actorQuery = ""
     @State private var actorName: String?
@@ -1002,6 +1170,8 @@ struct DiscoverFilterSheet: View {
     @State private var applyPulse = 0
     @State private var chipPulse = 0
     @State private var fxBursts: [EmojiBurst] = []
+    @State private var languageCenters: [Int: CGPoint] = [:]
+    @State private var tappedLanguage: Int?
 
     private let yearMin = DiscoverOptions.yearBounds.lowerBound
     private let yearMax = DiscoverOptions.yearBounds.upperBound
@@ -1018,60 +1188,70 @@ struct DiscoverFilterSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 30) {
                     typeSection
 
-                    sectionTitle("Genres")
-                    GenrePills(
-                        genres: DiscoverOptions.genres(series: filter.series),
-                        selected: Set(filter.genres),
-                        style: .filters
-                    ) { id in
-                        if filter.genres.contains(id) {
-                            filter.genres.removeAll { $0 == id }
-                        } else {
-                            filter.genres.append(id)
+                    section("Genres", value: filter.genres.isEmpty ? anyText : String(localized: "\(filter.genres.count) selected")) {
+                        GenrePills(
+                            genres: DiscoverOptions.genres(series: filter.series),
+                            selected: Set(filter.genres),
+                            style: .filters
+                        ) { id in
+                            if filter.genres.contains(id) {
+                                filter.genres.removeAll { $0 == id }
+                            } else {
+                                filter.genres.append(id)
+                            }
+                            chipPulse += 1
                         }
-                        chipPulse += 1
                     }
 
-                    sectionTitle("Era")
-                    YearRangeSlider(
-                        from: Binding(
-                            get: { Double(filter.yearFrom ?? yearMin) },
-                            set: { filter.yearFrom = normalizeYear(Int($0.rounded()), isFrom: true) }
-                        ),
-                        to: Binding(
-                            get: { Double(filter.yearTo ?? yearMax) },
-                            set: { filter.yearTo = normalizeYear(Int($0.rounded()), isFrom: false) }
-                        ),
-                        bounds: Double(yearMin)...Double(yearMax)
-                    )
-
-                    sectionTitle("Minimum rating")
-                    StarRatingPicker(rating: $filter.minRating) { stars, point in
-                        spawnStarFirework(count: stars, at: point)
+                    section("Release years", value: yearsText) {
+                        YearRangeSlider(
+                            from: Binding(
+                                get: { Double(filter.yearFrom ?? yearMin) },
+                                set: { filter.yearFrom = normalizeYear(Int($0.rounded()), isFrom: true) }
+                            ),
+                            to: Binding(
+                                get: { Double(filter.yearTo ?? yearMax) },
+                                set: { filter.yearTo = normalizeYear(Int($0.rounded()), isFrom: false) }
+                            ),
+                            bounds: Double(yearMin)...Double(yearMax)
+                        )
                     }
 
-                    sectionTitle("Length")
-                    LengthSlider(index: Binding(
-                        get: { lengthIndex },
-                        set: { applyLength($0) }
-                    ))
+                    section("Minimum rating", value: filter.minRating > 0 ? "\(Int(filter.minRating.rounded()))+" : anyText) {
+                        StarRatingPicker(rating: $filter.minRating) { stars, point in
+                            spawnStarFirework(count: stars, at: point)
+                        }
+                    }
 
-                    sectionTitle("Language")
-                    languagePills
+                    section("Length", value: Self.lengthNames[lengthIndex]) {
+                        StepSlider(
+                            index: Binding(get: { lengthIndex }, set: { applyLength($0) }),
+                            labels: [anyText, "90m", "2h", "3h"])
+                    }
+
+                    section("Language", value: DiscoverOptions.languages.first { $0.code == filter.language }?.name ?? anyText) {
+                        languagePills
+                    }
 
                     if !filter.series {
-                        sectionTitle("Age rating")
-                        ageDrum
+                        section("Age rating", value: filter.maxCertification.map { String(localized: "Up to \($0)") } ?? anyText) {
+                            StepSlider(
+                                index: Binding(
+                                    get: { filter.maxCertification.flatMap { Self.ages.firstIndex(of: $0) }.map { $0 + 1 } ?? 0 },
+                                    set: { filter.maxCertification = $0 == 0 ? nil : Self.ages[$0 - 1] }),
+                                labels: [anyText] + Self.ages
+                            ) { spawnAgeFirework(cert: filter.maxCertification) }
+                        }
                         actorBlock
                     }
                 }
                 .padding(20)
                 .padding(.bottom, 96)
             }
-            .background((colorScheme == .dark ? Color(red: 0.07, green: 0.06, blue: 0.1) : Color(.systemBackground)).ignoresSafeArea())
+            .background(GenreBackdrop(genres: Set(filter.genres)))
             .navigationTitle("Tune it")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1144,6 +1324,19 @@ struct DiscoverFilterSheet: View {
         }
     }
 
+    private static let ages = ["G", "PG", "PG-13", "R", "NC-17"]
+    private static let lengthNames = [
+        String(localized: "Any"), String(localized: "Under 90 min"), String(localized: "Under 2 hours"),
+        String(localized: "Under 3 hours"),
+    ]
+    private var anyText: String { String(localized: "Any") }
+
+    private var yearsText: String {
+        let from = filter.yearFrom ?? yearMin
+        let to = filter.yearTo ?? yearMax
+        return from == yearMin && to == yearMax ? anyText : "\(from) – \(to)"
+    }
+
     private func applyLength(_ index: Int) {
         filter.minRuntime = nil
         switch index {
@@ -1206,7 +1399,7 @@ struct DiscoverFilterSheet: View {
         UIImpactFeedbackGenerator(style: n >= 8 ? .heavy : .medium).impactOccurred()
     }
 
-    private func spawnAgeFirework(cert: String?, at point: CGPoint) {
+    private func spawnAgeFirework(cert: String?) {
         let symbols: [String]
         switch cert {
         case "G": symbols = ["👶", "🧸", "☀️", "🌈", "😊"]
@@ -1216,7 +1409,7 @@ struct DiscoverFilterSheet: View {
         case "NC-17": symbols = ["🔞", "💥", "🔥", "🌑", "⚠️"]
         default: symbols = ["✨", "🎞️", "👌", "🌐", "💫"]
         }
-        spawnFX(symbols, style: .firework, duration: 1.25, big: cert == "R" || cert == "NC-17", at: point)
+        spawnFX(symbols, style: .firework, duration: 1.25, big: cert == "R" || cert == "NC-17")
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
@@ -1231,47 +1424,56 @@ struct DiscoverFilterSheet: View {
         .sensoryFeedback(.selection, trigger: filter.series)
     }
 
-    private var languagePills: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                DiscoverSnackChip(title: "Any", selected: filter.language == nil, large: true) {
-                    filter.language = nil
-                    chipPulse += 1
-                }
-                ForEach(DiscoverOptions.languages, id: \.code) { lang in
-                    DiscoverSnackChip(title: lang.name, selected: filter.language == lang.code, large: true) {
-                        filter.language = lang.code
-                        chipPulse += 1
-                    }
-                }
-            }
-            .padding(.vertical, 2)
-        }
+    private static let flags = [
+        "en": "🇺🇸", "ko": "🇰🇷", "ja": "🇯🇵", "fr": "🇫🇷", "es": "🇪🇸", "de": "🇩🇪", "it": "🇮🇹", "hi": "🇮🇳",
+        "zh": "🇨🇳", "ru": "🇷🇺", "tr": "🇹🇷",
+    ]
+
+    /// Номер кнопки выбранного языка; «Any» (0) никого не расталкивает.
+    private var selectedLanguage: Set<Int> {
+        guard let index = DiscoverOptions.languages.firstIndex(where: { $0.code == filter.language }) else { return [] }
+        return [index + 1]
     }
 
-    private var ageDrum: some View {
-        Picker("Age", selection: $filter.maxCertification) {
-            Text("Any").tag(String?.none)
-            ForEach(["G", "PG", "PG-13", "R", "NC-17"], id: \.self) { age in
-                Text(age).tag(String?.some(age))
+    /// Все языки сразу, по центру в несколько строк; кнопки и анимация такие же, как у жанров.
+    private var languagePills: some View {
+        FlowLayout(spacing: 8, centered: true) {
+            languagePill(0, nil, flag: "🌍", name: anyText)
+            ForEach(Array(DiscoverOptions.languages.enumerated()), id: \.element.code) { index, lang in
+                languagePill(index + 1, lang.code, flag: Self.flags[lang.code] ?? "🏳️", name: lang.name)
             }
         }
-        .pickerStyle(.wheel)
-        .frame(height: 118)
-        .clipped()
-        .sensoryFeedback(.selection, trigger: filter.maxCertification)
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .named("filterSheet"))
-                .onEnded { value in
-                    // Как у звёзд: фейерверк сразу из-под пальца при отпускании.
-                    spawnAgeFirework(cert: filter.maxCertification, at: value.location)
-                }
-        )
+        .coordinateSpace(.named("languagePills"))
+    }
+
+    private func languagePill(_ id: Int, _ code: String?, flag: String, name: String) -> some View {
+        let on = filter.language == code
+        return Button {
+            tappedLanguage = id
+            filter.language = code
+            chipPulse += 1
+        } label: {
+            HStack(spacing: 4) {
+                Text(verbatim: flag).font(.footnote)
+                Text(name).font(.footnote.weight(.semibold))
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .foregroundStyle(on ? Color(.systemBackground) : .primary)
+            .background(on ? Color.primary : Color.primary.opacity(0.09), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.impact(weight: .light), trigger: on)
+        .accessibilityAddTraits(on ? .isSelected : AccessibilityTraits())
+        .modifier(PillPush(
+            id: id, selected: selectedLanguage, tapped: tappedLanguage, centers: $languageCenters,
+            space: "languagePills"))
     }
 
     private var actorBlock: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("Actor")
+            sectionHeader("Actor", value: nil)
             if let actorName {
                 HStack(spacing: 12) {
                     ZStack {
@@ -1352,10 +1554,25 @@ struct DiscoverFilterSheet: View {
         }
     }
 
-    private func sectionTitle(_ title: LocalizedStringKey) -> some View {
-        Text(title)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.primary.opacity(0.75))
+    private func sectionHeader(_ title: LocalizedStringKey, value: String?) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.headline)
+            Spacer()
+            if let value {
+                Text(value).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func section<Content: View>(
+        _ title: LocalizedStringKey, value: String, @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader(title, value: value)
+            content()
+        }
     }
 }
 
@@ -1395,41 +1612,12 @@ private struct YearRangeSlider: View {
                     }
                 }
                 .coordinateSpace(name: "yearSlider")
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0, coordinateSpace: .named("yearSlider"))
-                        .onChanged { value in
-                            let mid = (xFrom + xTo) / 2
-                            let raw = bounds.lowerBound + span * Double(min(max(0, value.location.x), w) / w)
-                            if abs(value.startLocation.x - xFrom) <= abs(value.startLocation.x - xTo)
-                                || value.startLocation.x < mid && abs(value.startLocation.x - xFrom) < 40 {
-                                from = min(raw, to - 1)
-                            } else {
-                                to = max(raw, from + 1)
-                            }
-                        }
-                )
             }
             .frame(height: 36)
 
-            HStack {
-                Text(verbatim: "\(displayFrom)")
-                    .font(.title3.weight(.bold).monospacedDigit())
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: displayFrom)
-                Spacer()
-                Text("→").foregroundStyle(.secondary)
-                Spacer()
-                Text(verbatim: "\(displayTo)")
-                    .font(.title3.weight(.bold).monospacedDigit())
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: displayTo)
-            }
-            .sensoryFeedback(.selection, trigger: hapticFrom)
-            .sensoryFeedback(.selection, trigger: hapticTo)
         }
-        .padding(14)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .sensoryFeedback(.selection, trigger: hapticFrom)
+        .sensoryFeedback(.selection, trigger: hapticTo)
         .onAppear {
             displayFrom = Int(from.rounded())
             displayTo = Int(to.rounded())
@@ -1469,67 +1657,45 @@ private struct YearRangeSlider: View {
 private struct StarRatingPicker: View {
     @Binding var rating: Double
     var onCommit: (Int, CGPoint) -> Void
-    @State private var liveStars: Int = 0
-    @State private var dragging = false
-    @State private var lastHapticStar = -1
 
-    private var stars: Int {
-        if dragging { return liveStars }
-        return rating <= 0 ? 0 : Int(rating.rounded())
-    }
+    private var stars: Int { rating <= 0 ? 0 : Int(rating.rounded()) }
 
+    /// Только нажатие: провести пальцем по звёздам — это прокрутить список. Повторное нажатие снимает выбор.
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            GeometryReader { geo in
-                HStack(spacing: 2) {
-                    ForEach(1...10, id: \.self) { i in
-                        Image(systemName: i <= stars ? "star.fill" : "star")
-                            .font(.title)
-                            .foregroundStyle(i <= stars ? Color.yellow : Color.primary.opacity(0.25))
-                            .scaleEffect(dragging && i <= liveStars ? 1.2 : 1)
-                            .frame(maxWidth: .infinity)
-                            .animation(.spring(response: 0.22, dampingFraction: 0.55), value: stars)
-                    }
+        HStack(spacing: 2) {
+            ForEach(1...10, id: \.self) { i in
+                // Фирменная заливка и контрастный контур: звёзды читаются и на розовом или красном фоне.
+                ZStack {
+                    Image(systemName: "star.fill")
+                        .foregroundStyle(i <= stars ? Color.brand : Color(.systemBackground).opacity(0.45))
+                    Image(systemName: "star")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Color.primary.opacity(i <= stars ? 1 : 0.7))
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0, coordinateSpace: .named("filterSheet"))
-                        .onChanged { value in
-                            dragging = true
-                            // Считаем звезду по локальной X внутри ряда.
-                            let localX = value.location.x - geo.frame(in: .named("filterSheet")).minX
-                            let s = Int((localX / max(geo.size.width, 1) * 10).rounded(.up))
-                            let next = min(10, max(0, s))
-                            if next != liveStars {
-                                liveStars = next
-                                if next != lastHapticStar {
-                                    lastHapticStar = next
-                                    UISelectionFeedbackGenerator().selectionChanged()
-                                }
-                            }
+                    .font(.title2)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .contentShape(Rectangle())
+                    .onTapGesture(coordinateSpace: .named("filterSheet")) { point in
+                        let next = i == stars ? 0 : i
+                        rating = Double(next)
+                        if next == 0 {
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        } else {
+                            onCommit(next, point)
                         }
-                        .onEnded { value in
-                            rating = liveStars == 0 ? 0 : Double(liveStars)
-                            onCommit(liveStars, value.location)
-                            dragging = false
-                            lastHapticStar = -1
-                        }
-                )
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel("\(i)+ and up")
             }
-            .frame(height: 44)
-
-            Text(stars == 0 ? "Any rating" : "\(stars)+ and up")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .contentTransition(.opacity)
         }
-        .onAppear { liveStars = rating <= 0 ? 0 : Int(rating.rounded()) }
+        .animation(.spring(response: 0.22, dampingFraction: 0.6), value: stars)
     }
 }
 
-// MARK: - Genre pills (ровная сетка)
+// MARK: - Genre pills (круг)
 
+/// Жанры по центру: ряды разной длины складываются примерно в круг (в фильтрах) или овал (на стартовом экране).
 private struct GenrePills: View {
     enum Style { case intro, filters }
 
@@ -1538,115 +1704,172 @@ private struct GenrePills: View {
     var style: Style = .filters
     var onToggle: (Int) -> Void
 
-    private var columns: Int { style == .intro ? 3 : 3 }
-    private var gap: CGFloat { style == .intro ? 10 : 8 }
-    private var rowHeight: CGFloat { style == .intro ? 44 : 40 }
+    /// Порядок подобран по длине названий: в широких рядах середины — короткие, по краям — по два.
+    private static let movieRows = [
+        [35, 28], [53, 10749, 14], [80, 18, 10402, 10752], [27, 37, 36, 9648], [12, 16, 10751], [99, 878],
+    ]
+    private static let seriesRows = [[35, 18], [10765, 37, 10762], [10759, 80, 16], [10768, 10764, 9648], [99, 10751]]
+    /// Стартовый экран: кнопки крупнее, а вместе складываются в вытянутый сверху вниз овал.
+    private static let movieOval = [
+        [35], [53, 10749], [80, 18, 28], [27, 37, 9648], [12, 16, 10752], [14, 36, 10751], [99, 10402], [878],
+    ]
+    private static let seriesOval = [[35], [18, 80], [10765, 37], [9648, 10764, 16], [10759, 99], [10768, 10751], [10762]]
+
+    private var rows: [[GenreOption]] {
+        let byID = Dictionary(genres.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let order = byID[10759] == nil
+            ? (large ? Self.movieOval : Self.movieRows) : (large ? Self.seriesOval : Self.seriesRows)
+        var result = order.map { $0.compactMap { byID[$0] } }.filter { !$0.isEmpty }
+        // Жанр, которого нет в раскладке, не теряется.
+        let placed = Set(order.joined())
+        let rest = genres.filter { !placed.contains($0.id) }
+        if !rest.isEmpty { result.append(rest) }
+        return result
+    }
+
+    private var large: Bool { style == .intro }
+    private var height: CGFloat { large ? 46 : 34 }
+
+    /// Где стоит каждая кнопка в раскладке — по этому соседи отъезжают от нажатой.
+    @State private var centers: [Int: CGPoint] = [:]
+    @State private var appeared = false
+    /// Последнее нажатие: от него по очереди сдвигаются соседи.
+    @State private var tapped: Int?
+
+    private static let space = "genrePills"
 
     var body: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: columns),
-            spacing: gap
-        ) {
-            ForEach(genres) { genre in
-                let on = selected.contains(genre.id)
-                Button {
-                    onToggle(genre.id)
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(DiscoverOptions.genreEmoji(id: genre.id))
-                            .font(style == .intro ? .body : .subheadline)
-                        Text(genre.name)
-                            .font(style == .intro ? .subheadline.weight(.semibold) : .footnote.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: rowHeight)
-                    .padding(.horizontal, 8)
-                    .foregroundStyle(on ? Color(.systemBackground) : .primary)
-                    .background(
-                        on ? Color.primary : Color.primary.opacity(0.1),
-                        in: Capsule()
-                    )
+        VStack(spacing: large ? 13 : 9) {
+            ForEach(rows, id: \.first?.id) { row in
+                HStack(spacing: large ? 8 : 6) {
+                    ForEach(row) { pill($0) }
                 }
-                .buttonStyle(.plain)
-                .sensoryFeedback(.selection, trigger: on)
             }
         }
+        .coordinateSpace(.named(Self.space))
+        .frame(maxWidth: .infinity)
+        .onAppear { appeared = true }
+    }
+
+    private func pill(_ genre: GenreOption) -> some View {
+        let on = selected.contains(genre.id)
+        // Появление — от середины к краям.
+        let delay = Double(abs(centers[genre.id].map { $0.x - 180 } ?? 0)) / 1500 + Double(genre.id % 7) * 0.025
+        return Button {
+            tapped = genre.id
+            onToggle(genre.id)
+        } label: {
+            HStack(spacing: 4) {
+                Text(DiscoverOptions.genreEmoji(id: genre.id)).font(large ? .body : .footnote)
+                Text(genre.name)
+                    .font((large ? Font.subheadline : .footnote).weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .padding(.horizontal, large ? 14 : 8)
+            .frame(height: height)
+            .foregroundStyle(on ? Color(.systemBackground) : .primary)
+            .background(on ? Color.primary : Color.primary.opacity(0.09), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.impact(weight: .light), trigger: on)
+        .accessibilityAddTraits(on ? .isSelected : AccessibilityTraits())
+        .opacity(appeared ? 1 : 0)
+        .scaleEffect(appeared ? 1 : 0.7)
+        .animation(.easeOut(duration: 0.35).delay(delay), value: appeared)
+        .modifier(PillPush(
+            id: genre.id, selected: selected, tapped: tapped, centers: $centers, space: Self.space,
+            radius: large ? 230 : 190, strength: large ? 11 : 8))
     }
 }
 
-// MARK: - Length slider
+/// Выбранная кнопка увеличивается, а соседи по очереди чуть отодвигаются от неё. Общая для жанров и языков.
+private struct PillPush: ViewModifier {
+    let id: Int
+    let selected: Set<Int>
+    /// Последнее нажатие: от него по очереди сдвигаются соседи.
+    let tapped: Int?
+    /// Где стоит каждая кнопка в раскладке.
+    @Binding var centers: [Int: CGPoint]
+    let space: String
+    var radius: CGFloat = 190
+    var strength: CGFloat = 8
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-private struct LengthSlider: View {
+    /// Насколько кнопку отодвигают выбранные соседи: чем дальше, тем слабее.
+    private var shift: CGSize {
+        guard let b = centers[id] else { return .zero }
+        return selected.reduce(into: CGSize.zero) { total, other in
+            guard other != id, let a = centers[other] else { return }
+            let distance = max(1, hypot(b.x - a.x, b.y - a.y))
+            let force = max(0, 1 - distance / radius) * strength
+            total.width += (b.x - a.x) / distance * force
+            total.height += (b.y - a.y) / distance * force
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let on = selected.contains(id)
+        // Чем дальше от нажатой, тем чуть позже трогается.
+        let reach = tapped.flatMap { from in
+            centers[from].flatMap { a in centers[id].map { b in hypot(a.x - b.x, a.y - b.y) } }
+        } ?? 0
+        content
+            .scaleEffect(on ? 1.1 : 1)
+            .offset(shift)
+            .animation(.easeOut(duration: 0.2).delay(reduceMotion ? 0 : Double(reach) / 1800), value: selected)
+            .zIndex(on ? 1 : 0)
+            // Последним: измеряется место в раскладке без сдвигов и анимаций.
+            .onGeometryChange(for: CGPoint.self) { proxy in
+                let frame = proxy.frame(in: .named(space))
+                return CGPoint(x: frame.midX, y: frame.midY)
+            } action: {
+                centers[id] = $0
+            }
+    }
+}
+
+// MARK: - Step slider
+
+/// Ползунок по нескольким значениям с подписями под каждым положением.
+private struct StepSlider: View {
     @Binding var index: Int
-    private let labels = ["Any length", "Under 90 min", "Under 2 hours", "Under 3 hours"]
+    let labels: [String]
+    var onEnded: () -> Void = {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(labels[min(max(index, 0), labels.count - 1)])
-                .font(.title3.weight(.bold))
-                .contentTransition(.opacity)
-                .animation(.snappy, value: index)
-                .id(index)
-
+        VStack(spacing: 4) {
             Slider(
                 value: Binding(
                     get: { Double(index) },
                     set: { newValue in
                         let next = Int(newValue.rounded())
-                        // Один лёгкий удар только при смене позиции, без sheet sensoryFeedback.
+                        // Один лёгкий удар только при смене позиции.
                         if next != index {
                             index = next
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         }
                     }
                 ),
-                in: 0...3,
+                in: 0...Double(labels.count - 1),
                 step: 1
-            )
-
-            HStack {
-                Text("Any").font(.caption2).foregroundStyle(.secondary)
-                Spacer()
-                Text("90m").font(.caption2).foregroundStyle(.secondary)
-                Spacer()
-                Text("2h").font(.caption2).foregroundStyle(.secondary)
-                Spacer()
-                Text("3h").font(.caption2).foregroundStyle(.secondary)
+            ) { editing in
+                if !editing { onEnded() }
             }
-        }
-    }
-}
+            .tint(.primary)
 
-// MARK: - Chip
-
-private struct DiscoverSnackChip: View {
-    let title: String
-    let selected: Bool
-    var large: Bool = false
-    let action: () -> Void
-    @State private var bounce = false
-
-    var body: some View {
-        Button {
-            bounce = true
-            action()
-            Task {
-                try? await Task.sleep(for: .milliseconds(160))
-                bounce = false
+            // Подписи стоят там, где останавливается бегунок.
+            GeometryReader { geo in
+                ForEach(Array(labels.enumerated()), id: \.offset) { i, label in
+                    Text(label)
+                        .font(.caption.weight(i == index ? .bold : .regular))
+                        .foregroundStyle(i == index ? Color.primary : .secondary)
+                        .fixedSize()
+                        .position(x: 18 + (geo.size.width - 36) * CGFloat(i) / CGFloat(labels.count - 1), y: 9)
+                }
             }
-        } label: {
-            Text(title)
-                .font(large ? .subheadline.weight(.bold) : .footnote.weight(.semibold))
-                .padding(.horizontal, large ? 18 : 14)
-                .padding(.vertical, large ? 12 : 9)
-                .foregroundStyle(selected ? Color(.systemBackground) : .primary)
-                .background(selected ? Color.primary : Color.primary.opacity(0.1), in: Capsule())
-                .overlay(Capsule().stroke(Color.primary.opacity(selected ? 0 : 0.18)))
-                .scaleEffect(bounce ? 1.08 : (selected ? 1.03 : 1))
-                .animation(.spring(response: 0.28, dampingFraction: 0.55), value: bounce)
-                .animation(.spring(response: 0.32, dampingFraction: 0.7), value: selected)
+            .frame(height: 18)
         }
-        .buttonStyle(.plain)
     }
 }

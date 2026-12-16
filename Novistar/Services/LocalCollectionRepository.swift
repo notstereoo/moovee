@@ -42,12 +42,12 @@ final class LocalCollectionRepository: CollectionRepository {
     @ObservationIgnored private var savedIDs: (revision: Int, user: UUID, ids: Set<Int>)?
 
     /// Набор сохранённых фильмов считается один раз на изменение данных, а не на каждый постер в ленте.
-    /// Старые списки «Watched» не в счёт.
+    /// «Watched» тоже считается: тогда вместо «+» стоит галочка, и по ней открывается выбор подборок.
     func isMovieSaved(_ movieID: Int, by user: UserAccount) -> Bool {
         if let cache = savedIDs, cache.revision == revision, cache.user == user.id {
             return cache.ids.contains(movieID)
         }
-        let ids = Set(user.collections.filter { !$0.isWatched }.flatMap { $0.items.map(\.movieID) })
+        let ids = Set(user.collections.flatMap { $0.items.map(\.movieID) })
         savedIDs = (revision, user.id, ids)
         return ids.contains(movieID)
     }
@@ -58,14 +58,21 @@ final class LocalCollectionRepository: CollectionRepository {
         return makeSystem(for: user, title: String(localized: "Saved")) { $0.isWatchLater = true }
     }
 
+    func existingWatched(of user: UserAccount) -> MovieCollection? { user.collections.first(where: \.isWatched) }
+    func watched(of user: UserAccount) -> MovieCollection {
+        if let existing = existingWatched(of: user) { return existing }
+        return makeSystem(for: user, title: String(localized: "Watched")) { $0.isWatched = true }
+    }
+
     func ensureSystemCollections(for user: UserAccount) {
         createSystemCollections(for: user)
         backfillSaved(for: user)
     }
 
     func createSystemCollections(for user: UserAccount) {
-        let missing = existingWatchLater(of: user) == nil
+        let missing = existingWatchLater(of: user) == nil || existingWatched(of: user) == nil
         _ = watchLater(of: user)
+        _ = watched(of: user)
         if missing { revision += 1 }
     }
 

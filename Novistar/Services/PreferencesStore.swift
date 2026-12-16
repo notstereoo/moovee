@@ -51,7 +51,13 @@ final class PreferencesStore {
         return byID.values.filter(\.hidden).sorted { $0.at > $1.at }
     }
 
-    var hiddenIDs: Set<Int> { Set(hiddenTitles.map(\.movieID)) }
+    /// Сколько «не интересно» убирает название из выдачи.
+    static let hideDuration: TimeInterval = 180 * 24 * 3600
+
+    var hiddenIDs: Set<Int> {
+        let since = Date().addingTimeInterval(-Self.hideDuration)
+        return Set(hiddenTitles.filter { $0.at > since }.map(\.movieID))
+    }
 
     // MARK: Вход
 

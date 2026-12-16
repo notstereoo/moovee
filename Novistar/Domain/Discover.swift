@@ -21,6 +21,8 @@ enum DiscoverSort: String, Codable, CaseIterable, Identifiable, Sendable {
 struct DiscoverFilter: Hashable, Codable, Sendable {
     var series = false
     var genres: [Int] = []
+    /// Жанры, которых не должно быть в выдаче.
+    var excludedGenres: [Int]?
     var yearFrom: Int?
     var yearTo: Int?
     var minRating: Double = 0
@@ -68,6 +70,11 @@ struct DiscoverFilter: Hashable, Codable, Sendable {
         var items: [URLQueryItem] = [URLQueryItem(name: "include_adult", value: "false")]
         let dateKey = series ? "first_air_date" : "primary_release_date"
         if !genres.isEmpty { items.append(.init(name: "with_genres", value: genres.map(String.init).joined(separator: ","))) }
+
+        if let excludedGenres, !excludedGenres.isEmpty {
+            // «|» — исключить фильм с любым из этих жанров.
+            items.append(.init(name: "without_genres", value: excludedGenres.map(String.init).joined(separator: "|")))
+        }
 
         var from: String? = yearFrom.map { "\($0)-01-01" }
         var to: String? = yearTo.map { "\($0)-12-31" }
@@ -134,6 +141,9 @@ enum DiscoverOptions {
         (18, "Drama"), (10751, "Family"), (10762, "Kids"), (9648, "Mystery"), (10764, "Reality"),
         (10765, "Sci-Fi & Fantasy"), (10768, "War & Politics"), (37, "Western"),
     ].map { GenreOption(id: $0.0, name: $0.1) }
+
+    /// Мультфильмы, семейное и детское: без явного интереса пользователя не предлагаются.
+    static let optInGenres = [16, 10751, 10762]
 
     static func genres(series: Bool) -> [GenreOption] { series ? seriesGenres : movieGenres }
 

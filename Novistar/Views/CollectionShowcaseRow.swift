@@ -92,6 +92,7 @@ struct CollectionRowLabel: View {
     static let coverShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
     /// Значок общей подборки «All Saved».
     static let allSavedSymbol = "square.stack"
+    static let watchedSymbol = "checkmark.circle"
 
     var body: some View {
         HStack(spacing: 12) {
@@ -126,7 +127,8 @@ extension CollectionRowLabel {
     init(collection: MovieCollection) {
         self.init(
             title: collection.displayTitle, films: collection.items.count, isPublic: collection.isPublic,
-            symbol: collection.isWatchLater ? CollectionRowLabel.allSavedSymbol : nil,
+            symbol: collection.isWatchLater
+                ? CollectionRowLabel.allSavedSymbol : collection.isWatched ? CollectionRowLabel.watchedSymbol : nil,
             theme: CollectionTheme.resolve(for: collection))
     }
 }

@@ -81,6 +81,15 @@ final class CloudCollectionRepository: CollectionRepository {
         return c
     }
 
+    func existingWatched(of user: UserAccount) -> MovieCollection? { local.existingWatched(of: user) }
+
+    func watched(of user: UserAccount) -> MovieCollection {
+        let existed = local.existingWatched(of: user) != nil
+        let c = local.watched(of: user)
+        if !existed { markDirty(c, user) }
+        return c
+    }
+
     // MARK: Изменения
 
     func create(title: String, details: String, isPublic: Bool, as user: UserAccount) throws -> MovieCollection {

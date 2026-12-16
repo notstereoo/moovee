@@ -24,8 +24,8 @@ const day = (date: Date) => date.toISOString().slice(0, 10);
 const topIds = (table: Record<string, number>, n: number) =>
   Object.entries(table).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => Number(k));
 
-/** Разные жанры для тех, о ком ничего не известно: боевик, комедия, драма, триллер, анимация, фантастика. */
-const STARTER_GENRES = [28, 35, 18, 53, 16, 878];
+/** Разные жанры для тех, о ком ничего не известно: боевик, комедия, драма, триллер, криминал, фантастика. */
+const STARTER_GENRES = [28, 35, 18, 53, 80, 878];
 
 async function collect(
   type: MediaType, user: UserData, profile: TasteProfile, details: Map<string, Details>,
@@ -101,7 +101,7 @@ async function collect(
 async function rankPool(
   pool: Map<string, Candidate>, excluded: Set<string>, profile: TasteProfile, catalog: Catalog, config: Config, today: Date,
 ): Promise<Item[]> {
-  const candidates = [...pool.values()].filter((c) => eligible(c.summary, excluded, config, today));
+  const candidates = [...pool.values()].filter((c) => eligible(c.summary, excluded, config, today, profile.muted));
   const first = candidates.map((c) => score(c, profile, config, today)).sort((a, b) => b.score - a.score);
   // Подробности только лучшим: по ним видно актёров, режиссёра и франшизу.
   const top = first.slice(0, config.params.enrich);
@@ -139,7 +139,7 @@ async function actorItems(
   const lists = await Promise.all(actors.map(async (actor) => {
     const films = await catalog.filmography(actor.id);
     return films.acted
-      .filter((s) => eligible(s, excluded, config, today))
+      .filter((s) => eligible(s, excluded, config, today, profile.muted))
       .map((s) => {
         const c: Candidate = { summary: s, seeds: new Map(), actors: new Set([actor.id]), directors: new Set() };
         return { ...score(c, profile, config, today), reason: { type: "actor" as const, name: actor.name } };
@@ -171,7 +171,7 @@ export async function buildProfileFor(user: UserData, catalog: Catalog, config: 
 
 export async function build(user: UserData, catalog: Catalog, config: Config, today = new Date()): Promise<Built> {
   const { profile, details } = await buildProfileFor(user, catalog, config);
-  const excluded = excludedKeys(user);
+  const excluded = excludedKeys(user, today, config.params.hiddenCooldownDays);
   const ranked: Record<MediaType, Item[]> = { movie: [], tv: [] };
   for (const type of ["movie", "tv"] as const) {
     const pool = await collect(type, user, profile, details, catalog, config, today);

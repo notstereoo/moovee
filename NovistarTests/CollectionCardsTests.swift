@@ -832,13 +832,24 @@ final class SystemCollectionTests: XCTestCase {
         Movie(id: id, title: "M\(id)", overview: nil, posterPath: "/p.jpg", backdropPath: nil, releaseDate: nil, voteAverage: nil, runtime: nil, genres: nil)
     }
 
-    func testOnlySavedIsCreated() throws {
+    func testSavedAndWatchedAreCreated() throws {
         let (repo, me, _) = try setup("saver2")
         repo.ensureSystemCollections(for: me)
         repo.ensureSystemCollections(for: me)  // идемпотентно
-        XCTAssertEqual(me.collections.map(\.isWatchLater), [true])
+        XCTAssertEqual(me.collections.filter(\.isWatchLater).count, 1)
+        XCTAssertEqual(me.collections.filter(\.isWatched).count, 1)
+        XCTAssertFalse(me.collections.contains { $0.isPublic })
         XCTAssertTrue(repo.collections(ownedBy: me).isEmpty, "системные не попадают в обычные")
         XCTAssertTrue(me.collections(visibleTo: me).isEmpty)
+    }
+
+    func testWatchedIsSeparateFromSaved() throws {
+        let (repo, me, _) = try setup("viewer")
+        let watched = repo.watched(of: me)
+        try repo.add(movie(5), to: watched, as: me)
+        XCTAssertTrue(repo.isMovieSaved(5, by: me), "вместо «+» должна быть галочка")
+        XCTAssertFalse(repo.watchLater(of: me).items.contains { $0.movieID == 5 })
+        XCTAssertThrowsError(try repo.delete(watched, as: me))
     }
 
     func testSystemCollectionsCannotBeChanged() throws {

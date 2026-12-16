@@ -40,7 +40,9 @@ final class AppDependencies {
             excluded: { [weak session] userID in
                 // Уже сохранённое, любимое и оценённое повторно не предлагаем, даже если сервер ещё не знает.
                 guard let me = session?.currentUser, me.id == userID else { return [] }
-                return Set(collections.collections(ownedBy: me).flatMap { $0.items.map(\.movieID) })
+                let lists = collections.collections(ownedBy: me)
+                    + [collections.existingWatchLater(of: me), collections.existingWatched(of: me)].compactMap { $0 }
+                return Set(lists.flatMap { $0.items.map(\.movieID) })
                     .union(favorites.favorites(of: me).map(\.movieID))
                     .union(reviews.reviews(by: me).map(\.movieID))
             })
@@ -212,7 +214,8 @@ final class AppDependencies {
 
     func makeDiscoverViewModel() -> DiscoverViewModel {
         DiscoverViewModel(
-            catalog: catalog, collections: collections, reviews: reviews, session: session, preferences: preferences)
+            catalog: catalog, collections: collections, reviews: reviews, session: session, preferences: preferences,
+            favorites: favorites)
     }
 
     func makeProfileViewModel(user: UserAccount) -> ProfileViewModel {

@@ -56,7 +56,22 @@ extension MovieCollection {
     }
 }
 
-/// Что показывать в «All Saved».
+/// Встроенные личные подборки, закреплённые над остальными.
+enum SystemList: Hashable, CaseIterable {
+    case saved, watched
+
+    var title: String {
+        switch self {
+        case .saved: String(localized: "All Saved")
+        case .watched: String(localized: "Watched")
+        }
+    }
+
+    /// Ключ, под которым запоминается порядок.
+    var sortKey: String { self == .saved ? "allSavedSort" : "watchedSort" }
+}
+
+/// Что показывать в «All Saved» и «Watched».
 enum SavedKind: String, CaseIterable, Identifiable {
     case all, movies, series
     var id: String { rawValue }
