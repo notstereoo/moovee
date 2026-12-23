@@ -76,15 +76,6 @@ final class ProfileViewModel {
     var favoritePeople: [PersonRef] { favoritePeople(role: .actor) }
     var favoriteDirectors: [PersonRef] { favoritePeople(role: .director) }
 
-    /// Цвет коллекции избранного: выбранный владельцем или стабильный по никнейму.
-    var favoritesTheme: CollectionTheme {
-        FavoritesTheme.theme(for: user)
-    }
-
-    func setFavoritesTheme(_ id: String) {
-        perform { _ in try session.setFavoritesTheme(id) }
-    }
-
     func moveFavoritePeople(role: PersonRole, from source: IndexSet, to destination: Int) {
         perform { try people.moveFavoritePeople(role: role, from: source, to: destination, as: $0) }
     }

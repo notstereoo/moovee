@@ -14,9 +14,19 @@ struct DiscoverTab: View {
 
 private struct DiscoverContent: View {
     @Bindable var model: DiscoverViewModel
+    @Environment(AppDependencies.self) private var dependencies
     @State private var showFilters = false
 
     var body: some View {
+        // В комнате вкладка занята ей: выйти можно крестиком.
+        if let center = dependencies.rooms, let room = center.room {
+            RoomView(center: center, room: room)
+        } else {
+            solo
+        }
+    }
+
+    private var solo: some View {
         ZStack {
             switch model.phase {
             case .intro:
@@ -44,6 +54,9 @@ private struct DiscoverContent: View {
             }
         }
         .overlay(alignment: .topTrailing) {
+            if model.phase == .intro, let center = dependencies.rooms {
+                RoomMenuButton(center: center)
+            }
             if model.phase != .intro {
                 HStack(spacing: 10) {
                     if model.phase == .swiping, let movie = model.current {
@@ -69,7 +82,8 @@ private struct DiscoverContent: View {
                 .accessibilityLabel("Change mood")
             }
         }
-        .safeAreaPadding(.top)
+        // На стартовом экране заголовок стоит там же, где на других вкладках.
+        .safeAreaPadding(.top, model.phase == .intro ? 0 : 16)
         .background(Color.black.ignoresSafeArea())
         .sheet(isPresented: $showFilters) {
             DiscoverFilterSheet(filter: model.filter) { model.apply($0) }
@@ -487,54 +501,54 @@ private struct DiscoverIntro: View {
     var body: some View {
         ZStack {
             GenreBackdrop(genres: selected)
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("What are we watching?")
-                        .font(.largeTitle.bold())
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("Pick genres. Swipe right to save, left to skip.")
-                        .font(.subheadline).foregroundStyle(Color.primary.opacity(0.7))
-                }
-                .padding(.top, 12)
+            VStack(spacing: 16) {
+                ScreenTitle(title: "Discovery").padding(.top, -1)
+                VStack(alignment: .leading, spacing: 14) {
+                    PillPicker(selection: kind, options: MediaKind.allCases) { Text($0 == .movies ? "Movies" : "Series") }
+                        .sensoryFeedback(.selection, trigger: series)
 
-                Picker("Type", selection: $series) {
-                    Text("Movies").tag(false)
-                    Text("Series").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .sensoryFeedback(.selection, trigger: series)
-
-                // Круг жанров — в середине свободного места; на низком экране прокручивается.
-                GeometryReader { geo in
-                    ScrollView {
-                        GenrePills(genres: genres, selected: selected, style: .intro) { id in
-                            if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
-                        }
-                        .frame(minHeight: geo.size.height)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("What are we watching?").font(.headline)
+                        Text("Pick genres. Swipe right to save, left to skip.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                    .scrollBounceBehavior(.basedOnSize)
-                    // Отъехавшие кнопки не обрезаются по краю.
-                    .scrollClipDisabled()
-                    .scrollIndicators(.hidden)
-                }
 
-                Button {
-                    startPulse += 1
-                    go()
-                } label: {
-                    Text(selected.isEmpty ? "Surprise me" : "Let’s go")
-                        .font(.headline)
-                        .frame(width: 180)
+                    // Круг жанров — в середине свободного места; на низком экране прокручивается.
+                    GeometryReader { geo in
+                        ScrollView {
+                            GenrePills(genres: genres, selected: selected, style: .intro) { id in
+                                if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+                            }
+                            .frame(minHeight: geo.size.height)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        // Отъехавшие кнопки не обрезаются по краю.
+                        .scrollClipDisabled()
+                        .scrollIndicators(.hidden)
+                    }
+
+                    Button {
+                        startPulse += 1
+                        go()
+                    } label: {
+                        Text(selected.isEmpty ? "Surprise me" : "Let’s go")
+                            .font(.headline)
+                            .frame(width: 180)
+                    }
+                    .buttonStyle(.primary).controlSize(.large)
+                    .sensoryFeedback(.success, trigger: startPulse)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 20)
                 }
-                .buttonStyle(.primary).controlSize(.large)
-                .sensoryFeedback(.success, trigger: startPulse)
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 20)
+                .padding(.horizontal, 16)
             }
             .foregroundStyle(Color.primary)
-            .padding(.horizontal, 16)
         }
         .onChange(of: series) { selected = [] }
+    }
+
+    private var kind: Binding<MediaKind> {
+        Binding(get: { series ? .series : .movies }, set: { series = $0 == .series })
     }
 
     private func go() { model.start(genres: Array(selected), series: series) }

@@ -14,6 +14,8 @@ final class AppDependencies {
     let catalog: any MovieCatalog
     /// Чужие профили с сервера; `nil` в локальном режиме.
     let directory: RemoteDirectory?
+    /// Комнаты совместного выбора; `nil` в локальном режиме.
+    @ObservationIgnored private(set) var rooms: RoomCenter?
     /// Лайки и комментарии отзывов и подборок.
     var engagement: any EngagementRepository = LocalEngagementRepository()
     /// История поиска — общая для Home и вкладки Search.
@@ -88,7 +90,7 @@ final class AppDependencies {
             } else {
                 localSocial
             }
-        return AppDependencies(
+        let dependencies = AppDependencies(
             session: AppSession(auth: auth, secrets: secrets, legacyDefaults: legacyDefaults, cloud: cloud),
             collections: collections,
             reviews: reviews,
@@ -100,6 +102,8 @@ final class AppDependencies {
             recentSearchRemote: cloud.map { CloudRecentSearchRepository(client: $0.client) },
             recommendationService: cloud.map { CloudRecommendationService(client: $0.client) },
             preferencesRemote: cloud.map { CloudPreferencesRemote(client: $0.client) })
+        dependencies.rooms = cloud.map { RoomCenter(client: $0.client) }
+        return dependencies
     }
 
     // MARK: Фабрики ViewModel'ей

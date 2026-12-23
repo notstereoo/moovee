@@ -47,7 +47,7 @@ export async function updateSession(request: NextRequest) {
 
   const isAuthPage = path === "/login" || path === "/signup";
   const isPublic =
-    isAuthPage || path.startsWith("/auth") || path === "/" || path.startsWith("/_next");
+    isAuthPage || path.startsWith("/auth") || path === "/" || path.startsWith("/_next") || path.startsWith("/room/");
 
   if (!user && !isPublic) {
     const redirect = request.nextUrl.clone();

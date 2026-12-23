@@ -61,6 +61,9 @@ struct PostComment: Identifiable, Hashable, Sendable {
     var authorName: String
     var text: String
     var createdAt: Date
+    /// Фото автора: ссылка на сервере либо сами данные (локальное хранилище). Без фото — буква имени.
+    var avatarURL: URL? = nil
+    var avatarData: Data? = nil
 }
 
 enum PostRules {

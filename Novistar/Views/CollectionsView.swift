@@ -10,6 +10,29 @@ struct CollectionsView: View {
     }
 }
 
+private extension AnyTransition {
+    /// Смена вида списка: новый элемент чуть вырастает и проявляется, прежний гаснет в самом начале движения,
+    /// чтобы не накладываться на съезжающиеся строки.
+    static var viewModeSwitch: AnyTransition {
+        .asymmetric(
+            insertion: .scale(scale: 0.94, anchor: .top).combined(with: .opacity),
+            removal: .modifier(active: EarlyFade(progress: 0), identity: EarlyFade(progress: 1)))
+    }
+}
+
+/// Непрозрачность уходит в ноль уже на 40% пути анимации.
+private struct EarlyFade: ViewModifier, Animatable {
+    var progress: Double
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.opacity(max(0, min(1, progress * 2.5 - 1.5)))
+    }
+}
+
 private extension SystemList {
     var symbol: String {
         self == .saved ? CollectionRowLabel.allSavedSymbol : CollectionRowLabel.watchedSymbol
@@ -24,7 +47,9 @@ private struct CollectionsContent: View {
     @State private var swipedID: UUID?
     @State private var pendingDelete: MovieCollection?
     /// Вид списка: крупные карточки или компактные строки. Запоминается между запусками.
-    @AppStorage("collectionsCompact") private var compact = false
+    /// `@State`, а не `@AppStorage`: изменения из UserDefaults приходят без анимации.
+    @State private var compact = UserDefaults.standard.bool(forKey: Self.compactKey)
+    private static let compactKey = "collectionsCompact"
 
     var body: some View {
         ScrollView {
@@ -36,7 +61,13 @@ private struct CollectionsContent: View {
                 // «All Saved» и под ним «Watched» всегда закреплены первыми: крупными карточками или строками.
                 if model.scope == .mine {
                     ForEach(SystemList.allCases, id: \.self) { kind in
-                        if compact { systemRow(kind) } else { systemCard(kind) }
+                        VStack(spacing: 0) {
+                            if compact {
+                                systemRow(kind).transition(.viewModeSwitch)
+                            } else {
+                                systemCard(kind).transition(.viewModeSwitch)
+                            }
+                        }
                     }
                 }
 
@@ -65,7 +96,10 @@ private struct CollectionsContent: View {
         }
         .scrollDisabled(isDragging)
         .onChange(of: model.scope) { swipedID = nil }
-        .onChange(of: compact) { swipedID = nil }
+        .onChange(of: compact) {
+            swipedID = nil
+            UserDefaults.standard.set(compact, forKey: Self.compactKey)
+        }
         .alert(
             "Delete collection \"\(pendingDelete?.title ?? "")\"?",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -80,7 +114,7 @@ private struct CollectionsContent: View {
         .pinnedButton {
             HStack(spacing: 10) {
                 headerButton(compact ? "rectangle.grid.1x2" : "list.bullet", label: compact ? "Card view" : "Compact view") {
-                    withAnimation(.snappy) { compact.toggle() }
+                    withAnimation(.snappy(duration: 0.35)) { compact.toggle() }
                 }
                 headerButton("plus", label: "New collection") { showEditor = true }
             }
@@ -101,12 +135,16 @@ private struct CollectionsContent: View {
 
     @ViewBuilder
     private func collectionItem(_ c: MovieCollection, in list: [MovieCollection]) -> some View {
-        if compact {
-            compactRow(c)
-        } else {
-            CollectionShowcaseCard(
-                collection: c, saves: model.saveCount(of: c), showsSave: isOthers(c), isSaved: model.isSaved(c),
-                mirrored: (list.firstIndex { $0.id == c.id } ?? 0) % 2 == 1, onToggleSave: { model.toggleSave(c) })
+        // Общая обёртка: место элемента в стопке сохраняется, поэтому соседи плавно съезжаются и разъезжаются.
+        VStack(spacing: 0) {
+            if compact {
+                compactRow(c).transition(.viewModeSwitch)
+            } else {
+                CollectionShowcaseCard(
+                    collection: c, saves: model.saveCount(of: c), showsSave: isOthers(c), isSaved: model.isSaved(c),
+                    mirrored: (list.firstIndex { $0.id == c.id } ?? 0) % 2 == 1, onToggleSave: { model.toggleSave(c) })
+                .transition(.viewModeSwitch)
+            }
         }
     }
 

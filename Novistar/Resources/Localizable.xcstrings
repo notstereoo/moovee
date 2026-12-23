@@ -31,6 +31,9 @@
     "%@ · private" : {
 
     },
+    "%@ invited you to a room" : {
+
+    },
     "%@'s collections" : {
 
     },
@@ -54,6 +57,9 @@
 
     },
     "%lld characters left" : {
+
+    },
+    "%lld left" : {
 
     },
     "%lld of %lld" : {
@@ -88,6 +94,9 @@
 
     },
     "%lld+ and up" : {
+
+    },
+    "000000" : {
 
     },
     "1 series" : {
@@ -144,10 +153,16 @@
     "Actors and crew" : {
 
     },
+    "Add %lld" : {
+
+    },
     "Add a bio in Edit profile" : {
 
     },
     "Add a comment" : {
+
+    },
+    "Add a movie or series" : {
 
     },
     "Add Actor to Favorites" : {
@@ -159,13 +174,13 @@
     "Add movies from the feed and search with the plus button." : {
 
     },
-    "Add movies with the heart on a movie page" : {
-
-    },
     "Add to Favorites" : {
 
     },
     "Added" : {
+
+    },
+    "Added by search" : {
 
     },
     "Added first" : {
@@ -261,6 +276,9 @@
     "Change mood" : {
 
     },
+    "Change my movies" : {
+
+    },
     "Change profile photo" : {
 
     },
@@ -279,6 +297,9 @@
     "Choose poster from a movie…" : {
 
     },
+    "Choosing" : {
+
+    },
     "Clear" : {
 
     },
@@ -292,6 +313,9 @@
 
     },
     "Close" : {
+
+    },
+    "Close room for everyone" : {
 
     },
     "Close search" : {
@@ -351,6 +375,9 @@
     "Could not load this row." : {
 
     },
+    "Could not reach the room. Check your connection." : {
+
+    },
     "Could not reach the server. Check your connection and try again." : {
 
     },
@@ -375,6 +402,9 @@
     "Couldn’t load the deck" : {
 
     },
+    "Create a Room" : {
+
+    },
     "Create account" : {
 
     },
@@ -397,6 +427,9 @@
 
     },
     "Deck’s empty" : {
+
+    },
+    "Decline" : {
 
     },
     "Delete" : {
@@ -429,10 +462,13 @@
     "Description" : {
 
     },
+    "Details" : {
+
+    },
     "Directors" : {
 
     },
-    "Discover" : {
+    "Discovery" : {
 
     },
     "Done" : {
@@ -465,7 +501,19 @@
     "Enter a valid email address." : {
 
     },
+    "Enter the 6-digit code" : {
+
+    },
     "Error" : {
+
+    },
+    "Everyone" : {
+
+    },
+    "Everyone agreed on %lld movies" : {
+
+    },
+    "Everyone agreed!" : {
 
     },
     "Expand description" : {
@@ -504,6 +552,9 @@
     "Find movies and build collections" : {
 
     },
+    "Finish now" : {
+
+    },
     "Follow" : {
 
     },
@@ -516,22 +567,59 @@
     "Friends" : {
 
     },
+    "Friends are people you follow who follow you back. Send them the link or the code." : {
+
+    },
     "Genres" : {
 
     },
     "Give a rating from 1 to 10." : {
 
     },
-    "Hidden gems" : {
+    "Home" : {
 
     },
-    "Home" : {
+    "In the room" : {
+
+    },
+    "In the room · %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "In the room · %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Invite" : {
+
+    },
+    "Invite friends" : {
+
+    },
+    "Invited" : {
+
+    },
+    "Join" : {
+
+    },
+    "Join a Room" : {
 
     },
     "Keep going" : {
 
     },
     "Language" : {
+
+    },
+    "Leave" : {
+
+    },
+    "Leave room" : {
+
+    },
+    "Leave the room?" : {
 
     },
     "Length" : {
@@ -553,6 +641,9 @@
 
     },
     "Likes" : {
+
+    },
+    "Live results" : {
 
     },
     "Loading" : {
@@ -654,10 +745,16 @@
     "Nice" : {
 
     },
+    "No" : {
+
+    },
     "No added collections" : {
 
     },
     "No collections yet" : {
+
+    },
+    "No collections yet. Add movies with the search above, or skip." : {
 
     },
     "No comments yet" : {
@@ -703,6 +800,9 @@
 
     },
     "No reviews yet. Be the first!" : {
+
+    },
+    "Nobody added a movie yet. Someone has to add at least one." : {
 
     },
     "Nobody found" : {
@@ -798,6 +898,9 @@
     "Photo" : {
 
     },
+    "Pick a movie together" : {
+
+    },
     "Pick a picture" : {
 
     },
@@ -888,6 +991,9 @@
     "Rating %lld of 10" : {
 
     },
+    "Ready" : {
+
+    },
     "Recently added" : {
 
     },
@@ -967,6 +1073,21 @@
 
     },
     "Reviews" : {
+
+    },
+    "Room" : {
+
+    },
+    "Room code" : {
+
+    },
+    "Room code %@" : {
+
+    },
+    "Room not found. Check the code." : {
+
+    },
+    "Rooms" : {
 
     },
     "Save" : {
@@ -1056,6 +1177,9 @@
     "Share collection" : {
 
     },
+    "Share invite link" : {
+
+    },
     "Share profile" : {
 
     },
@@ -1086,6 +1210,9 @@
     "Similar series" : {
 
     },
+    "Skip — I’ll just vote" : {
+
+    },
     "Skip all" : {
 
     },
@@ -1096,6 +1223,15 @@
 
     },
     "Starring Actors You Love" : {
+
+    },
+    "Start" : {
+
+    },
+    "Start voting now" : {
+
+    },
+    "Stay" : {
 
     },
     "Stills" : {
@@ -1143,6 +1279,9 @@
     "The comment is too long." : {
 
     },
+    "The most votes" : {
+
+    },
     "The movie will also be removed from your collections." : {
 
     },
@@ -1150,6 +1289,9 @@
 
     },
     "The review is too long: at most %lld characters." : {
+
+    },
+    "The room was closed." : {
 
     },
     "The same gradient looks brighter in light mode and calmer in dark mode. Others see your color too." : {
@@ -1185,6 +1327,9 @@
     "This profile is private" : {
 
     },
+    "This room is full (10 people)." : {
+
+    },
     "This title has no picture to use." : {
 
     },
@@ -1218,10 +1363,16 @@
     "TMDB key is not set. Add it to Config/Secrets.xcconfig (see README)." : {
 
     },
+    "Tonight’s pick" : {
+
+    },
     "Too many attempts. Try again in %lld min." : {
 
     },
     "Too many attempts. Try again in %lld s." : {
+
+    },
+    "Too many wrong codes. Try again in 10 minutes." : {
 
     },
     "Top color" : {
@@ -1278,9 +1429,6 @@
     "Under 90 min" : {
 
     },
-    "Under 90 minutes" : {
-
-    },
     "Undo" : {
 
     },
@@ -1295,6 +1443,16 @@
     },
     "Up to %@" : {
 
+    },
+    "Up to %lld per person: only the first %lld will be added." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Up to %1$lld per person: only the first %2$lld will be added."
+          }
+        }
+      }
     },
     "Up to %lld. Drag to change the order." : {
 
@@ -1318,6 +1476,18 @@
 
     },
     "Visible only to you." : {
+
+    },
+    "Voting in this room has already started." : {
+
+    },
+    "Voting starts when everyone is ready." : {
+
+    },
+    "Waiting for everyone to finish swiping…" : {
+
+    },
+    "Waiting for the host to start…" : {
 
     },
     "Watch later" : {
@@ -1347,6 +1517,15 @@
     "Wrong username or password." : {
 
     },
+    "Yes" : {
+
+    },
+    "You" : {
+
+    },
+    "You added %lld" : {
+
+    },
     "You can have at most %lld favorite actors. Remove one to add a new one." : {
 
     },
@@ -1374,10 +1553,16 @@
     "You can't follow yourself." : {
 
     },
+    "You’re just voting" : {
+
+    },
     "Your account is stored in the cloud." : {
 
     },
     "Your account, profile, collections, reviews and favorites will be permanently deleted. This cannot be undone." : {
+
+    },
+    "Your collections" : {
 
     },
     "Your gradient" : {
@@ -1390,6 +1575,9 @@
 
     },
     "Your rating" : {
+
+    },
+    "Your vote wasn’t sent. Swipe again." : {
 
     },
     "Zoom" : {

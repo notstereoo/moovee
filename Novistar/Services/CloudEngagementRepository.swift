@@ -1,14 +1,17 @@
 import Foundation
 import Supabase
 
-/// Лайки и комментарии отзывов и подборок в Supabase (`review_likes`, `review_comments`, `collection_likes`,
-/// `collection_comments`).
+/// Лайки и комментарии подборок в Supabase (`collection_likes`, `collection_comments`).
 @MainActor @Observable
 final class CloudEngagementRepository: EngagementRepository {
     private(set) var revision = 0
     @ObservationIgnored private let client: SupabaseClient
     @ObservationIgnored private var cache: [EngagementTarget: EngagementSummary] = [:]
     @ObservationIgnored private var loading: Set<EngagementTarget> = []
+    @ObservationIgnored private var likesByID: [UUID: Int] = [:]
+    /// Растёт при каждом лайке: ответ запроса, начатого раньше, отбрасывается.
+    @ObservationIgnored private var writes: [EngagementTarget: Int] = [:]
+    @ObservationIgnored private var cacheOwner: UUID?
 
     init(client: SupabaseClient) { self.client = client }
 
@@ -20,7 +23,6 @@ final class CloudEngagementRepository: EngagementRepository {
 
     private func names(_ t: EngagementTarget) -> Names {
         switch t {
-        case .review: Names(likes: "review_likes", comments: "review_comments", column: "review_id")
         case .collection: Names(likes: "collection_likes", comments: "collection_comments", column: "collection_id")
         }
     }
@@ -33,7 +35,22 @@ final class CloudEngagementRepository: EngagementRepository {
         return EngagementSummary()
     }
 
-    func reload(_ target: EngagementTarget) { load(target) }
+    func reload(_ target: EngagementTarget) {
+        // Другой аккаунт на этом устройстве: чужое «лайкнуто мной» не показываем.
+        let me = client.auth.currentUser?.id
+        if me != cacheOwner {
+            cacheOwner = me
+            cache = [:]
+            likesByID = [:]
+            revision += 1
+        }
+        load(target)
+    }
+
+    func knownLikes(_ id: UUID) -> Int? {
+        _ = revision
+        return likesByID[id]
+    }
 
     private struct UserRef: Decodable {
         let userID: UUID
@@ -41,23 +58,32 @@ final class CloudEngagementRepository: EngagementRepository {
     }
     private struct IDRef: Decodable { let id: UUID }
 
+    /// Лайки и комментарии читаются независимо: ошибка в одном запросе не обнуляет другой.
     private func load(_ target: EngagementTarget) {
         guard loading.insert(target).inserted else { return }
         let n = names(target), client = client
         let me = client.auth.currentUser?.id
         Task { [self] in
             defer { loading.remove(target) }
-            do {
-                let likes: [UserRef] = try await client.from(n.likes).select("user_id").eq(n.column, value: target.id)
-                    .execute().value
-                let comments: [IDRef] = try await client.from(n.comments).select("id").eq(n.column, value: target.id)
-                    .execute().value
-                cache[target] = EngagementSummary(
-                    likes: likes.count, isLiked: likes.contains { $0.userID == me }, comments: comments.count)
-                revision += 1
-            } catch {
-                // Нет сети: счётчики появятся при следующем показе.
+            let started = writes[target, default: 0]
+            async let likeRows: [UserRef]? = try? client.from(n.likes).select("user_id")
+                .eq(n.column, value: target.id).execute().value
+            async let commentRows: [IDRef]? = try? client.from(n.comments).select("id")
+                .eq(n.column, value: target.id).execute().value
+            let (likes, comments) = await (likeRows, commentRows)
+            // Пока шёл запрос, пользователь нажал лайк: ответ мог устареть, его перечитает сам `setLiked`.
+            guard writes[target, default: 0] == started, client.auth.currentUser?.id == me else { return }
+            var current = cache[target] ?? EngagementSummary()
+            if let likes {
+                current.likes = likes.count
+                current.isLiked = likes.contains { $0.userID == me }
+                likesByID[target.id] = likes.count
             }
+            if let comments { current.comments = comments.count }
+            // Нет сети: счётчики появятся при следующем показе.
+            guard likes != nil || comments != nil else { return }
+            cache[target] = current
+            revision += 1
         }
     }
 
@@ -65,17 +91,12 @@ final class CloudEngagementRepository: EngagementRepository {
 
     private struct Counted: Decodable {}
 
-    /// Лайки под подборками и отзывами автора: два запроса только со счётом, без строк.
+    /// Лайки под подборками автора: запрос только со счётом, без строк.
     func totalLikes(ofUser id: UUID) async -> Int {
-        let client = client
-        async let collections = try? client.from("collection_likes")
+        let response = try? await client.from("collection_likes")
             .select("collection_id, collections!inner(owner_id)", head: true, count: .exact)
-            .eq("collections.owner_id", value: id).execute().count
-        async let reviews = try? client.from("review_likes")
-            .select("review_id, reviews!inner(author_id)", head: true, count: .exact)
-            .eq("reviews.author_id", value: id).execute().count
-        let (c, r) = await (collections, reviews)
-        return (c ?? 0) + (r ?? 0)
+            .eq("collections.owner_id", value: id).execute()
+        return response?.count ?? 0
     }
 
     // MARK: Лайки
@@ -105,6 +126,8 @@ final class CloudEngagementRepository: EngagementRepository {
         current.isLiked = liked
         current.likes = max(0, current.likes + (liked ? 1 : -1))
         cache[target] = current
+        likesByID[target.id] = current.likes
+        writes[target, default: 0] += 1
         revision += 1
         let n = names(target)
         do {
@@ -115,7 +138,11 @@ final class CloudEngagementRepository: EngagementRepository {
             } else {
                 try await client.from(n.likes).delete().eq("user_id", value: user.id).eq(n.column, value: target.id).execute()
             }
+            // Чужие лайки, поставленные за это время, тоже должны быть видны.
+            writes[target, default: 0] += 1
+            load(target)
         } catch {
+            writes[target, default: 0] += 1
             load(target)
             throw Self.map(error)
         }
@@ -127,7 +154,8 @@ final class CloudEngagementRepository: EngagementRepository {
         struct Author: Decodable {
             let username: String
             let displayName: String
-            enum CodingKeys: String, CodingKey { case username, displayName = "display_name" }
+            let avatarPath: String?
+            enum CodingKeys: String, CodingKey { case username, displayName = "display_name", avatarPath = "avatar_path" }
         }
         let id: UUID
         let authorID: UUID
@@ -144,14 +172,15 @@ final class CloudEngagementRepository: EngagementRepository {
         let n = names(target)
         do {
             let rows: [CommentRow] = try await client.from(n.comments)
-                .select("*, profiles!\(n.comments)_author_id_fkey(username, display_name)")
+                .select("*, profiles!\(n.comments)_author_id_fkey(username, display_name, avatar_path)")
                 .eq(n.column, value: target.id).order("created_at", ascending: true).limit(500).execute().value
             return rows.map { r in
                 let username = r.profiles?.username ?? "user"
                 let name = r.profiles?.displayName ?? ""
                 return PostComment(
                     id: r.id, postID: target.id, authorID: r.authorID, authorUsername: username,
-                    authorName: name.isEmpty ? username : name, text: r.body, createdAt: r.createdAt)
+                    authorName: name.isEmpty ? username : name, text: r.body, createdAt: r.createdAt,
+                    avatarURL: r.profiles?.avatarPath.flatMap { try? client.storage.from("avatars").getPublicURL(path: $0) })
             }
         } catch { throw Self.map(error) }
     }

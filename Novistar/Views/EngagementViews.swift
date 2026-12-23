@@ -1,13 +1,16 @@
 import SwiftUI
 
-// MARK: - Лайки, комментарии и репост
+// MARK: - Лайки и комментарии
 
-/// Ряд под отзывом или подборкой: лайк, комментарии и (у чужого) репост. Счётчики берутся из кэша и догружаются.
+/// Ряд под подборкой: лайк и комментарии. Показывает кэш и при каждом появлении перечитывает сервер.
 struct EngagementBar: View {
     let target: EngagementTarget
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
     @State private var showComments = false
+    /// Отклик только на нажатие: смена `isLiked` после загрузки с сервера не должна вибрировать.
+    @State private var likeTaps = 0
+    @State private var unlikeTaps = 0
 
     var body: some View {
         _ = dependencies.engagement.revision
@@ -23,7 +26,8 @@ struct EngagementBar: View {
                 .font(.title3).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .sensoryFeedback(trigger: summary.isLiked) { _, now in now ? .success : .impact(weight: .light) }
+            .sensoryFeedback(.success, trigger: likeTaps)
+            .sensoryFeedback(.impact(weight: .light), trigger: unlikeTaps)
             .accessibilityLabel(summary.isLiked ? "Unlike" : "Like")
             .accessibilityValue("\(summary.likes)")
             Button { showComments = true } label: {
@@ -38,12 +42,14 @@ struct EngagementBar: View {
             .accessibilityValue("\(summary.comments)")
             Spacer()
         }
+        .task(id: target) { dependencies.engagement.reload(target) }
         .sheet(isPresented: $showComments) { TargetCommentsSheet(target: target) }
     }
 
     private func toggleLike(_ summary: EngagementSummary) {
         guard let me = session.currentUser else { return }
         let liked = !summary.isLiked
+        if liked { likeTaps += 1 } else { unlikeTaps += 1 }
         Task {
             do { try await dependencies.engagement.setLiked(liked, target, as: me) } catch {
                 ToastCenter.shared.show(userMessage(for: error))
@@ -53,14 +59,19 @@ struct EngagementBar: View {
 
 }
 
-/// Окно комментариев к отзыву или подборке.
+/// Окно комментариев к подборке: всплывает на полэкрана, свайпом вверх раскрывается почти целиком.
+/// Полупрозрачное и без затемнения — подборка под ним остаётся видна.
 struct TargetCommentsSheet: View {
     let target: EngagementTarget
+    /// Не `.large`: на весь экран система делает окно непрозрачным и отодвигает страницу назад.
+    private static let tall = PresentationDetent.fraction(0.93)
 
     var body: some View {
         ViewModelHost(make: { $0.makeTargetCommentsViewModel(target) }) { Content(model: $0) }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.medium, Self.tall])
             .presentationDragIndicator(.visible)
+            .presentationBackgroundInteraction(.enabled(upThrough: Self.tall))
+            .presentationBackground { Rectangle().fill(.ultraThinMaterial).opacity(0.9) }
     }
 
     private struct Content: View {
@@ -81,7 +92,7 @@ struct TargetCommentsSheet: View {
                                 "No comments yet", systemImage: "bubble.right", description: Text("Be the first to comment."))
                         } else {
                             List(model.comments) { comment in
-                                row(comment).swipeActions {
+                                row(comment).listRowBackground(Color.clear).swipeActions {
                                     if model.canDelete(comment) {
                                         Button("Delete", systemImage: "trash", role: .destructive) {
                                             Task { await model.delete(comment) }
@@ -90,22 +101,25 @@ struct TargetCommentsSheet: View {
                                 }
                             }
                             .listStyle(.plain)
+                            .scrollContentBackground(.hidden)
                             .scrollDismissesKeyboard(.interactively)
                         }
                     }
                 }
                 .navigationTitle("Comments")
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
                 .safeAreaInset(edge: .bottom) { inputBar }
                 .errorAlert($model.errorMessage)
+                .modifier(ClearNavigationBackground())
             }
             .task { await model.load() }
         }
 
         private func row(_ comment: PostComment) -> some View {
             HStack(alignment: .top, spacing: 10) {
-                AvatarView(name: comment.authorName, size: 34)
+                avatar(comment)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(comment.authorName).font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -118,12 +132,21 @@ struct TargetCommentsSheet: View {
             .accessibilityElement(children: .combine)
         }
 
+        private func avatar(_ comment: PostComment) -> some View {
+            RemoteImage(url: comment.avatarURL) {
+                AvatarView(name: comment.authorName, imageData: comment.avatarData, size: 34)
+            }
+            .frame(width: 34, height: 34)
+            .clipShape(Circle())
+            .accessibilityHidden(true)
+        }
+
         private var inputBar: some View {
             HStack(alignment: .bottom, spacing: 10) {
                 TextField("Add a comment", text: $model.draft, axis: .vertical)
                     .lineLimit(1...5)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 Button { Task { await model.send() } } label: {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
                 }
@@ -131,7 +154,17 @@ struct TargetCommentsSheet: View {
                 .accessibilityLabel("Send comment")
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(.bar)
+        }
+    }
+}
+
+/// Без этого NavigationStack в окне заливает его сплошным серым поверх размытия.
+private struct ClearNavigationBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.containerBackground(.clear, for: .navigation)
+        } else {
+            content
         }
     }
 }
@@ -176,11 +209,9 @@ struct ReviewMovieFrame: View {
     }
 }
 
-/// Оценка или отзыв в списке «Reviews» профиля: рамка с фильмом, ниже текст (если есть) и лайки, комментарии, репост.
+/// Оценка или отзыв в списке «Reviews» профиля: рамка с фильмом, ниже текст (если есть) и давность.
 struct ReviewCard: View {
     let review: Review
-    @Environment(AppDependencies.self) private var dependencies
-    @Environment(AppSession.self) private var session
 
     private var snapshot: MovieSnapshot {
         MovieSnapshot(movieID: review.movieID, title: review.movieTitle, year: review.year, posterPath: review.posterPath)
@@ -193,10 +224,6 @@ struct ReviewCard: View {
                 Text(review.text).font(.body).fixedSize(horizontal: false, vertical: true)
             }
             Text(PostRules.ageText(of: review.updatedAt)).font(.caption).foregroundStyle(.secondary)
-            // Лайки и комментарии есть только у отзывов с текстом: оценка без текста — просто рамка.
-            if !review.text.isEmpty, let author = review.author {
-                EngagementBar(target: .review(id: review.id, authorID: author.id))
-            }
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -8,6 +8,8 @@ struct RootView: View {
     @State private var linked: LinkedTitle?
     @State private var linkedCollection: LinkedCollection?
     @State private var linkedUser: LinkedUser?
+    /// Код комнаты из ссылки: вход выполняется после авторизации.
+    @State private var linkedRoom: String?
 
     var body: some View {
         Group {
@@ -16,6 +18,12 @@ struct RootView: View {
                     .fullScreenCover(item: $linked) { LinkedTitleScreen(title: $0) }
                     .fullScreenCover(item: $linkedCollection) { LinkedCollectionScreen(link: $0) }
                     .fullScreenCover(item: $linkedUser) { LinkedUserScreen(link: $0) }
+                    .task(id: linkedRoom) {
+                        guard let code = linkedRoom, let rooms = dependencies.rooms else { return }
+                        linkedRoom = nil
+                        // Отдельная задача: смена `linkedRoom` не должна отменить вход.
+                        Task { await rooms.join(code: code) }
+                    }
             } else {
                 AuthView()
             }
@@ -26,7 +34,9 @@ struct RootView: View {
         // Облачный режим: при запуске сверяем сессию и профиль с сервером.
         .task { await session.refreshFromCloud() }
         .onOpenURL { url in
-            if let id = TitleLink.movieID(from: url) {
+            if let code = TitleLink.roomCode(from: url) {
+                linkedRoom = code
+            } else if let id = TitleLink.movieID(from: url) {
                 linked = LinkedTitle(id: id)
             } else if let link = TitleLink.collection(from: url) {
                 linkedCollection = link
@@ -57,7 +67,7 @@ struct MainTabView: View {
         ) {
             // Всё одноцветное, и меню тоже.
             FeedView().tint(Color.primary).tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
-            DiscoverTab().tint(Color.primary).tabItem { Label("Discover", systemImage: "sparkles.rectangle.stack") }.tag(Tab.discover)
+            DiscoverTab().tint(Color.primary).tabItem { Label("Discovery", systemImage: "sparkles.rectangle.stack") }.tag(Tab.discover)
             CollectionsView().tint(Color.primary).tabItem { Label("Collections", systemImage: "square.grid.2x2") }.tag(Tab.collections)
             SearchTab(focusTick: searchFocusTick).tint(Color.primary)
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
@@ -67,6 +77,16 @@ struct MainTabView: View {
         .modifier(MinimizingTabBar())
         // В Discover снизу свои кнопки: подсказка с «Change» не должна их закрывать.
         .overlay(alignment: .bottom) { ToastHost(bottom: tab == .discover ? 165 : 100) }
+        .overlay(alignment: .top) {
+            if let rooms = dependencies.rooms { RoomInviteBanner(center: rooms) }
+        }
+        .onChange(of: dependencies.rooms?.openTick) { _, _ in tab = .discover }
+        // Опрос комнаты и приглашений, пока приложение на экране.
+        .task(id: session.currentUser?.id) {
+            dependencies.rooms?.reset()
+            guard session.currentUser != nil else { return }
+            await dependencies.rooms?.watch { UIApplication.shared.applicationState == .active }
+        }
         // Подборки других людей и свои с другого устройства: обновляем при возврате в приложение и при открытии вкладки.
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, let me = session.currentUser else { return }

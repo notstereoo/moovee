@@ -1,6 +1,6 @@
 import Foundation
 
-/// Комментарии под отзывом или подборкой.
+/// Комментарии под подборкой.
 @MainActor @Observable
 final class TargetCommentsViewModel {
     enum Phase: Equatable { case loading, loaded, failed(String) }

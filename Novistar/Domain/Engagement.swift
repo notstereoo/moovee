@@ -1,32 +1,30 @@
 import Foundation
 
-/// То, под чем можно ставить лайки и писать комментарии: отзыв или подборка. Владелец нужен для прав и репостов.
+/// То, под чем можно ставить лайки и писать комментарии: подборка. Владелец нужен для прав.
 enum EngagementTarget: Hashable, Sendable {
-    case review(id: UUID, authorID: UUID)
     case collection(id: UUID, ownerID: UUID)
 
     var id: UUID {
         switch self {
-        case .review(let id, _), .collection(let id, _): id
+        case .collection(let id, _): id
         }
     }
 
     var ownerID: UUID {
         switch self {
-        case .review(_, let owner), .collection(_, let owner): owner
+        case .collection(_, let owner): owner
         }
     }
-
 }
 
-/// Сводка под отзывом или подборкой.
+/// Сводка под подборкой.
 struct EngagementSummary: Equatable, Sendable {
     var likes = 0
     var isLiked = false
     var comments = 0
 }
 
-/// Лайки и комментарии к отзывам и подборкам, счётчики репостов. Сводка читается мгновенно из кэша,
+/// Лайки и комментарии подборок. Сводка читается мгновенно из кэша,
 /// а недостающее подгружается в фоне (после загрузки растёт `revision`).
 @MainActor
 protocol EngagementRepository: AnyObject {
@@ -36,11 +34,13 @@ protocol EngagementRepository: AnyObject {
     func setLiked(_ liked: Bool, _ target: EngagementTarget, as user: UserAccount) async throws
     func comments(for target: EngagementTarget, as user: UserAccount) async throws -> [PostComment]
     func addComment(_ text: String, to target: EngagementTarget, as user: UserAccount) async throws
-    /// Удалить может автор комментария или владелец отзыва/подборки.
+    /// Удалить может автор комментария или владелец подборки.
     func delete(comment: PostComment, on target: EngagementTarget, as user: UserAccount) async throws
     /// Сводка устарела: перечитать с сервера.
     func reload(_ target: EngagementTarget)
-    /// Сколько лайков набрали подборки и отзывы пользователя (для профиля).
+    /// Свежее число лайков подборки, если оно уже известно: карточки в списках не отстают от страницы подборки.
+    func knownLikes(_ id: UUID) -> Int?
+    /// Сколько лайков набрали подборки пользователя (для профиля).
     func totalLikes(ofUser id: UUID) async -> Int
 }
 
@@ -71,7 +71,7 @@ final class LocalEngagementRepository: EngagementRepository {
         thread[target.id, default: []].append(
             PostComment(
                 id: UUID(), postID: target.id, authorID: user.id, authorUsername: user.username,
-                authorName: user.shownName, text: clean, createdAt: .now))
+                authorName: user.shownName, text: clean, createdAt: .now, avatarData: user.avatarData))
         revision += 1
     }
 
@@ -81,6 +81,8 @@ final class LocalEngagementRepository: EngagementRepository {
     }
 
     func reload(_ target: EngagementTarget) {}
+
+    func knownLikes(_ id: UUID) -> Int? { likes[id]?.count }
 
     func totalLikes(ofUser id: UUID) async -> Int { 0 }
 }

@@ -8,6 +8,7 @@ import { DEMO_MODE, demoProfile } from "@/lib/demo";
 import { USERNAME_KEY } from "@/lib/sessionLocal";
 import { createClient } from "@/lib/supabase/client";
 import { useLogoEmojiBurst } from "./LogoEmojiBurst";
+import { RoomInviteBanner } from "./RoomInviteBanner";
 import { ThemeToggle } from "./ThemeToggle";
 import { ToastHost } from "./Toast";
 
@@ -160,6 +161,7 @@ export function AppChrome({ demo = false }: { demo?: boolean }) {
         </div>
       </nav>
       <ToastHost />
+      <RoomInviteBanner />
       {logoBurstLayer}
     </>
   );

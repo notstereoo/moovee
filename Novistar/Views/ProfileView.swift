@@ -225,7 +225,8 @@ private struct ProfileContent: View {
 
     @ViewBuilder
     private var homeContent: some View {
-        FavoritesCollectionCard(user: user, movies: model.favorites, people: model.favoritePeople, isMe: model.isMe)
+        FavoritesLink(
+            user: user, films: model.favorites.count, people: model.favoritePeople.count + model.favoriteDirectors.count)
         sectionPicker
         switch section {
         case .collections: collectionsSection

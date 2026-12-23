@@ -266,3 +266,17 @@ final class SecurityTests: XCTestCase {
         XCTAssertNil(store.data(for: "k"))
     }
 }
+
+final class RoomLinkTests: XCTestCase {
+    func testRoomLinksRoundTrip() {
+        for base in [nil, URL(string: "https://example.com")] {
+            XCTAssertEqual(TitleLink.roomCode(from: TitleLink.url(roomCode: "012345", base: base)), "012345")
+        }
+    }
+
+    func testRejectsBadRoomCodes() {
+        for link in ["novistar://room/12345", "novistar://room/1234567", "novistar://room/12a456", "http://example.com/room/123456"] {
+            XCTAssertNil(TitleLink.roomCode(from: URL(string: link)!))
+        }
+    }
+}

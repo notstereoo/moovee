@@ -435,14 +435,6 @@ final class AppSession {
         pushProfile()
     }
 
-    /// Цвет карточки избранного: сохраняется локально и в облаке.
-    func setFavoritesTheme(_ id: String) throws {
-        guard let user = currentUser else { return }
-        user.favoritesThemeID = id
-        try user.modelContext?.save()
-        pushProfile()
-    }
-
     /// Необратимо удаляет аккаунт и все данные пользователя, затем выходит.
     func deleteAccount(password: String) throws {
         guard let user = currentUser else { return }

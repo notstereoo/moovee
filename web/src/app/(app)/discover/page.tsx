@@ -1,5 +1,5 @@
-import { DiscoverDeck } from "@/components/DiscoverDeck";
+import { DiscoverHome } from "@/components/DiscoverHome";
 
 export default function DiscoverPage() {
-  return <DiscoverDeck />;
+  return <DiscoverHome />;
 }

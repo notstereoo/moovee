@@ -374,7 +374,7 @@ final class RecommendationCenterTests: XCTestCase {
             let ids = FeedSection.sections(series: series).map(\.id)
             let kind = series ? "tv" : "movie"
             XCTAssertEqual(
-                Array(ids.prefix(6)), ["\(kind)-trending", "picks", "collections-for-you", "\(kind)-soon", "community", "actors"])
+                Array(ids.prefix(6)), ["\(kind)-trending", "\(kind)-soon", "community", "picks", "collections-for-you", "actors"])
             XCTAssertTrue(ids.last?.hasPrefix("collections-") == true)
         }
     }

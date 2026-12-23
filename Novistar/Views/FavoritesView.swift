@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Закреплённая коллекция «Favorite movies and actors»: оформлена как обычная подборка — свой градиент,
-/// зеркальные строки фильмов, смена порядка и настройка цвета (для владельца).
+/// Экран «Favorites»: актёры, режиссёры, фильмы и сериалы на обычном системном фоне; владелец меняет порядок.
 struct FavoritesView: View {
     let user: UserAccount
 
@@ -12,14 +11,9 @@ struct FavoritesView: View {
 
 private struct FavoritesContent: View {
     @Bindable var model: ProfileViewModel
-    @State private var showTheme = false
     @State private var rowWidth: CGFloat = 358
     /// Идёт перенос элемента зажатием: прокрутка на это время отключается.
     @State private var isDragging = false
-
-    @Environment(\.colorScheme) private var scheme
-    /// Текст прямо на градиенте: чёрный в светлой теме, белый в тёмной.
-    private var onGradient: Color { scheme == .light ? .black : .white }
 
     var body: some View {
         let movies = model.favoriteMovies
@@ -55,24 +49,10 @@ private struct FavoritesContent: View {
             .padding(.bottom, 24)
         }
         .scrollDisabled(isDragging)
-        .background {
-            let theme = model.favoritesTheme
-            LinearGradient(colors: [theme.top, theme.bottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-        }
+        .background(Color(.systemBackground).ignoresSafeArea())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .softTopEdge()
-        .toolbar {
-            if model.isMe {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button("Edit", systemImage: "pencil") { showTheme = true }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityLabel("Collection actions")
-                }
-            }
-        }
-        .sheet(isPresented: $showTheme) { FavoritesThemeEditor(model: model) }
         .errorAlert($model.errorMessage)
     }
 
@@ -134,7 +114,6 @@ private struct FavoritesContent: View {
                     Spacer()
                     Image(systemName: "chevron.right").font(.footnote.weight(.bold)).opacity(0.7)
                 }
-                .foregroundStyle(onGradient)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -155,7 +134,7 @@ private struct FavoritesContent: View {
             VStack(spacing: 8) {
                 PersonAvatar(path: person.profilePath, name: person.name, size: width)
                     .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
-                Text(person.name).font(.footnote.weight(.semibold)).foregroundStyle(onGradient)
+                Text(person.name).font(.footnote.weight(.semibold))
                     .lineLimit(2).multilineTextAlignment(.center)
             }
             .frame(width: width)
@@ -212,51 +191,5 @@ private struct FavoriteMovieRow: View {
         if let y = fav.year ?? movie.year { parts.append(y) }
         if let rt = movie.runtime, rt > 0 { parts.append(movie.isSeries ? "\(rt) min/ep" : "\(rt) min") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-}
-
-/// Настройка цвета коллекции: те же предпросмотр, палитра, «мои цвета» и свой градиент, что у обычных подборок.
-private struct FavoritesThemeEditor: View {
-    let model: ProfileViewModel
-    var body: some View {
-        ViewModelHost(make: { $0.makeEditorViewModel(collection: nil) }) { Content(profile: model, editor: $0) }
-    }
-
-    private struct Content: View {
-        let profile: ProfileViewModel
-        @Bindable var editor: CollectionEditorViewModel
-        @Environment(\.dismiss) private var dismiss
-        @State private var loaded = false
-
-        var body: some View {
-            NavigationStack {
-                Form { ThemeSection(model: editor) }
-                    .navigationTitle("Color")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Save") {
-                                profile.setFavoritesTheme(editor.themeID)
-                                dismiss()
-                            }
-                        }
-                    }
-                    .errorAlert($editor.errorMessage)
-            }
-            .onAppear {
-                guard !loaded else { return }
-                loaded = true
-                editor.title = String(localized: "Favorites")
-                let current = profile.favoritesTheme
-                if CollectionTheme.isCustom(current.id) {
-                    editor.themeID = current.id
-                    editor.customTop = Color(hex: current.baseTop)
-                    editor.customBottom = Color(hex: current.baseBottom)
-                } else {
-                    editor.select(current)
-                }
-            }
-        }
     }
 }

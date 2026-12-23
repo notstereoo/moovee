@@ -72,6 +72,33 @@ enum TitleLink {
         return LinkedCollection(id: id, ownerID: value("owner").flatMap(UUID.init(uuidString:)), editorialKey: "")
     }
 
+    /// Адрес веб-версии из Info.plist (`WEB_BASE_URL`): по нему открываются приглашения в комнату.
+    static var webBase: URL? {
+        let raw = (Bundle.main.object(forInfoDictionaryKey: "WebBaseURL") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return raw.flatMap { $0.hasPrefix("https://") ? URL(string: $0) : nil }
+    }
+
+    /// Приглашение в комнату: `https://…/room/123456`, без веб-адреса — `novistar://room/123456`.
+    static func url(roomCode: String, base: URL?) -> URL {
+        base?.appending(path: "room/\(roomCode)") ?? URL(string: "\(scheme)://room/\(roomCode)")!
+    }
+
+    static func roomCode(from url: URL) -> String? {
+        let linkScheme = url.scheme?.lowercased()
+        let isOwnScheme = linkScheme == scheme
+        guard isOwnScheme || linkScheme == "https" else { return nil }
+        let parts = (isOwnScheme ? [url.host() ?? ""] : []) + url.pathComponents.filter { $0 != "/" }
+        guard parts.count >= 2, parts[parts.count - 2] == "room", let code = parts.last,
+            code.count == RoomRules.codeLength, code.allSatisfy({ $0.isASCII && $0.isNumber })
+        else { return nil }
+        return code
+    }
+
+    static func shareText(roomCode: String, base: URL? = webBase) -> String {
+        "Let’s pick a movie together on Novistar. Room code: \(roomCode)\n\(url(roomCode: roomCode, base: base).absoluteString)"
+    }
+
     /// Ссылка на профиль: `novistar://user/<id>`.
     static func url(userID: UUID) -> URL {
         URL(string: "\(scheme)://user/\(userID.uuidString.lowercased())")!
