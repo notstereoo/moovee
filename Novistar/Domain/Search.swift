@@ -41,8 +41,9 @@ struct RecentSearch: Codable, Hashable, Identifiable {
         RecentSearch(kind: .person, number: person.id, name: person.name, imagePath: person.profilePath)
     }
 
-    static func user(id: UUID, username: String, name: String) -> RecentSearch {
-        RecentSearch(kind: .user, userID: id, name: name, detail: username)
+    /// `imagePath` у пользователя — полная ссылка на аватарку.
+    static func user(id: UUID, username: String, name: String, avatar: URL? = nil) -> RecentSearch {
+        RecentSearch(kind: .user, userID: id, name: name, detail: username, imagePath: avatar?.absoluteString)
     }
 
     var movie: Movie {

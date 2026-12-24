@@ -208,7 +208,7 @@ struct SearchContent: View {
                 }
             case .user:
                 SearchPersonRow(name: item.name, detail: item.detail.map { "@\($0)" }) {
-                    AvatarView(name: item.name, size: 52)
+                    AvatarView(name: item.name, url: item.imagePath.flatMap { URL(string: $0) }, size: 52)
                 }
             }
         }

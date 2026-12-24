@@ -31,6 +31,16 @@
     "%@ · private" : {
 
     },
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "%@ invited you to a room" : {
 
     },
@@ -77,6 +87,9 @@
     "%lld series" : {
 
     },
+    "%lld swiped" : {
+
+    },
     "%lld. %@" : {
 
     },
@@ -96,10 +109,19 @@
     "%lld+ and up" : {
 
     },
+    "∞" : {
+
+    },
     "000000" : {
 
     },
     "1 series" : {
+
+    },
+    "2 hours" : {
+
+    },
+    "3 hours" : {
 
     },
     "3 in a row — you're cooking" : {
@@ -118,6 +140,9 @@
 
     },
     "50 swipes — legend mode" : {
+
+    },
+    "90 min" : {
 
     },
     "A collection can hold up to %lld movies." : {
@@ -171,7 +196,7 @@
     "Add Director to Favorites" : {
 
     },
-    "Add movies from the feed and search with the plus button." : {
+    "Add movies" : {
 
     },
     "Add to Favorites" : {
@@ -207,6 +232,9 @@
     "All Saved" : {
 
     },
+    "Already added" : {
+
+    },
     "An account with this email already exists." : {
 
     },
@@ -214,6 +242,9 @@
 
     },
     "Any" : {
+
+    },
+    "Any time" : {
 
     },
     "Apply ✨" : {
@@ -267,6 +298,9 @@
     "Card view" : {
 
     },
+    "Cards per person" : {
+
+    },
     "Cast" : {
 
     },
@@ -297,6 +331,9 @@
     "Choose poster from a movie…" : {
 
     },
+    "Choose your collections now. Others add theirs after Start." : {
+
+    },
     "Choosing" : {
 
     },
@@ -310,6 +347,9 @@
 
     },
     "Clear image cache" : {
+
+    },
+    "Clear search" : {
 
     },
     "Close" : {
@@ -399,6 +439,9 @@
     "Could not save to the cloud. Check your connection." : {
 
     },
+    "Couldn’t load more movies. Trying again…" : {
+
+    },
     "Couldn’t load the deck" : {
 
     },
@@ -462,9 +505,6 @@
     "Description" : {
 
     },
-    "Details" : {
-
-    },
     "Directors" : {
 
     },
@@ -472,6 +512,9 @@
 
     },
     "Done" : {
+
+    },
+    "Done · %lld" : {
 
     },
     "Drag to reposition. Use the slider to zoom." : {
@@ -510,10 +553,16 @@
     "Everyone" : {
 
     },
+    "Everyone adds movies from their own collections after Start." : {
+
+    },
     "Everyone agreed on %lld movies" : {
 
     },
     "Everyone agreed!" : {
+
+    },
+    "Everyone swipes the same feed, picked by these filters." : {
 
     },
     "Expand description" : {
@@ -552,7 +601,10 @@
     "Find movies and build collections" : {
 
     },
-    "Finish now" : {
+    "Finish" : {
+
+    },
+    "Finish for all" : {
 
     },
     "Follow" : {
@@ -573,10 +625,22 @@
     "Genres" : {
 
     },
+    "Genres are still loading" : {
+
+    },
     "Give a rating from 1 to 10." : {
 
     },
+    "Guests can invite friends" : {
+
+    },
     "Home" : {
+
+    },
+    "Host’s choice" : {
+
+    },
+    "I’m done" : {
 
     },
     "In the room" : {
@@ -613,13 +677,7 @@
     "Language" : {
 
     },
-    "Leave" : {
-
-    },
     "Leave room" : {
-
-    },
-    "Leave the room?" : {
 
     },
     "Length" : {
@@ -667,6 +725,9 @@
     "Mode" : {
 
     },
+    "Month" : {
+
+    },
     "more" : {
 
     },
@@ -700,12 +761,6 @@
     "Movies in the catalog are unaffected, but the collection will be gone for good." : {
 
     },
-    "Movies you have watched" : {
-
-    },
-    "Movies you save" : {
-
-    },
     "Movies you save for later" : {
 
     },
@@ -736,6 +791,12 @@
     "New collection" : {
 
     },
+    "New round" : {
+
+    },
+    "New search" : {
+
+    },
     "Newest" : {
 
     },
@@ -745,9 +806,6 @@
     "Nice" : {
 
     },
-    "No" : {
-
-    },
     "No added collections" : {
 
     },
@@ -755,6 +813,9 @@
 
     },
     "No collections yet. Add movies with the search above, or skip." : {
+
+    },
+    "No collections yet. You can add movies with search after Start." : {
 
     },
     "No comments yet" : {
@@ -784,6 +845,12 @@
     "No internet connection. Check your network and try again." : {
 
     },
+    "No more movies for these filters. Tap Finish to see the results." : {
+
+    },
+    "No movies here yet" : {
+
+    },
     "No movies with these genres" : {
 
     },
@@ -806,6 +873,9 @@
 
     },
     "Nobody found" : {
+
+    },
+    "Nobody liked anything this time." : {
 
     },
     "Not added" : {
@@ -836,6 +906,9 @@
 
     },
     "Nothing hidden" : {
+
+    },
+    "Nothing matches these filters. Try other ones." : {
 
     },
     "Nothing pinned — your newest %lld collections are shown." : {
@@ -1060,6 +1133,9 @@
     "Reset" : {
 
     },
+    "Reset filters" : {
+
+    },
     "Reset history" : {
 
     },
@@ -1085,6 +1161,9 @@
 
     },
     "Room not found. Check the code." : {
+
+    },
+    "Room settings" : {
 
     },
     "Rooms" : {
@@ -1135,6 +1214,9 @@
     "Search any movie or series" : {
 
     },
+    "Search failed" : {
+
+    },
     "Search in All Saved" : {
 
     },
@@ -1147,7 +1229,13 @@
     "Search movies" : {
 
     },
+    "Search movies and series" : {
+
+    },
     "Search movies, series and people" : {
+
+    },
+    "Search the catalog or pick from your collections" : {
 
     },
     "Seasons" : {
@@ -1184,6 +1272,9 @@
 
     },
     "Show" : {
+
+    },
+    "Show %@" : {
 
     },
     "Show compact list" : {
@@ -1231,9 +1322,6 @@
     "Start voting now" : {
 
     },
-    "Stay" : {
-
-    },
     "Stills" : {
 
     },
@@ -1264,6 +1352,9 @@
     "Tap the heart on an actor's page to add them here." : {
 
     },
+    "That’s all" : {
+
+    },
     "The author made this collection private." : {
 
     },
@@ -1277,6 +1368,9 @@
 
     },
     "The comment is too long." : {
+
+    },
+    "The host can start a new round" : {
 
     },
     "The most votes" : {
@@ -1312,6 +1406,9 @@
     "This collection has no movies yet." : {
 
     },
+    "This collection is full" : {
+
+    },
     "This collection is not available." : {
 
     },
@@ -1325,6 +1422,9 @@
 
     },
     "This profile is private" : {
+
+    },
+    "This room has already started." : {
 
     },
     "This room is full (10 people)." : {
@@ -1478,9 +1578,6 @@
     "Visible only to you." : {
 
     },
-    "Voting in this room has already started." : {
-
-    },
     "Voting starts when everyone is ready." : {
 
     },
@@ -1494,6 +1591,9 @@
 
     },
     "Watched" : {
+
+    },
+    "Week" : {
 
     },
     "What are we watching?" : {
@@ -1517,7 +1617,7 @@
     "Wrong username or password." : {
 
     },
-    "Yes" : {
+    "Year" : {
 
     },
     "You" : {
@@ -1553,6 +1653,9 @@
     "You can't follow yourself." : {
 
     },
+    "You won’t be able to swipe more." : {
+
+    },
     "You’re just voting" : {
 
     },
@@ -1560,6 +1663,9 @@
 
     },
     "Your account, profile, collections, reviews and favorites will be permanently deleted. This cannot be undone." : {
+
+    },
+    "Your choice" : {
 
     },
     "Your collections" : {

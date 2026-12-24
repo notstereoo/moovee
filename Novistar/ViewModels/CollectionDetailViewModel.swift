@@ -66,23 +66,9 @@ final class CollectionDetailViewModel {
         return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
     }
 
-    /// Фильмы, добавленные из ленты, хранят только название и постер. Дозагружаем жанры и длительность.
     func backfillMissingDetails() async {
-        guard catalog.isConfigured, collection.modelContext != nil else { return }
-        var seen = Set<Int>()
-        let missing = collection.items.filter { $0.genres.isEmpty && $0.runtime == nil && seen.insert($0.movieID).inserted }
-        var changed = false
-        for item in missing.prefix(40) {
-            if Task.isCancelled { break }
-            guard let movie = try? await catalog.details(id: item.movieID) else { continue }
-            let names = (movie.genres ?? []).map(\.name).joined(separator: "|")
-            for it in collection.items where it.movieID == item.movieID {
-                it.genres = names
-                it.runtime = movie.runtime
-                changed = true
-            }
-        }
-        if changed { try? collection.modelContext?.save() }
+        guard collection.modelContext != nil else { return }
+        await backfillDetails(of: collection.items, catalog: catalog, limit: 40)
     }
 
     /// Защита от обращения к удалённой модели и от доступа к чужой приватной подборке.

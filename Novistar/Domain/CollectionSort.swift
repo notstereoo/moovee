@@ -101,12 +101,15 @@ enum SavedSort: String, CaseIterable, Identifiable {
     }
 }
 
-func savedItems(_ items: [CollectionItem], kind: SavedKind, sort: SavedSort, query: String) -> [CollectionItem] {
+func savedItems(
+    _ items: [CollectionItem], kind: SavedKind, sort: SavedSort, query: String, filter: SavedFilter = SavedFilter()
+) -> [CollectionItem] {
     let text = query.trimmingCharacters(in: .whitespaces)
     let list = items.filter { item in
         // У сериалов id отрицательный.
         (kind == .all || (kind == .series) == (item.movieID < 0))
             && (text.isEmpty || item.title.localizedStandardContains(text))
+            && filter.matches(item)
     }
     let newest = list.sorted { $0.addedAt > $1.addedAt }
     switch sort {

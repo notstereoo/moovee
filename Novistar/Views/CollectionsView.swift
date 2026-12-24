@@ -241,7 +241,13 @@ private struct SavedMoviesView: View {
     @State private var query = ""
     @State private var showSearch = false
     @FocusState private var searching: Bool
+    @State private var filter = SavedFilter()
+    @State private var showFilters = false
+    @State private var showAdd = false
+    @Environment(AppDependencies.self) private var dependencies
     private let pageSize = 30
+
+    private var target: MovieCollection? { list == .saved ? model.watchLater : model.watched }
 
     init(model: CollectionsViewModel, list: SystemList) {
         self.model = model
@@ -251,21 +257,21 @@ private struct SavedMoviesView: View {
 
     var body: some View {
         let total = model.items(of: list)
-        let all = savedItems(total, kind: kind, sort: sort, query: query).map(Movie.init(item:))
+        let all = savedItems(total, kind: kind, sort: sort, query: query, filter: filter).map(Movie.init(item:))
         let shown = Array(all.prefix(shownCount))
         ScrollView {
             VStack(spacing: 14) {
                 if showSearch { searchField.transition(.move(edge: .top).combined(with: .opacity)) }
                 if total.isEmpty {
-                    ContentUnavailableView(
-                        list.title, systemImage: list.symbol,
-                        description: Text(list == .saved ? "Movies you save" : "Movies you have watched")
-                    ).padding(.top, 60)
+                    AddMoviesPrompt { showAdd = true }.padding(.top, 60)
                 } else {
                     PillPicker(selection: $kind, options: SavedKind.allCases) { Text($0.title) }
                         .padding(.horizontal, 16)
                     if all.isEmpty {
                         Text("Nothing found").foregroundStyle(.secondary).padding(.top, 40)
+                        if filter.isActive {
+                            Button("Reset filters") { filter = SavedFilter() }.font(.subheadline.weight(.semibold))
+                        }
                     } else {
                         MovieGrid(movies: shown, showsSave: true, onAppearCard: { movie in
                             if movie.id == shown.last?.id, shownCount < all.count { shownCount += pageSize }
@@ -284,10 +290,31 @@ private struct SavedMoviesView: View {
         })
         .onChange(of: kind) { shownCount = pageSize }
         .onChange(of: query) { shownCount = pageSize }
+        .onChange(of: filter) { shownCount = pageSize }
+        // Жанры и длительность нужны фильтрам: у сохранённых из ленты и поиска их сначала нет.
+        .task(id: total.count) { await backfillDetails(of: total, catalog: dependencies.catalog, limit: 200) }
+        .sheet(isPresented: $showFilters) {
+            SavedFilterSheet(filter: filter, items: savedItems(total, kind: kind, sort: sort, query: "")) { filter = $0 }
+        }
+        .sheet(isPresented: $showAdd) {
+            if let target { AddMoviesSheet(target: target) }
+        }
         .navigationTitle(list.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showAdd = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add movies")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showFilters = true } label: {
+                    Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                }
+                .disabled(total.isEmpty)
+                .accessibilityLabel("Filters")
+                .accessibilityValue(filter.isActive ? Text("\(filter.activeCount) selected") : Text(""))
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Sort", selection: $sort) {

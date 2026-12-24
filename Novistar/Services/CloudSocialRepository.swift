@@ -31,6 +31,7 @@ final class CloudSocialRepository: SocialRepository {
 
     func follow(_ followee: UserAccount, as user: UserAccount) throws {
         try local.follow(followee, as: user)
+        directory.followWrites += 1
         let row = Row(followerID: user.id, followeeID: followee.id), client = client
         push(me: user.id) {
             try await client.from("follows").upsert(row, ignoreDuplicates: true).execute()
@@ -39,6 +40,7 @@ final class CloudSocialRepository: SocialRepository {
 
     func unfollow(_ followee: UserAccount, as user: UserAccount) throws {
         try local.unfollow(followee, as: user)
+        directory.followWrites += 1
         let me = user.id, other = followee.id, client = client
         push(me: me) {
             try await client.from("follows").delete().eq("follower_id", value: me).eq("followee_id", value: other).execute()
@@ -46,7 +48,7 @@ final class CloudSocialRepository: SocialRepository {
     }
 
     private func push(me: UUID, _ operation: @escaping @Sendable () async throws -> Void) {
-        Task {
+        directory.enqueue { [directory] in
             do { try await operation() } catch {
                 ToastCenter.shared.show(String(localized: "Could not save to the cloud. Check your connection."))
                 await directory.syncMyFollows(me: me)

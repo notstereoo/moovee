@@ -12,6 +12,9 @@ final class RoomCenter {
     private(set) var isBusy = false
     /// Растёт, когда нужно показать вкладку Discovery (вошли по ссылке или приглашению).
     private(set) var openTick = 0
+    /// Подборки, которые создатель отметил в настройках: добавятся сами после «Start».
+    private(set) var hostCollectionIDs: Set<UUID> = []
+    @ObservationIgnored private var hostPicks: [Movie] = []
 
     @ObservationIgnored private let client: SupabaseClient
     @ObservationIgnored private var roomID: UUID?
@@ -56,6 +59,8 @@ final class RoomCenter {
         room = nil
         voted = []
         friends = []
+        hostCollectionIDs = []
+        hostPicks = []
     }
 
     func refresh() async {
@@ -75,6 +80,8 @@ final class RoomCenter {
                 if wasShown { ToastCenter.shared.show(String(localized: "The room was closed.")) }
                 return
             }
+            // Новый раунд: прошлые свайпы не должны прятать карточки.
+            if state.status == .lobby { voted = [] }
             state.deck.removeAll { voted.contains($0.id) }
             if room != state { room = state }
         } catch {
@@ -207,17 +214,174 @@ final class RoomCenter {
         guard let roomID else { return }
         voted.insert(movie.id)
         room?.deck.removeAll { $0.id == movie.id }
-        let previous = lastVote, client = client
+        let client = client
         let params = VoteParams(room: roomID, type: movie.mediaType, id: movie.tmdbID, liked: liked)
-        lastVote = Task { [weak self] in
-            await previous?.value
+        enqueue { [weak self] in
             do {
                 try await client.rpc("vote_room", params: params).execute()
             } catch {
                 self?.voted.remove(movie.id)
                 ToastCenter.shared.show(String(localized: "Your vote wasn’t sent. Swipe again."))
             }
+        }
+    }
+
+    /// Вернуть последнюю карточку.
+    func unvote(_ movie: RoomMovie) {
+        guard let roomID else { return }
+        voted.remove(movie.id)
+        room?.deck.removeAll { $0.id == movie.id }
+        room?.deck.insert(movie, at: 0)
+        let client = client
+        let params = CardParams(room: roomID, type: movie.mediaType, id: movie.tmdbID)
+        enqueue {
+            do {
+                try await client.rpc("unvote_room", params: params).execute()
+            } catch {
+                ToastCenter.shared.show(String(localized: "Could not reach the room. Check your connection."))
+            }
+        }
+    }
+
+    /// Запросы о карточках идут строго по порядку, после каждого — свежее состояние.
+    private func enqueue(_ work: @escaping () async -> Void) {
+        let previous = lastVote
+        lastVote = Task { [weak self] in
+            await previous?.value
+            await work()
             await self?.refresh()
         }
+    }
+
+    private struct CardParams: Encodable {
+        let room: UUID
+        let type: String
+        let id: Int
+        enum CodingKeys: String, CodingKey { case room = "p_room", type = "p_type", id = "p_id" }
+    }
+
+    /// «Я всё»: сначала доходят отправленные голоса.
+    func finish() async {
+        guard let roomID else { return }
+        await lastVote?.value
+        await attempt {
+            try await client.rpc("finish_swiping", params: ["p_room": roomID]).execute()
+            await refresh()
+        }
+    }
+
+    // MARK: Общая лента
+
+    private struct SettingsParams: Encodable {
+        let room: UUID
+        let mode: String
+        let filter: DiscoverFilter
+        let cardLimit: Int?
+        let guestsInvite: Bool
+        enum CodingKeys: String, CodingKey {
+            case room = "p_room", mode = "p_mode", filter = "p_filter"
+            case cardLimit = "p_card_limit", guestsInvite = "p_guests_invite"
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var values = encoder.container(keyedBy: CodingKeys.self)
+            try values.encode(room, forKey: .room)
+            try values.encode(mode, forKey: .mode)
+            try values.encode(filter, forKey: .filter)
+            // Пустой лимит передаётся явно: без него сервер не найдёт функцию.
+            try values.encode(cardLimit, forKey: .cardLimit)
+            try values.encode(guestsInvite, forKey: .guestsInvite)
+        }
+    }
+
+    func saveSettings(
+        mode: RoomState.Mode, filter: DiscoverFilter, cardLimit: Int?, guestsInvite: Bool,
+        collectionIDs: Set<UUID>, picks: [Movie]
+    ) async {
+        guard let roomID else { return }
+        hostCollectionIDs = collectionIDs
+        hostPicks = picks
+        await attempt {
+            try await client.rpc(
+                "set_room_settings",
+                params: SettingsParams(
+                    room: roomID, mode: mode.rawValue, filter: filter, cardLimit: cardLimit, guestsInvite: guestsInvite)
+            ).execute()
+            await refresh()
+        }
+    }
+
+    /// «Start»: по настройкам — общая лента или подборки (по умолчанию лента).
+    func start(catalog: any MovieCatalog) async {
+        if room?.mode == .collections {
+            await advance()
+            if room?.status == .picking, !hostPicks.isEmpty {
+                await submit(picks: Array(hostPicks.prefix(RoomRules.maxPicks)))
+            }
+        } else {
+            await startSwipe(room?.settingsFilter ?? DiscoverFilter(), catalog: catalog)
+        }
+    }
+
+    /// Новый раунд в той же комнате.
+    func restart() async {
+        guard let roomID else { return }
+        await attempt {
+            try await client.rpc("restart_room", params: ["p_room": roomID]).execute()
+            await refresh()
+        }
+    }
+
+    private struct DeckPage: Encodable {
+        let room: UUID
+        var filter: DiscoverFilter?
+        let page: Int
+        let movies: [RoomMovie]
+        enum CodingKeys: String, CodingKey { case room = "p_room", filter = "p_filter", page = "p_page", movies = "p_movies" }
+    }
+
+    /// Одна страница каталога для общей ленты.
+    private func deckPage(
+        _ filter: DiscoverFilter, page: Int, catalog: any MovieCatalog
+    ) async throws -> (movies: [RoomMovie], totalPages: Int) {
+        let result = try await catalog.discover(filter, page: page)
+        let excluded = Set(filter.excludedGenres ?? [])
+        let movies = result.results
+            .filter { $0.posterPath != nil && excluded.isDisjoint(with: $0.genreIds ?? []) }
+            .map(RoomMovie.init)
+        return (movies, result.totalPages)
+    }
+
+    func startSwipe(_ chosen: DiscoverFilter, catalog: any MovieCatalog) async {
+        guard let roomID else { return }
+        await attempt {
+            let filter = chosen.forRoom
+            // Начинаем не всегда с первой страницы, чтобы ленты не повторялись.
+            var page = Int.random(in: 1...3)
+            var movies = try await deckPage(filter, page: page, catalog: catalog).movies
+            if movies.isEmpty, page > 1 {
+                page = 1
+                movies = try await deckPage(filter, page: page, catalog: catalog).movies
+            }
+            guard !movies.isEmpty else {
+                ToastCenter.shared.show(String(localized: "Nothing matches these filters. Try other ones."))
+                return
+            }
+            try await client.rpc(
+                "start_room_swipe", params: DeckPage(room: roomID, filter: filter, page: page, movies: movies)
+            ).execute()
+            await refresh()
+        }
+    }
+
+    /// Достраивает ленту. `false` — по этим фильтрам фильмы кончились.
+    func extendDeck(catalog: any MovieCatalog) async throws -> Bool {
+        guard let roomID, let filter = room?.filter, let page = room?.nextPage else { return true }
+        let next = try await deckPage(filter, page: page, catalog: catalog)
+        guard page <= next.totalPages else { return false }
+        try await client.rpc("extend_room_deck", params: DeckPage(room: roomID, page: page, movies: next.movies))
+            .execute()
+        await refresh()
+        return true
     }
 }

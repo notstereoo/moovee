@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Crown, Heart, Plus, Share2, X } from "lucide-react";
+import { Check, Crown, Plus, Settings, X } from "lucide-react";
 import { listMyCollections } from "@/lib/collections";
 import { appMediaId, avatarPublicUrl, posterUrl } from "@/lib/media";
 import {
@@ -17,9 +17,20 @@ import {
   type RoomMovie,
   type RoomState,
 } from "@/lib/rooms";
+import {
+  emptyFilter,
+  genreEmoji,
+  genresFor,
+  LANGUAGES,
+  yearBounds,
+  type DiscoverFilter,
+} from "@/lib/discover";
 import { createClient } from "@/lib/supabase/client";
 import { search } from "@/lib/tmdb";
 import type { Collection } from "@/lib/types";
+import { DiscoverTunePanel } from "./DiscoverTunePanel";
+import { RoomBackdrop } from "./RoomBackdrop";
+import { RoomSwipeScreen, startRoomSwipe } from "./RoomSwipe";
 import { toast } from "./Toast";
 import "./rooms.css";
 
@@ -37,6 +48,10 @@ const failed = () => toast("Could not reach the room. Check your connection.");
 export function RoomView({ room, refresh, reset, vote }: Props) {
   const [busy, setBusy] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [settings, setSettings] = useState(false);
+  // Подборки создателя из настроек: добавятся сами после «Start».
+  const [hostCollections, setHostCollections] = useState<string[]>([]);
+  const hostPicks = useRef<RoomMovie[]>([]);
   const isHost = room.host_id === room.me;
 
   async function act(name: string, params: Record<string, unknown>, after = refresh) {
@@ -53,69 +68,258 @@ export function RoomView({ room, refresh, reset, vote }: Props) {
 
   const advance = () => void act("advance_room", { p_room: room.id });
   const leave = () => void act("leave_room", { p_room: room.id }, reset);
+  const restart = () => void act("restart_room", { p_room: room.id });
 
-  async function share() {
-    const url = `${window.location.origin}/room/${room.code}`;
-    const text = `Let’s pick a movie together on Novistar. Room code: ${room.code}`;
+  async function start() {
+    setBusy(true);
     try {
-      if (navigator.share) await navigator.share({ text, url });
-      else {
-        await navigator.clipboard.writeText(`${text}\n${url}`);
-        toast("Invite link copied");
+      if (room.mode === "collections") {
+        await roomRpc("advance_room", { p_room: room.id });
+        if (hostPicks.current.length) {
+          await roomRpc("set_room_picks", { p_room: room.id, p_movies: hostPicks.current.slice(0, ROOM_MAX_PICKS) });
+        }
+      } else if (!(await startRoomSwipe(room.id, room.settings_filter))) {
+        toast("Nothing matches these filters. Try other ones.");
       }
+      await refresh();
     } catch {
-      /* пользователь закрыл окно «Поделиться» */
+      failed();
+    } finally {
+      setBusy(false);
     }
+  }
+
+  // Крестик «раскрывается» в выбор: выйти, закрыть для всех или остаться.
+  const exit = (className: string) => (
+    <div className="room-exit">
+      <button
+        type="button"
+        className={className}
+        aria-label="Leave room"
+        aria-expanded={confirmExit}
+        onClick={() => setConfirmExit(true)}
+      >
+        <X size={20} />
+      </button>
+      {confirmExit ? (
+        <>
+          <button type="button" className="room-exit-scrim" aria-label="Close menu" onClick={() => setConfirmExit(false)} />
+          <div className="room-exit-menu" role="menu">
+            <button type="button" role="menuitem" disabled={busy} onClick={leave}>
+              Leave room
+            </button>
+            {isHost ? (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={busy}
+                onClick={() => void act("close_room", { p_room: room.id }, reset)}
+              >
+                Close room for everyone
+              </button>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+  const done = room.members.find((m) => m.id === room.me)?.done === true;
+  const swiping =
+    !done && (room.status === "swiping" || (room.status === "voting" && room.deck.length > 0));
+
+  // Свайпы — во весь экран, как обычный Discover.
+  if (swiping) {
+    return <RoomSwipeScreen room={room} refresh={refresh} vote={vote} exit={exit("glass-circle")} />;
   }
 
   return (
     <div className="room">
+      <RoomBackdrop
+        genres={room.mode === "collections" ? [] : ((room.settings_filter as Partial<DiscoverFilter> | null)?.genres ?? [])}
+      />
       <header className="room-head">
-        <button type="button" className="room-round" aria-label="Leave room" onClick={() => setConfirmExit(true)}>
-          <X size={20} />
-        </button>
+        {exit("room-round")}
         <div className="room-title">
           <strong>Room</strong>
           <span>{room.code}</span>
         </div>
-        <button type="button" className="room-round" aria-label="Share invite link" onClick={() => void share()}>
-          <Share2 size={19} />
-        </button>
+        {room.status === "lobby" && isHost ? (
+          <button type="button" className="room-round" aria-label="Room settings" onClick={() => setSettings(true)}>
+            <Settings size={20} />
+          </button>
+        ) : (
+          <span className="room-head-space" />
+        )}
       </header>
 
-      {confirmExit ? (
-        <div className="room-confirm" role="dialog" aria-label="Leave the room?">
-          <strong>Leave the room?</strong>
-          <button type="button" className="room-btn danger" disabled={busy} onClick={leave}>
-            Leave
-          </button>
-          {isHost ? (
-            <button
-              type="button"
-              className="room-btn danger"
-              disabled={busy}
-              onClick={() => void act("close_room", { p_room: room.id }, reset)}
-            >
-              Close room for everyone
-            </button>
-          ) : null}
-          <button type="button" className="room-btn dim" onClick={() => setConfirmExit(false)}>
-            Stay
-          </button>
-        </div>
-      ) : null}
 
-      {room.status === "lobby" ? (
-        <Lobby room={room} busy={busy} onStart={advance} onShare={() => void share()} />
-      ) : room.status === "picking" ? (
-        <Picking room={room} busy={busy} act={act} onStartVoting={advance} />
-      ) : room.status === "voting" && room.deck.length > 0 ? (
-        <Voting room={room} vote={vote} />
-      ) : (
-        <Standings room={room} busy={busy} onFinish={advance} onDone={leave} />
-      )}
+      {/* Ключ по этапу: новый экран плавно проявляется. */}
+      <div className="room-stage" key={room.status}>
+        {room.status === "lobby" ? (
+          <Lobby
+            room={room}
+            busy={busy}
+            onStart={() => void start()}
+            onShare={() => void share(room.code)}
+            onSettings={() => setSettings(true)}
+          />
+        ) : room.status === "picking" ? (
+          <Picking room={room} busy={busy} act={act} onStartVoting={advance} />
+        ) : (
+          <Standings room={room} busy={busy} onFinish={advance} onRestart={restart} />
+        )}
+      </div>
+
+      {settings && room.status === "lobby" && isHost ? (
+        <RoomSettings
+          room={room}
+          chosen={hostCollections}
+          onClose={() => setSettings(false)}
+          onSave={(params, ids, picks) => {
+            setHostCollections(ids);
+            hostPicks.current = picks;
+            setSettings(false);
+            void act("set_room_settings", { p_room: room.id, ...params });
+          }}
+        />
+      ) : null}
     </div>
   );
+}
+
+type SettingsParams = {
+  p_mode: "discover" | "collections";
+  p_filter: DiscoverFilter;
+  p_card_limit: number | null;
+  p_guests_invite: boolean;
+};
+
+/** Настройки комнаты (только у создателя): что свайпаем, фильтры или подборки, правила раунда. */
+function RoomSettings({
+  room,
+  chosen,
+  onClose,
+  onSave,
+}: {
+  room: RoomState;
+  chosen: string[];
+  onClose: () => void;
+  onSave: (params: SettingsParams, collectionIds: string[], picks: RoomMovie[]) => void;
+}) {
+  const [mode, setMode] = useState<SettingsParams["p_mode"]>(room.mode ?? "discover");
+  const [limit, setLimit] = useState<number | null>(room.card_limit ?? null);
+  const [guests, setGuests] = useState(room.guests_invite !== false);
+  const [ids, setIds] = useState(chosen);
+  const [collections, setCollections] = useState<CollectionWithItems[]>([]);
+  const [initial] = useState<DiscoverFilter>(() => ({
+    ...emptyFilter(false),
+    ...((room.settings_filter ?? {}) as Partial<DiscoverFilter>),
+  }));
+
+  useEffect(() => {
+    loadMyCollections(room.me).then(setCollections).catch(() => {});
+  }, [room.me]);
+
+  function save(filter: DiscoverFilter) {
+    const unique = new Map<number, RoomMovie>();
+    for (const c of collections.filter((c) => ids.includes(c.id))) {
+      for (const m of c.movies) unique.set(roomMovieId(m), m);
+    }
+    onSave({ p_mode: mode, p_filter: filter, p_card_limit: limit, p_guests_invite: guests }, ids, [...unique.values()]);
+  }
+
+  return (
+    <div className="sheet-scrim" role="dialog" aria-modal="true" aria-label="Room settings">
+      <button type="button" className="sheet-backdrop" aria-label="Close" onClick={onClose} />
+      <div className="sheet-panel room-settings">
+        <div className="sheet-head">
+          <button type="button" className="sheet-link" onClick={onClose}>
+            Cancel
+          </button>
+          <strong>Room settings</strong>
+          <span className="sheet-link" style={{ visibility: "hidden" }}>
+            Cancel
+          </span>
+        </div>
+
+        <div className="room-tabs">
+          <button type="button" aria-pressed={mode === "discover"} onClick={() => setMode("discover")}>
+            New search
+          </button>
+          <button type="button" aria-pressed={mode === "collections"} onClick={() => setMode("collections")}>
+            Collections
+          </button>
+        </div>
+
+        <label className="room-rule">
+          Guests can invite friends
+          <input type="checkbox" checked={guests} onChange={(e) => setGuests(e.target.checked)} />
+        </label>
+
+        {mode === "discover" ? (
+          <div className="room-stage" key="discover">
+            <div className="room-rule">
+              Cards per person
+              <span className="room-limits">
+                {[null, 20, 30, 50].map((n) => (
+                  <button key={n ?? 0} type="button" aria-pressed={limit === n} onClick={() => setLimit(n)}>
+                    {n ?? "∞"}
+                  </button>
+                ))}
+              </span>
+            </div>
+            <DiscoverTunePanel filter={initial} embedded onApply={save} />
+          </div>
+        ) : (
+          <div className="room-stage" key="collections">
+            <p className="room-note">Choose your collections now. Others add theirs after Start.</p>
+            {collections.length === 0 ? (
+              <p className="room-note">No collections yet. You can add movies with search after Start.</p>
+            ) : null}
+            <ul className="room-list">
+              {collections.map((c) => {
+                const on = ids.includes(c.id);
+                return (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      className="room-row"
+                      aria-pressed={on}
+                      onClick={() => setIds((list) => (on ? list.filter((id) => id !== c.id) : [...list, c.id]))}
+                    >
+                      <Thumb path={c.cover_poster_path ?? c.movies[0]?.poster_path} />
+                      <span className="room-row-text">
+                        <strong>{c.title}</strong>
+                        <span className="room-note">{c.movies.length === 1 ? "1 film" : `${c.movies.length} films`}</span>
+                      </span>
+                      {on ? <Check size={22} className="room-ok" /> : <span className="room-empty-check" />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <button type="button" className="room-btn wide" onClick={() => save(initial)}>
+              Save
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+async function share(code: string) {
+  const url = `${window.location.origin}/room/${code}`;
+  const text = `Let’s pick a movie together on Novistar. Room code: ${code}`;
+  try {
+    if (navigator.share) await navigator.share({ text, url });
+    else {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      toast("Invite link copied");
+    }
+  } catch {
+    /* пользователь закрыл окно «Поделиться» */
+  }
 }
 
 function Avatar({ person, size = 44 }: { person: { display_name: string; username: string; avatar_path: string | null }; size?: number }) {
@@ -150,10 +354,85 @@ function Members({ room, note }: { room: RoomState; note?: (m: RoomMember) => { 
   );
 }
 
-function Lobby({ room, busy, onStart, onShare }: { room: RoomState; busy: boolean; onStart: () => void; onShare: () => void }) {
+/** Что выбрал создатель: видно всем в комнате и обновляется вслед за настройками. */
+function ChoiceCard({ room, onEdit }: { room: RoomState; onEdit?: () => void }) {
+  const filter = (room.settings_filter ?? {}) as Partial<DiscoverFilter>;
+  const discover = room.mode !== "collections";
+  const genres = genresFor(filter.series ?? false).filter((g) => filter.genres?.includes(g.id));
+  const years = yearBounds();
+  const lines: [string, string | null | false | undefined][] = [
+    ["Type", filter.series ? "Series" : "Movies"],
+    ["Genres", genres.length === 0 && "Any"],
+    ["Release years", !!(filter.yearFrom || filter.yearTo) && `${filter.yearFrom ?? years.min} – ${filter.yearTo ?? years.max}`],
+    ["Minimum rating", !!filter.minRating && `${Math.round(filter.minRating)}+`],
+    [
+      "Length",
+      !!filter.maxRuntime &&
+        (filter.maxRuntime === 90 ? "Under 90 min" : filter.maxRuntime === 120 ? "Under 2 hours" : "Under 3 hours"),
+    ],
+    ["Language", !!filter.language && (LANGUAGES.find((l) => l.code === filter.language)?.name ?? filter.language)],
+    ["Age rating", !!filter.maxCertification && `Up to ${filter.maxCertification}`],
+    ["Actor", filter.withCastName],
+    ["Cards per person", room.card_limit ? String(room.card_limit) : "∞"],
+  ];
+
+  return (
+    <section className="room-choice">
+      <div className="room-choice-head">
+        <h2>{onEdit ? "Your choice" : "Host’s choice"}</h2>
+        {onEdit ? (
+          <button type="button" className="room-edit" onClick={onEdit}>
+            ✎ Edit
+          </button>
+        ) : null}
+      </div>
+      <strong className="room-choice-source">{discover ? "✨ New search" : "🗂 Collections"}</strong>
+      {discover ? (
+        <>
+          {genres.length ? (
+            <div className="room-choice-genres">
+              {genres.map((g) => (
+                <span key={g.id}>
+                  {genreEmoji(g.id)} {g.name}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <dl>
+            {lines.map(([title, value]) =>
+              value ? (
+                <div key={title}>
+                  <dt>{title}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ) : null,
+            )}
+          </dl>
+        </>
+      ) : (
+        <p className="room-note">Everyone adds movies from their own collections after Start.</p>
+      )}
+    </section>
+  );
+}
+
+function Lobby({
+  room,
+  busy,
+  onStart,
+  onShare,
+  onSettings,
+}: {
+  room: RoomState;
+  busy: boolean;
+  onStart: () => void;
+  onShare: () => void;
+  onSettings: () => void;
+}) {
   const [friends, setFriends] = useState<RoomFriend[]>([]);
   const count = present(room).length;
-
+  const isHost = room.host_id === room.me;
+  const canInvite = isHost || room.guests_invite !== false;
   useEffect(() => {
     roomRpc<RoomFriend[]>("room_friends", { p_room: room.id }).then(setFriends).catch(() => {});
   }, [room.id, count]);
@@ -173,14 +452,21 @@ function Lobby({ room, busy, onStart, onShare }: { room: RoomState; busy: boolea
         <div className="room-code-block">
           <span className="room-note">Room code</span>
           <span className="room-code">{room.code}</span>
-          <button type="button" className="room-btn" onClick={onShare}>
-            Share invite link
-          </button>
+          {canInvite ? (
+            <button type="button" className="room-btn" onClick={onShare}>
+              Share invite link
+            </button>
+          ) : null}
         </div>
-        <h2>
-          In the room · {count} of {ROOM_MAX_MEMBERS}
-        </h2>
-        <Members room={room} />
+        <div className="room-present">
+          <h2>
+            In the room · {count} of {ROOM_MAX_MEMBERS}
+          </h2>
+          <Members room={room} />
+        </div>
+        <ChoiceCard room={room} onEdit={isHost ? onSettings : undefined} />
+        {canInvite ? (
+          <>
         <h2>Invite friends</h2>
         {friends.length === 0 ? (
           <p className="room-note">
@@ -205,6 +491,8 @@ function Lobby({ room, busy, onStart, onShare }: { room: RoomState; busy: boolea
             </li>
           ))}
         </ul>
+          </>
+        ) : null}
       </div>
       <footer className="room-foot">
         {room.host_id === room.me ? (
@@ -416,92 +704,33 @@ function Thumb({ path }: { path: string | null | undefined }) {
   return url ? <img className="room-thumb" src={url} alt="" /> : <span className="room-thumb" />;
 }
 
-function Voting({ room, vote }: { room: RoomState; vote: Props["vote"] }) {
-  const [dx, setDx] = useState(0);
-  const start = useRef<number | null>(null);
-  const movie = room.deck[0];
-  const next = room.deck[1];
-
-  function choose(liked: boolean) {
-    setDx(0);
-    vote(room.id, movie, liked, () => toast("Your vote wasn’t sent. Swipe again."));
-  }
-
-  const chooseRef = useRef(choose);
-  useEffect(() => {
-    chooseRef.current = choose;
-  });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (e.key === "ArrowRight") chooseRef.current(true);
-      if (e.key === "ArrowLeft") chooseRef.current(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const poster = posterUrl(movie.poster_path, "w780");
-  const nextPoster = posterUrl(next?.poster_path, "w780");
-
-  return (
-    <div className="room-body center">
-      <p className="room-note">
-        {room.deck_total - room.deck.length + 1} of {room.deck_total}
-      </p>
-      <div className="room-cards">
-        {next ? <div className="room-card back">{nextPoster ? <img src={nextPoster} alt="" /> : null}</div> : null}
-        <div
-          key={roomMovieId(movie)}
-          className="room-card"
-          style={{
-            transform: `translateX(${dx}px) rotate(${dx / 25}deg)`,
-            boxShadow: dx ? `0 0 40px ${dx > 0 ? "var(--green)" : "var(--red)"}` : undefined,
-          }}
-          onPointerDown={(e) => {
-            start.current = e.clientX;
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            if (start.current !== null) setDx(e.clientX - start.current);
-          }}
-          onPointerUp={() => {
-            start.current = null;
-            if (Math.abs(dx) > 100) choose(dx > 0);
-            else setDx(0);
-          }}
-          onPointerCancel={() => {
-            start.current = null;
-            setDx(0);
-          }}
-        >
-          {poster ? <img src={poster} alt={movie.title} draggable={false} /> : <span>{movie.title}</span>}
-        </div>
-      </div>
-      <h2 className="room-movie-title">
-        <Link href={`/title/${roomMovieId(movie)}`}>{movie.title}</Link>
-      </h2>
-      <p className="room-note">{movie.year}</p>
-      <div className="room-choices">
-        <button type="button" className="room-round big no" aria-label="No" onClick={() => choose(false)}>
-          <X size={28} />
-        </button>
-        <button type="button" className="room-round big yes" aria-label="Yes" onClick={() => choose(true)}>
-          <Heart size={28} fill="currentColor" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Standings({ room, busy, onFinish, onDone }: { room: RoomState; busy: boolean; onFinish: () => void; onDone: () => void }) {
+function Standings({
+  room,
+  busy,
+  onFinish,
+  onRestart,
+}: {
+  room: RoomState;
+  busy: boolean;
+  onFinish: () => void;
+  onRestart: () => void;
+}) {
   const finished = room.status === "finished";
   const voters = room.members.length;
   const unanimous = room.results.filter((m) => m.supporters?.length === voters).length;
-  const winner = finished ? room.results[0] : undefined;
+  const winner = finished ? room.results.find((m) => m.supporters?.length) : undefined;
+  const progress = (m: RoomMember) => {
+    if (room.mode === "discover") {
+      return { text: m.done ? `Done · ${m.swiped ?? 0}` : `${m.swiped ?? 0} swiped`, done: m.done === true };
+    }
+    const over = m.done === true || m.remaining === 0;
+    return { text: over ? "Done" : `${m.remaining} left`, done: over };
+  };
 
   const subtitle = !finished
     ? "Waiting for everyone to finish swiping…"
+    : !winner
+    ? "Nobody liked anything this time."
     : unanimous === 1
       ? "Everyone agreed!"
       : unanimous > 1
@@ -526,10 +755,7 @@ function Standings({ room, busy, onFinish, onDone }: { room: RoomState; busy: bo
           <p className="room-note">{subtitle}</p>
         </div>
         {!finished ? (
-          <Members
-            room={room}
-            note={(m) => ({ text: m.remaining === 0 ? "Done" : `${m.remaining} left`, done: m.remaining === 0 })}
-          />
+          <Members room={room} note={progress} />
         ) : null}
         {winner ? (
           <Link className="room-winner" href={`/title/${roomMovieId(winner)}`}>
@@ -561,12 +787,16 @@ function Standings({ room, busy, onFinish, onDone }: { room: RoomState; busy: bo
       </div>
       <footer className="room-foot">
         {finished ? (
-          <button type="button" className="room-btn wide" disabled={busy} onClick={onDone}>
-            Done
-          </button>
+          room.host_id === room.me ? (
+            <button type="button" className="room-btn wide" disabled={busy} onClick={onRestart}>
+              New round
+            </button>
+          ) : (
+            <p className="room-note">The host can start a new round</p>
+          )
         ) : room.host_id === room.me ? (
           <button type="button" className="room-btn wide dim" disabled={busy} onClick={onFinish}>
-            Finish now
+            Finish for all
           </button>
         ) : null}
       </footer>

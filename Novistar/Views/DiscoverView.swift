@@ -19,11 +19,14 @@ private struct DiscoverContent: View {
 
     var body: some View {
         // В комнате вкладка занята ей: выйти можно крестиком.
-        if let center = dependencies.rooms, let room = center.room {
-            RoomView(center: center, room: room)
-        } else {
-            solo
+        ZStack {
+            if let center = dependencies.rooms, let room = center.room {
+                RoomView(center: center, room: room).transition(.opacity)
+            } else {
+                solo.transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.35), value: dependencies.rooms?.room?.id)
     }
 
     private var solo: some View {
@@ -53,6 +56,8 @@ private struct DiscoverContent: View {
                 )
             }
         }
+        // Смена «приветствие → колода» без резкой склейки.
+        .animation(.easeInOut(duration: 0.35), value: model.phase)
         .overlay(alignment: .topTrailing) {
             if model.phase == .intro, let center = dependencies.rooms {
                 RoomMenuButton(center: center)
@@ -133,7 +138,7 @@ private struct DiscoverContent: View {
 
 // MARK: - Фон (Apple Music–style по цвету постера)
 
-private struct DiscoverBackdrop: View {
+struct DiscoverBackdrop: View {
     let path: String?
     @Environment(\.colorScheme) private var colorScheme
     @State private var top = Color(red: 0.18, green: 0.12, blue: 0.28)
@@ -367,7 +372,7 @@ private enum PosterPalette {
 // MARK: - Фон стартового экрана
 
 /// Переливающийся градиент: пока жанры не выбраны — чёрно-бело-серый, затем из цветов всех выбранных жанров.
-private struct GenreBackdrop: View {
+struct GenreBackdrop: View {
     let genres: Set<Int>
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -505,7 +510,6 @@ private struct DiscoverIntro: View {
                 ScreenTitle(title: "Discovery").padding(.top, -1)
                 VStack(alignment: .leading, spacing: 14) {
                     PillPicker(selection: kind, options: MediaKind.allCases) { Text($0 == .movies ? "Movies" : "Series") }
-                        .sensoryFeedback(.selection, trigger: series)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("What are we watching?").font(.headline)
@@ -556,8 +560,34 @@ private struct DiscoverIntro: View {
 
 // MARK: - Колода
 
-private struct DiscoverDeck: View {
-    let model: DiscoverViewModel
+private let saveStamps = ["HELL YES", "SAVE", "YES!", "LOCKED IN", "KEEP", "SLAY"]
+private let skipStamps = ["NAH", "SKIP", "NEXT", "PASS", "NOPE", "BYE"]
+
+/// Откуда колода берёт карточки и что делают свайпы: своя лента или общая лента комнаты.
+@MainActor
+protocol SwipeDeckModel: AnyObject, Observable {
+    var queue: [Movie] { get }
+    var facts: [Int: DiscoverViewModel.Facts] { get }
+    var browseMilestoneTick: Int { get }
+    func communityRating(for movie: Movie) -> CommunityRating?
+    /// Свайп вправо.
+    func save()
+    func skip()
+    /// Нажатие «+»: сохранить в Saved и идти дальше.
+    func plus()
+    func prefetchPosters()
+}
+
+extension SwipeDeckModel {
+    var current: Movie? { queue.first }
+}
+
+extension DiscoverViewModel: SwipeDeckModel {
+    func plus() { save() }
+}
+
+struct DiscoverDeck<Model: SwipeDeckModel>: View {
+    let model: Model
     @State private var drag: CGSize = .zero
     @State private var opened: Movie?
     @State private var thresholdTick = 0
@@ -573,9 +603,6 @@ private struct DiscoverDeck: View {
     @State private var trailer: TrailerLink?
     @State private var plusPressed = false
     private let threshold: CGFloat = 100
-
-    private static let saveStamps = ["HELL YES", "SAVE", "YES!", "LOCKED IN", "KEEP", "SLAY"]
-    private static let skipStamps = ["NAH", "SKIP", "NEXT", "PASS", "NOPE", "BYE"]
 
     /// Текущий + следующий: следующий уже смонтирован со своим фоном/постером.
     private var deckMovies: [Movie] {
@@ -697,8 +724,8 @@ private struct DiscoverDeck: View {
     }
 
     private func rollStamps() {
-        saveStamp = Self.saveStamps.randomElement() ?? "HELL YES"
-        skipStamp = Self.skipStamps.randomElement() ?? "NAH"
+        saveStamp = saveStamps.randomElement() ?? "HELL YES"
+        skipStamp = skipStamps.randomElement() ?? "NAH"
     }
 
 }
@@ -895,7 +922,7 @@ extension DiscoverDeck {
 
     /// «+»: нажатие — в Saved, долгое нажатие — выбор подборки. Не `Button`, иначе после долгого сработает и обычное.
     private func plusButton(_ movie: Movie) -> some View {
-        let save = { commit(direction: 1) { model.save() } }
+        let save = { commit(direction: 1) { model.plus() } }
         let choose = {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             SaveFlow.shared.openCollections(for: movie)
@@ -1175,6 +1202,12 @@ private struct DiscoverCardContent: View {
 
 struct DiscoverFilterSheet: View {
     @State var filter: DiscoverFilter
+    var title: LocalizedStringKey = "Tune it"
+    var applyTitle: LocalizedStringKey = "Apply ✨"
+    /// Настройки комнаты: свои блоки над и под фильтрами; фильтры можно спрятать.
+    var header: AnyView? = nil
+    var footer: AnyView? = nil
+    var showsFilters = true
     var onApply: (DiscoverFilter) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(AppDependencies.self) private var dependencies
@@ -1203,7 +1236,9 @@ struct DiscoverFilterSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
-                    typeSection
+                    header
+                    if showsFilters {
+                    typeSection.modifier(Appear(index: 0))
 
                     section("Genres", value: filter.genres.isEmpty ? anyText : String(localized: "\(filter.genres.count) selected")) {
                         GenrePills(
@@ -1220,7 +1255,7 @@ struct DiscoverFilterSheet: View {
                         }
                     }
 
-                    section("Release years", value: yearsText) {
+                    section("Release years", value: yearsText, order: 2) {
                         YearRangeSlider(
                             from: Binding(
                                 get: { Double(filter.yearFrom ?? yearMin) },
@@ -1234,19 +1269,19 @@ struct DiscoverFilterSheet: View {
                         )
                     }
 
-                    section("Minimum rating", value: filter.minRating > 0 ? "\(Int(filter.minRating.rounded()))+" : anyText) {
+                    section("Minimum rating", value: filter.minRating > 0 ? "\(Int(filter.minRating.rounded()))+" : anyText, order: 3) {
                         StarRatingPicker(rating: $filter.minRating) { stars, point in
                             spawnStarFirework(count: stars, at: point)
                         }
                     }
 
-                    section("Length", value: Self.lengthNames[lengthIndex]) {
+                    section("Length", value: Self.lengthNames[lengthIndex], order: 4) {
                         StepSlider(
                             index: Binding(get: { lengthIndex }, set: { applyLength($0) }),
                             labels: [anyText, "90m", "2h", "3h"])
                     }
 
-                    section("Language", value: DiscoverOptions.languages.first { $0.code == filter.language }?.name ?? anyText) {
+                    section("Language", value: DiscoverOptions.languages.first { $0.code == filter.language }?.name ?? anyText, order: 5) {
                         languagePills
                     }
 
@@ -1261,12 +1296,15 @@ struct DiscoverFilterSheet: View {
                         }
                         actorBlock
                     }
+                    }
+                    footer
                 }
                 .padding(20)
                 .padding(.bottom, 96)
             }
-            .background(GenreBackdrop(genres: Set(filter.genres)))
-            .navigationTitle("Tune it")
+            .background(GenreBackdrop(genres: showsFilters ? Set(filter.genres) : []))
+            .animation(.easeInOut(duration: 0.35), value: showsFilters)
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -1291,9 +1329,10 @@ struct DiscoverFilterSheet: View {
                         dismiss()
                     }
                 } label: {
-                    Text("Apply ✨")
+                    // В настройках комнаты кнопка того же размера, что и остальные кнопки комнаты.
+                    Text(applyTitle)
                         .font(.headline)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: header == nil ? .infinity : 180)
                         .padding(.vertical, 14)
                 }
                 .buttonStyle(.primary)
@@ -1327,6 +1366,7 @@ struct DiscoverFilterSheet: View {
                 filter.genres = []
                 if series {
                     filter.withCast = nil
+                    filter.withCastName = nil
                     filter.maxCertification = nil
                     actorName = nil
                 }
@@ -1334,6 +1374,7 @@ struct DiscoverFilterSheet: View {
             .onAppear {
                 if filter.yearFrom == nil { filter.yearFrom = yearMin }
                 if filter.yearTo == nil { filter.yearTo = yearMax }
+                if actorName == nil { actorName = filter.withCastName }
             }
         }
     }
@@ -1501,6 +1542,7 @@ struct DiscoverFilterSheet: View {
                     Spacer()
                     Button {
                         filter.withCast = nil
+                        filter.withCastName = nil
                         self.actorName = nil
                         chipPulse += 1
                     } label: {
@@ -1538,6 +1580,7 @@ struct DiscoverFilterSheet: View {
                         ForEach(actorResults.prefix(5)) { person in
                             Button {
                                 filter.withCast = person.id
+                                filter.withCastName = person.name
                                 actorName = person.name
                                 actorQuery = ""
                                 actorResults = []
@@ -1581,18 +1624,19 @@ struct DiscoverFilterSheet: View {
     }
 
     private func section<Content: View>(
-        _ title: LocalizedStringKey, value: String, @ViewBuilder content: () -> Content
+        _ title: LocalizedStringKey, value: String, order: Int = 1, @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionHeader(title, value: value)
             content()
         }
+        .modifier(Appear(index: order))
     }
 }
 
 // MARK: - Year dual slider
 
-private struct YearRangeSlider: View {
+struct YearRangeSlider: View {
     @Binding var from: Double
     @Binding var to: Double
     let bounds: ClosedRange<Double>
@@ -1668,7 +1712,7 @@ private struct YearRangeSlider: View {
 
 // MARK: - Star rating
 
-private struct StarRatingPicker: View {
+struct StarRatingPicker: View {
     @Binding var rating: Double
     var onCommit: (Int, CGPoint) -> Void
 
@@ -1847,7 +1891,7 @@ private struct PillPush: ViewModifier {
 // MARK: - Step slider
 
 /// Ползунок по нескольким значениям с подписями под каждым положением.
-private struct StepSlider: View {
+struct StepSlider: View {
     @Binding var index: Int
     let labels: [String]
     var onEnded: () -> Void = {}

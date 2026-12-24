@@ -12,6 +12,7 @@ private struct CollectionDetailContent: View {
     @Bindable var model: CollectionDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var showEdit = false
+    @State private var showAdd = false
     @State private var editMode: EditMode = .inactive
     @State private var confirmDelete = false
     @Environment(AppDependencies.self) private var dependencies
@@ -40,13 +41,15 @@ private struct CollectionDetailContent: View {
                 .listRowBackground(Color.clear)
                 .moveDisabled(true)
             if collection.items.isEmpty {
-                ContentUnavailableView(
-                    "Nothing here yet", systemImage: "film.stack",
-                    description: Text(
-                        model.isOwner
-                            ? "Add movies from the feed and search with the plus button."
-                            : "This collection has no movies yet.")
-                )
+                Group {
+                    if model.isOwner {
+                        AddMoviesPrompt { showAdd = true }
+                    } else {
+                        ContentUnavailableView(
+                            "Nothing here yet", systemImage: "film.stack",
+                            description: Text("This collection has no movies yet."))
+                    }
+                }
                 .listRowSeparator(.hidden).listRowBackground(Color.clear).moveDisabled(true)
             } else if model.movies.isEmpty {
                 Group {
@@ -128,6 +131,7 @@ private struct CollectionDetailContent: View {
             } else {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        if model.isOwner { Button("Add movies", systemImage: "plus") { showAdd = true } }
                         ShareLink(item: shareText) { Label("Share collection", systemImage: "square.and.arrow.up") }
                         if model.isOwner && !collection.isSystem { Button("Edit", systemImage: "pencil") { showEdit = true } }
                         if model.isOwner && collection.items.count > 1 {
@@ -148,6 +152,7 @@ private struct CollectionDetailContent: View {
             }
         }
         .sheet(isPresented: $showEdit) { CollectionEditorView(collection: collection) }
+        .sheet(isPresented: $showAdd) { AddMoviesSheet(target: collection) }
         .confirmationDialog(
             "Delete collection \"\(collection.title)\"?", isPresented: $confirmDelete, titleVisibility: .visible
         ) {
@@ -157,7 +162,7 @@ private struct CollectionDetailContent: View {
             Text("Movies in the catalog are unaffected, but the collection will be gone for good.")
         }
         .errorAlert($model.errorMessage)
-        .task { await model.backfillMissingDetails() }
+        .task(id: collection.items.count) { await model.backfillMissingDetails() }
     }
 
     private var shareText: String {

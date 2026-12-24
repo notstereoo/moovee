@@ -38,9 +38,10 @@ struct DiscoverFilter: Hashable, Codable, Sendable {
     var upcomingWithinDays: Int?
     /// Актёр (id в TMDB): только фильмы, где он снимался.
     var withCast: Int?
+    /// Имя актёра: чтобы показать выбор там, где есть только фильтр (комната).
+    var withCastName: String?
     /// Верхняя граница возрастного рейтинга (США: G, PG, PG-13, R, NC-17). Только для фильмов.
     var maxCertification: String?
-
     /// Сколько условий задано (для значка на кнопке фильтров).
     var activeCount: Int {
         var n = 0

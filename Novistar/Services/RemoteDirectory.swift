@@ -7,6 +7,8 @@ struct UserHit: Identifiable, Hashable, Sendable {
     let id: UUID
     let username: String
     let name: String
+    var avatarURL: URL? = nil
+    var avatarData: Data? = nil
 }
 
 /// Чужие профили с сервера. Экраны приложения работают с SwiftData, поэтому открытые профили, их открытые
@@ -32,7 +34,8 @@ final class RemoteDirectory {
         let id: UUID
         let username: String
         let displayName: String
-        enum CodingKeys: String, CodingKey { case id, username, displayName = "display_name" }
+        let avatarPath: String?
+        enum CodingKeys: String, CodingKey { case id, username, displayName = "display_name", avatarPath = "avatar_path" }
     }
 
     /// По имени и никнейму; запрос с «@» ищет только по никнейму.
@@ -42,13 +45,15 @@ final class RemoteDirectory {
         let q = String(text.drop { $0 == "@" }.filter { !",()*%\\\"".contains($0) })
             .trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return [] }
-        var query = client.from("profiles").select("id, username, display_name")
+        var query = client.from("profiles").select("id, username, display_name, avatar_path")
         query = byUsername
             ? query.ilike("username", pattern: "%\(q)%")
             : query.or("username.ilike.*\(q)*,display_name.ilike.*\(q)*")
         let rows: [HitRow] = try await query.order("username").limit(20).execute().value
         return rows.filter { $0.id != myID }.map {
-            UserHit(id: $0.id, username: $0.username, name: $0.displayName.isEmpty ? $0.username : $0.displayName)
+            UserHit(
+                id: $0.id, username: $0.username, name: $0.displayName.isEmpty ? $0.username : $0.displayName,
+                avatarURL: $0.avatarPath.flatMap { try? client.storage.from("avatars").getPublicURL(path: $0) })
         }
     }
 
@@ -170,7 +175,7 @@ final class RemoteDirectory {
         } else { nil }
 
         let account = upsert(profile)
-        if let avatar { account.avatarData = avatar }
+        if profile.avatarPath == nil { account.avatarData = nil } else if let avatar { account.avatarData = avatar }
         apply(collections, to: account)
         apply(ratings, reviews: reviews, to: account)
         try await mirrorProfiles(Set(follows.flatMap { [$0.followerID, $0.followeeID] }))
@@ -181,18 +186,33 @@ final class RemoteDirectory {
         return account
     }
 
-    /// Мои подписки с сервера (после входа и если запись подписки не удалась).
-    func syncMyFollows(me: UUID) async {
+    /// Растёт при каждой моей подписке и отписке: ответ, запрошенный до неё, не должен её отменить.
+    @ObservationIgnored var followWrites = 0
+
+    /// Мои подписки и подписчики с сервера. `allProfiles` — заодно обновить имена и аватарки всех в списках,
+    /// иначе профили грузятся только для тех, кого на устройстве ещё нет.
+    func syncMyFollows(me: UUID, allProfiles: Bool = true) async {
+        let writes = followWrites
         do {
             let follows: [FollowRow] = try await client.from("follows").select("follower_id, followee_id")
-                .eq("follower_id", value: me).execute().value
-            try await mirrorProfiles(Set(follows.map(\.followeeID)))
-            replaceFollows(follows, where: { $0.followerID == me })
+                .or("follower_id.eq.\(me.uuidString),followee_id.eq.\(me.uuidString)").execute().value
+            var others = Set(follows.flatMap { [$0.followerID, $0.followeeID] })
+            others.remove(me)
+            if !allProfiles { others = others.filter { user($0) == nil } }
+            try await mirrorProfiles(others)
+            guard writes == followWrites else { return }
+            let changed = replaceFollows(follows, where: { $0.followerID == me || $0.followeeID == me })
+            guard changed || allProfiles else { return }
             try context.save()
             revision += 1
         } catch {
             // Нет сети: остаются прежние подписки.
         }
+    }
+
+    /// То же, но после уже отправляемых на сервер изменений.
+    func refreshMyFollows(me: UUID, allProfiles: Bool) async {
+        await enqueue { [self] in await syncMyFollows(me: me, allProfiles: allProfiles) }.value
     }
 
     // MARK: Подборки: свои и сохранённые
@@ -400,13 +420,36 @@ final class RemoteDirectory {
         (try? context.fetch(FetchDescriptor<UserAccount>(predicate: #Predicate { $0.id == id })))?.first
     }
 
-    /// Только имя и никнейм тех, кого ещё нет на устройстве, — для списков подписок.
+    /// Профили с аватарками — для списков подписок, авторов отзывов и подборок.
     func mirrorProfiles(_ ids: Set<UUID>) async throws {
-        let missing = ids.filter { $0 != myID && user($0) == nil }
-        guard !missing.isEmpty else { return }
-        let profiles: [CloudProfile] = try await client.from("profiles").select()
-            .in("id", values: Array(missing)).execute().value
-        profiles.forEach { _ = upsert($0) }
+        let wanted = Array(ids.filter { $0 != myID })
+        var avatars: [(UUID, String)] = []
+        for start in stride(from: 0, to: wanted.count, by: 100) {
+            let chunk = Array(wanted[start..<min(start + 100, wanted.count)])
+            let profiles: [CloudProfile] = try await client.from("profiles").select().in("id", values: chunk)
+                .execute().value
+            for profile in profiles {
+                let account = upsert(profile)
+                if let path = profile.avatarPath {
+                    if account.avatarData == nil { avatars.append((profile.id, path)) }
+                } else if account.avatarData != nil {
+                    account.avatarData = nil
+                }
+            }
+        }
+        await downloadAvatars(avatars)
+    }
+
+    private func downloadAvatars(_ avatars: [(UUID, String)]) async {
+        let client = client
+        await withTaskGroup(of: (UUID, Data?).self) { group in
+            for (id, path) in avatars {
+                group.addTask { (id, try? await client.storage.from("avatars").download(path: path)) }
+            }
+            for await (id, data) in group {
+                if let data { user(id)?.avatarData = data }
+            }
+        }
     }
 
     private func upsert(_ profile: CloudProfile) -> UserAccount {
@@ -595,12 +638,22 @@ final class RemoteDirectory {
         revision += 1
     }
 
-    private func replaceFollows(_ rows: [FollowRow], where affected: (Follow) -> Bool) {
+    /// Меняет только разницу: у оставшихся подписок сохраняется дата, и списки не перемешиваются.
+    @discardableResult
+    private func replaceFollows(_ rows: [FollowRow], where affected: (Follow) -> Bool) -> Bool {
         let local = (try? context.fetch(FetchDescriptor<Follow>())) ?? []
-        local.filter(affected).forEach(context.delete)
-        var seen = Set<String>()
-        for row in rows where seen.insert("\(row.followerID)\(row.followeeID)").inserted {
-            context.insert(Follow(followerID: row.followerID, followeeID: row.followeeID))
+        var missing = Set(rows.map { [$0.followerID, $0.followeeID] })
+        var changed = false
+        for follow in local where affected(follow) {
+            if missing.remove([follow.followerID, follow.followeeID]) == nil {
+                context.delete(follow)
+                changed = true
+            }
         }
+        for pair in missing {
+            context.insert(Follow(followerID: pair[0], followeeID: pair[1]))
+            changed = true
+        }
+        return changed
     }
 }

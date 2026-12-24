@@ -379,3 +379,19 @@ final class RecommendationCenterTests: XCTestCase {
         }
     }
 }
+
+final class SavedFilterTests: XCTestCase {
+    @MainActor
+    func testFilterByGenreYearRatingAndLength() {
+        let item = CollectionItem(movie: Movie(
+            id: 1, title: "A", overview: nil, posterPath: nil, backdropPath: nil, releaseDate: "1999-03-31",
+            voteAverage: 8.2, runtime: 136, genres: [.init(id: 28, name: "Action"), .init(id: 878, name: "Science Fiction")]))
+        XCTAssertTrue(SavedFilter().matches(item))
+        XCTAssertTrue(SavedFilter(genres: ["Action"], yearFrom: 1990, yearTo: 1999, minRating: 8).matches(item))
+        XCTAssertFalse(SavedFilter(genres: ["Action", "Comedy"]).matches(item))
+        XCTAssertFalse(SavedFilter(yearFrom: 2000).matches(item))
+        XCTAssertFalse(SavedFilter(minRating: 9).matches(item))
+        XCTAssertFalse(SavedFilter(maxRuntime: 120).matches(item))
+        XCTAssertFalse(SavedFilter(addedWithinDays: 7).matches(item, now: .now.addingTimeInterval(30 * 86_400)))
+    }
+}

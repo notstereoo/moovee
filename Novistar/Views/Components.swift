@@ -132,11 +132,13 @@ struct PosterImage: View {
 struct AvatarView: View {
     let name: String
     var imageData: Data?
+    var url: URL?
     var size: CGFloat = 44
 
-    init(name: String, imageData: Data? = nil, size: CGFloat = 44) {
+    init(name: String, imageData: Data? = nil, url: URL? = nil, size: CGFloat = 44) {
         self.name = name
         self.imageData = imageData
+        self.url = url
         self.size = size
     }
 
@@ -149,13 +151,15 @@ struct AvatarView: View {
             if let imageData, let image = UIImage(data: imageData) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Circle()
-                    .fill(ProfileColors.color(for: name))
-                    .overlay(
-                        Text(String(name.prefix(1)).uppercased())
-                            .font(.system(size: size * 0.45, weight: .semibold))
-                            .foregroundStyle(.white)
-                    )
+                RemoteImage(url: url) {
+                    Circle()
+                        .fill(ProfileColors.color(for: name))
+                        .overlay(
+                            Text(String(name.prefix(1)).uppercased())
+                                .font(.system(size: size * 0.45, weight: .semibold))
+                                .foregroundStyle(.white)
+                        )
+                }
             }
         }
         .frame(width: size, height: size)
@@ -703,17 +707,45 @@ extension View {
     func reportsScrollDepth(_ depth: Binding<CGFloat>) -> some View { modifier(ReportsScrollDepth(depth: depth)) }
 }
 
+/// Пока экран открыт, забирает подписки с сервера: новые подписчики появляются без перезахода.
+private struct LiveFollows: ViewModifier {
+    let me: UUID?
+    @Environment(AppDependencies.self) private var dependencies
+
+    func body(content: Content) -> some View {
+        content.task(id: me) {
+            guard let me, let directory = dependencies.directory else { return }
+            var first = true
+            while !Task.isCancelled {
+                if UIApplication.shared.applicationState == .active {
+                    await directory.refreshMyFollows(me: me, allProfiles: first)
+                    first = false
+                }
+                try? await Task.sleep(for: .seconds(8))
+            }
+        }
+    }
+}
+
+extension View {
+    /// `me` — свой id на своём профиле и списках; `nil` — ничего не опрашивать.
+    func keepsFollowsFresh(_ me: UUID?) -> some View { modifier(LiveFollows(me: me)) }
+}
+
 /// Переключатель разделов: две «таблетки», выбранная залита (профиль и Collections).
 struct PillPicker<Item: Identifiable & Hashable, Title: View>: View {
     @Binding var selection: Item
     let options: [Item]
     @ViewBuilder var title: (Item) -> Title
+    /// Только нажатия: выбор, восстановленный программой, не должен вибрировать.
+    @State private var taps = 0
 
     var body: some View {
         HStack(spacing: 6) {
             ForEach(options) { item in
                 let on = item == selection
                 Button {
+                    if item != selection { taps += 1 }
                     withAnimation(.snappy(duration: 0.25)) { selection = item }
                 } label: {
                     title(item)
@@ -728,6 +760,7 @@ struct PillPicker<Item: Identifiable & Hashable, Title: View>: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .sensoryFeedback(.selection, trigger: taps)
     }
 }
 
@@ -826,5 +859,23 @@ struct GlassSegmented<Value: Hashable>: View {
         }
         .padding(4)
         .glassCapsule()
+    }
+}
+
+/// Мягкое появление: элемент чуть всплывает и проявляется; `index` задаёт очередь.
+struct Appear: ViewModifier {
+    var index = 0
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown || reduceMotion ? 0 : 14)
+            .onAppear {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.86).delay(Double(min(index, 10)) * 0.055)) {
+                    shown = true
+                }
+            }
     }
 }

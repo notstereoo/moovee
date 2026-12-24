@@ -93,6 +93,7 @@ private struct ProfileContent: View {
                 HeaderCircleButton(systemImage: "gearshape", label: "Settings") { showSettings = true }
             }
         }
+        .keepsFollowsFresh(model.isMe ? model.user.id : nil)
         // Чужой профиль: обновляем копию с сервера.
         .task(id: model.user.id) {
             await model.loadLikes()

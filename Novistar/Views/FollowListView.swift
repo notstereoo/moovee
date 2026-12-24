@@ -31,6 +31,7 @@ private struct FollowListContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .softTopEdge()
         .task { await model.loadDepartments() }
+        .keepsFollowsFresh(model.ownID)
         .errorAlert($model.errorMessage)
     }
 

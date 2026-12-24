@@ -42,6 +42,9 @@ final class FollowListViewModel {
         self.session = session
     }
 
+    /// Мой id, если это мой список: тогда он обновляется с сервера, пока открыт.
+    var ownID: UUID? { session.currentUser?.id == user.id ? user.id : nil }
+
     var users: [UserAccount] {
         _ = social.revision
         switch kind {

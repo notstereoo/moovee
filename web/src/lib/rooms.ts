@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Комнаты: совместный выбор фильма. Правила и этапы — на сервере (`supabase/migrations/0014_rooms.sql`),
+ * Комнаты: совместный выбор фильма. Правила и этапы — на сервере (`supabase/migrations/0014_rooms.sql`, `0015_room_swipe.sql`),
  * клиент опрашивает `room_state` раз в пару секунд. То же самое делает iOS (`RoomCenter.swift`).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -30,13 +30,27 @@ export type RoomMember = {
   avatar_path: string | null;
   ready: boolean;
   left: boolean;
+  /** Нажал «Finish». */
+  done?: boolean;
+  /** Сколько карточек пролистал. */
+  swiped?: number;
   remaining: number;
 };
 
 export type RoomState = {
   id: string;
   code: string;
-  status: "lobby" | "picking" | "voting" | "finished";
+  status: "lobby" | "picking" | "voting" | "swiping" | "finished";
+  /** Подборки участников или общая лента по фильтрам; null — создатель ещё выбирает. */
+  mode?: "collections" | "discover" | null;
+  /** Фильтр общей ленты и следующая страница каталога. */
+  filter?: unknown;
+  next_page?: number | null;
+  deck_size?: number;
+  /** Настройки создателя. */
+  settings_filter?: unknown;
+  card_limit?: number | null;
+  guests_invite?: boolean;
   host_id: string;
   me: string;
   members: RoomMember[];
@@ -84,7 +98,7 @@ export async function roomRpc<T>(name: string, params?: Record<string, unknown>)
 
 export function joinErrorText(error: string | undefined): string {
   if (error === "full") return "This room is full (10 people).";
-  if (error === "started") return "Voting in this room has already started.";
+  if (error === "started") return "This room has already started.";
   if (error === "too_many") return "Too many wrong codes. Try again in 10 minutes.";
   return "Room not found. Check the code.";
 }
@@ -131,6 +145,8 @@ export function useActiveRoom() {
       const id = await roomRpc<string | null>("my_active_room");
       const state = id ? await roomRpc<RoomState | null>("room_state", { p_room: id }) : null;
       if (current !== generation.current) return;
+      // Новый раунд: прошлые свайпы не должны прятать карточки.
+      if (state?.status === "lobby") voted.current = new Set();
       if (state) state.deck = state.deck.filter((m) => !voted.current.has(roomMovieId(m)));
       setRoom(state);
     } finally {
@@ -139,6 +155,13 @@ export function useActiveRoom() {
   }, []);
 
   usePolling(refresh, 2000);
+
+  // «Отменить»: карточку снова можно показывать.
+  useEffect(() => {
+    const onUnvote = (e: Event) => voted.current.delete((e as CustomEvent<number>).detail);
+    window.addEventListener("room-unvote", onUnvote);
+    return () => window.removeEventListener("room-unvote", onUnvote);
+  }, []);
 
   /** Заново после создания, входа или выхода. */
   const reset = useCallback(async () => {

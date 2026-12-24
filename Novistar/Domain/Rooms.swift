@@ -1,6 +1,6 @@
 import Foundation
 
-/// Комната: совместный выбор фильма. Правила и этапы — на сервере (`supabase/migrations/0014_rooms.sql`).
+/// Комната: совместный выбор фильма. Правила и этапы — на сервере (`supabase/migrations/0014_rooms.sql`, `0015_room_swipe.sql`).
 enum RoomRules {
     static let maxMembers = 10
     static let maxPicks = 50
@@ -46,11 +46,15 @@ struct RoomMember: Decodable, Hashable, Identifiable, Sendable {
     let avatarPath: String?
     let ready: Bool
     let left: Bool
+    /// Нажал «Finish».
+    var done: Bool?
+    /// Сколько карточек пролистал.
+    var swiped: Int?
     /// Сколько фильмов ещё осталось пролистать.
     let remaining: Int
 
     enum CodingKeys: String, CodingKey {
-        case id, username, ready, left, remaining
+        case id, username, ready, left, remaining, done, swiped
         case displayName = "display_name", avatarPath = "avatar_path"
     }
 
@@ -58,11 +62,22 @@ struct RoomMember: Decodable, Hashable, Identifiable, Sendable {
 }
 
 struct RoomState: Decodable, Equatable, Sendable {
-    enum Status: String, Decodable, Sendable { case lobby, picking, voting, finished }
+    enum Status: String, Decodable, Sendable { case lobby, picking, voting, swiping, finished }
+    /// Что свайпают: фильмы из подборок участников или общую ленту по фильтрам.
+    enum Mode: String, Decodable, Sendable { case collections, discover }
 
     let id: UUID
     let code: String
     let status: Status
+    var mode: Mode?
+    var filter: DiscoverFilter?
+    /// Следующая страница каталога для общей ленты.
+    var nextPage: Int?
+    var deckSize: Int?
+    /// Настройки создателя.
+    var settingsFilter: DiscoverFilter?
+    var cardLimit: Int?
+    var guestsInvite: Bool?
     let hostID: UUID
     let me: UUID
     let members: [RoomMember]
@@ -73,8 +88,10 @@ struct RoomState: Decodable, Equatable, Sendable {
     let results: [RoomMovie]
 
     enum CodingKeys: String, CodingKey {
-        case id, code, status, me, members, deck, results
+        case id, code, status, mode, filter, me, members, deck, results
         case hostID = "host_id", myPicks = "my_picks", poolCount = "pool_count", deckTotal = "deck_total"
+        case nextPage = "next_page", deckSize = "deck_size"
+        case settingsFilter = "settings_filter", cardLimit = "card_limit", guestsInvite = "guests_invite"
     }
 
     var isHost: Bool { hostID == me }
@@ -114,6 +131,18 @@ struct RoomInvite: Decodable, Identifiable, Sendable {
     var name: String { displayName.isEmpty ? username : displayName }
 }
 
+extension DiscoverFilter {
+    /// Фильтр общей ленты: без личных вкусов, чтобы у всех было одно и то же.
+    var forRoom: DiscoverFilter {
+        var f = self
+        f.minVotes = max(f.minVotes, f.series ? 80 : 300)
+        if f.minRating == 0 { f.minRating = 5.8 }
+        let optIn = DiscoverOptions.optInGenres
+        f.excludedGenres = Set(f.genres).isDisjoint(with: optIn) ? Array(optIn).sorted() : nil
+        return f
+    }
+}
+
 /// Ответ на вход в комнату.
 struct RoomJoinResult: Decodable, Sendable {
     let roomID: UUID?
@@ -127,7 +156,7 @@ struct RoomJoinResult: Decodable, Sendable {
     var message: String {
         switch error {
         case "full": String(localized: "This room is full (10 people).")
-        case "started": String(localized: "Voting in this room has already started.")
+        case "started": String(localized: "This room has already started.")
         case "too_many": String(localized: "Too many wrong codes. Try again in 10 minutes.")
         default: String(localized: "Room not found. Check the code.")
         }

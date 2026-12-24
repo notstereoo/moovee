@@ -1177,7 +1177,7 @@ export function DiscoverDeck() {
   );
 }
 
-function DiscoverCard({ movie, facts }: { movie: Movie; facts?: CardFacts }) {
+export function DiscoverCard({ movie, facts }: { movie: Movie; facts?: CardFacts }) {
   const poster = posterUrl(movie.posterPath, "w780");
   const meta = [
     movie.id < 0 ? "Series" : "Movie",

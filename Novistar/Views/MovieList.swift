@@ -434,7 +434,7 @@ struct SearchResultsView: View {
         return all.filter {
             $0.username != EditorialSeeder.username && $0.id != session.currentUser?.id
                 && $0.username.localizedCaseInsensitiveContains(q)
-        }.map { UserHit(id: $0.id, username: $0.username, name: $0.shownName) }
+        }.map { UserHit(id: $0.id, username: $0.username, name: $0.shownName, avatarData: $0.avatarData) }
     }
 
     /// Свои, редакционные и открытые чужие подборки; авторы подходящих сначала подгружаются с сервера.
@@ -473,8 +473,10 @@ struct SearchResultsView: View {
     }
 
     private func userRow(_ hit: UserHit) -> some View {
-        openRow(.user(id: hit.id, username: hit.username, name: hit.name), link: UserRoute(id: hit.id)) {
-            SearchPersonRow(name: hit.name, detail: "@\(hit.username)") { AvatarView(name: hit.name, size: 52) }
+        openRow(.user(id: hit.id, username: hit.username, name: hit.name, avatar: hit.avatarURL), link: UserRoute(id: hit.id)) {
+            SearchPersonRow(name: hit.name, detail: "@\(hit.username)") {
+                AvatarView(name: hit.name, imageData: hit.avatarData, url: hit.avatarURL, size: 52)
+            }
         }
     }
 
