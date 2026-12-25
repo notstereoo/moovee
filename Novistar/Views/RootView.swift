@@ -72,6 +72,7 @@ struct MainTabView: View {
             SearchTab(focusTick: searchFocusTick).tint(Color.primary)
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
             ProfileTab().tint(Color.primary).tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag(Tab.profile)
+                .badge(dependencies.collaboration?.unreadCount ?? 0)
         }
         .tint(Color.primary)
         .modifier(MinimizingTabBar())
@@ -86,6 +87,12 @@ struct MainTabView: View {
             dependencies.rooms?.reset()
             guard session.currentUser != nil else { return }
             await dependencies.rooms?.watch { UIApplication.shared.applicationState == .active }
+        }
+        // Уведомления (пока без пушей): опрос, пока приложение на экране.
+        .task(id: session.currentUser?.id) {
+            dependencies.collaboration?.reset()
+            guard session.currentUser != nil else { return }
+            await dependencies.collaboration?.watch { UIApplication.shared.applicationState == .active }
         }
         // Подборки других людей и свои с другого устройства: обновляем при возврате в приложение и при открытии вкладки.
         .onChange(of: scenePhase) { _, phase in

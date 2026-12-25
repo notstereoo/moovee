@@ -196,6 +196,12 @@ final class MovieCollection {
     /// Ключ редакционной подборки Novistar (пусто у подборок людей).
     var editorialKey: String = ""
     var owner: UserAccount?
+    /// Соавторы (id через запятую, по порядку присоединения).
+    var coauthorIDs: String = ""
+    /// Копия сохранённой чужой подборки: id того, кто сохранил. Пусто — обычная подборка.
+    var frozenFor: String = ""
+    /// Id оригинала, с которого сделана копия.
+    var originalID: String = ""
 
     @Relationship(deleteRule: .cascade, inverse: \CollectionItem.collection)
     var items: [CollectionItem] = []
@@ -226,8 +232,10 @@ final class MovieCollection {
 
     /// Владелец видит всё; остальные — только публичные подборки открытых профилей.
     func isVisible(to viewer: UserAccount?) -> Bool {
+        if isCopy { return viewer?.id.uuidString == frozenFor }
         guard let owner else { return isPublic }
         if viewer?.id == owner.id { return true }
+        if let viewer, isCoauthor(viewer.id) { return true }
         return isPublic && !owner.isProfilePrivate
     }
 }
@@ -250,6 +258,8 @@ final class CollectionItem {
     var runtime: Int?
     var genres: String = ""
     var collection: MovieCollection?
+    /// Кто добавил фильм (для общих подборок); пусто — неизвестно.
+    var addedByID: String = ""
 
     init(movie: Movie) {
         self.id = UUID()
@@ -340,6 +350,11 @@ final class SavedCollection {
     var userID: UUID
     var collectionID: UUID
     var savedAt: Date
+    /// Копия следует за изменениями автора.
+    var autoSync: Bool = false
+    var authorDeleted: Bool = false
+    /// У автора есть изменения, которых нет в копии.
+    var hasUpdates: Bool = false
 
     init(userID: UUID, collectionID: UUID) {
         self.id = UUID()

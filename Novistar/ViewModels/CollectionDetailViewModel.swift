@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 @MainActor @Observable
 final class CollectionDetailViewModel {
@@ -10,8 +11,13 @@ final class CollectionDetailViewModel {
     var sort: CollectionSort = .added
     /// Компактный вид: маленькая обложка и название в строку, без кнопок — удобно листать длинные подборки.
     var isCompact = false
-    /// Выбранные жанры: остаются только фильмы, где есть все выбранные.
-    var selectedGenres: Set<String> = []
+    /// Фильтры из кнопки сверху.
+    var filter = SavedFilter()
+    /// Жанры в шапке и в фильтрах — одно и то же: остаются фильмы, где есть все выбранные.
+    var selectedGenres: Set<String> {
+        get { filter.genres }
+        set { filter.genres = newValue }
+    }
     private let repository: any CollectionRepository
     private let social: any SocialRepository
     private let reviews: any ReviewRepository
@@ -23,8 +29,9 @@ final class CollectionDetailViewModel {
         reviews: any ReviewRepository, catalog: any MovieCatalog, session: AppSession
     ) {
         self.collection = collection
-        // У редакционных подборок порядок — это рейтинг (первое место наверху).
-        if !collection.editorialKey.isEmpty { self.sort = .manual }
+        // У редакционных подборок порядок — это рейтинг (первое место наверху). Свои, переставленные вручную,
+        // тоже показываются в этом порядке: выбора сортировки на экране нет.
+        if !collection.editorialKey.isEmpty || collection.isRearranged { self.sort = .manual }
         self.repository = repository
         self.social = social
         self.reviews = reviews
@@ -46,7 +53,45 @@ final class CollectionDetailViewModel {
     }
 
     /// Сохранять можно только чужие подборки.
-    var canInteract: Bool { session.currentUser != nil && !isOwner && !collection.isSystem }
+    var canInteract: Bool { session.currentUser != nil && !canEdit && !collection.isSystem }
+
+    // MARK: Соавторы и копия
+
+    /// Владелец или соавтор.
+    var canEdit: Bool {
+        guard let me = session.currentUser else { return false }
+        return collection.canEdit(me.id)
+    }
+
+    var isCoauthor: Bool { canEdit && !isOwner }
+
+    /// Владелец и соавторы по порядку.
+    var authors: [UserAccount] {
+        _ = repository.revision
+        return [collection.owner].compactMap { $0 } + collection.coauthors.compactMap(account)
+    }
+
+    func account(_ id: UUID) -> UserAccount? {
+        try? collection.modelContext?.fetch(FetchDescriptor<UserAccount>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    /// Кто добавил фильм в общую подборку.
+    func addedBy(_ movieID: Int) -> UserAccount? {
+        guard collection.isShared,
+              let id = collection.items.first(where: { $0.movieID == movieID }).flatMap({ UUID(uuidString: $0.addedByID) })
+        else { return nil }
+        return account(id)
+    }
+
+    /// Моя запись о сохранении этой подборки.
+    var savedState: SavedCollection? {
+        _ = social.revision
+        _ = repository.revision
+        guard let me = session.currentUser?.id else { return nil }
+        let id = collection.sourceID
+        return try? collection.modelContext?.fetch(
+            FetchDescriptor<SavedCollection>(predicate: #Predicate { $0.userID == me && $0.collectionID == id })).first
+    }
 
     func toggleSave() {
         guard let me = session.currentUser else { return }
@@ -68,7 +113,7 @@ final class CollectionDetailViewModel {
 
     func backfillMissingDetails() async {
         guard collection.modelContext != nil else { return }
-        await backfillDetails(of: collection.items, catalog: catalog, limit: 40)
+        await backfillDetails(of: collection.items, catalog: catalog, limit: 200)
     }
 
     /// Защита от обращения к удалённой модели и от доступа к чужой приватной подборке.
@@ -83,12 +128,12 @@ final class CollectionDetailViewModel {
         return collection.owner?.id == me.id
     }
 
-    /// Фильмы с учётом поиска и выбранной сортировки.
+    /// Фильмы с учётом поиска, фильтров и порядка.
     var movies: [Movie] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return collection.items(sortedBy: sort)
             .filter { q.isEmpty || $0.title.localizedCaseInsensitiveContains(q) }
-            .filter { selectedGenres.isEmpty || selectedGenres.isSubset(of: Set($0.genres.split(separator: "|").map(String.init))) }
+            .filter { filter.matches($0) }
             .map(Movie.init(item:))
     }
 

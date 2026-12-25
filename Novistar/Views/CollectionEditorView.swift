@@ -24,10 +24,12 @@ private struct CollectionEditorContent: View {
                     TextField("What is this collection about", text: $model.details, axis: .vertical).lineLimit(3...6)
                 }
                 ThemeSection(model: model)
-                Section {
-                    Toggle("Public collection", isOn: $model.isPublic).tint(.green)
-                } footer: {
-                    Text(model.isPublic ? "Other users will see it on your profile." : "Visible only to you.")
+                if model.canChangeVisibility {
+                    Section {
+                        Toggle("Public collection", isOn: $model.isPublic).tint(.green)
+                    } footer: {
+                        Text(model.isPublic ? "Other users will see it on your profile." : "Visible only to you.")
+                    }
                 }
             }
             .navigationTitle(model.collection == nil ? "New collection" : "Editing")

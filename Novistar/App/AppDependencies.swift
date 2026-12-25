@@ -16,6 +16,8 @@ final class AppDependencies {
     let directory: RemoteDirectory?
     /// Комнаты совместного выбора; `nil` в локальном режиме.
     @ObservationIgnored private(set) var rooms: RoomCenter?
+    /// Соавторы и уведомления; `nil` в локальном режиме.
+    @ObservationIgnored private(set) var collaboration: CollaborationCenter?
     /// Лайки и комментарии отзывов и подборок.
     var engagement: any EngagementRepository = LocalEngagementRepository()
     /// История поиска — общая для Home и вкладки Search.
@@ -103,6 +105,7 @@ final class AppDependencies {
             recommendationService: cloud.map { CloudRecommendationService(client: $0.client) },
             preferencesRemote: cloud.map { CloudPreferencesRemote(client: $0.client) })
         dependencies.rooms = cloud.map { RoomCenter(client: $0.client) }
+        dependencies.collaboration = cloud.map { CollaborationCenter(client: $0.client, collections: collections) }
         return dependencies
     }
 

@@ -81,7 +81,8 @@ private struct CollectionsContent: View {
                         onMove: { model.moveVisible(from: $0, to: $1) }
                     ) { c in
                         // Свои удаляются свайпом влево; чужие только убираются галочкой.
-                        if isOthers(c) {
+                        // Соавтор не удаляет чужую подборку: выйти из неё можно внутри.
+                        if c.owner?.id != model.currentUserID {
                             collectionItem(c, in: list)
                         } else {
                             collectionItem(c, in: list)
@@ -148,7 +149,7 @@ private struct CollectionsContent: View {
         }
     }
 
-    private func isOthers(_ c: MovieCollection) -> Bool { c.owner?.id != model.currentUserID }
+    private func isOthers(_ c: MovieCollection) -> Bool { model.currentUserID.map { !c.canEdit($0) } ?? true }
 
     private func systemCard(_ kind: SystemList) -> some View {
         let items = model.items(of: kind)

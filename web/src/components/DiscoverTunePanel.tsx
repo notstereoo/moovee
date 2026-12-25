@@ -18,12 +18,17 @@ export function DiscoverTunePanel({
   onApply,
   onReset,
   embedded = false,
+  applyLabel = "Apply ✨",
+  bigTypeTabs = false,
 }: {
   filter: DiscoverFilter;
   onApply: (f: DiscoverFilter) => void;
   onReset?: () => void;
   /** В sheet — без собственного заголовка Apply-footer уже внутри. */
   embedded?: boolean;
+  applyLabel?: string;
+  /** «Movies / Series» двумя крупными кнопками, как вкладки в настройках комнаты. */
+  bigTypeTabs?: boolean;
 }) {
   const bounds = yearBounds();
   const [draft, setDraft] = useState<DiscoverFilter>(() => hydrate(filter, bounds));
@@ -92,10 +97,11 @@ export function DiscoverTunePanel({
       ) : null}
 
       <div className="discover-tune-body">
-        <div className="segmented w-full">
+        <div className={bigTypeTabs ? "room-tabs" : "segmented w-full"}>
           <button
             type="button"
-            className={!draft.series ? "active" : undefined}
+            className={!draft.series && !bigTypeTabs ? "active" : undefined}
+            aria-pressed={!draft.series}
             onClick={() => {
               const next = emptyFilter(false);
               next.yearFrom = bounds.min;
@@ -109,7 +115,8 @@ export function DiscoverTunePanel({
           </button>
           <button
             type="button"
-            className={draft.series ? "active" : undefined}
+            className={draft.series && !bigTypeTabs ? "active" : undefined}
+            aria-pressed={draft.series}
             onClick={() => {
               const next = emptyFilter(true);
               next.yearFrom = bounds.min;
@@ -319,7 +326,7 @@ export function DiscoverTunePanel({
           </button>
         ) : null}
         <button type="button" className="discover-cta discover-tune-apply" onClick={apply}>
-          Apply ✨
+          {applyLabel}
         </button>
       </div>
     </div>

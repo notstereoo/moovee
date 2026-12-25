@@ -34,6 +34,15 @@ final class CollectionSyncState {
         set { setIDs(newValue, "deleted") }
     }
 
+    func base(_ id: UUID) -> CollectionSyncBase? {
+        defaults.data(forKey: key("base.\(id.uuidString)"))
+            .flatMap { try? JSONDecoder().decode(CollectionSyncBase.self, from: $0) }
+    }
+
+    func setBase(_ base: CollectionSyncBase?, _ id: UUID) {
+        defaults.set(base.flatMap { try? JSONEncoder().encode($0) }, forKey: key("base.\(id.uuidString)"))
+    }
+
     /// Прежние локальные подборки уже поставлены в очередь на выгрузку.
     var migrated: Bool {
         get { defaults.bool(forKey: key("migrated")) }
@@ -173,6 +182,11 @@ final class CloudCollectionRepository: CollectionRepository {
         await sync(user)
     }
 
+    /// Без ограничения по частоте: после приглашений, выхода из соавторов и переключения синхронизации.
+    func reload(for user: UserAccount) async {
+        await sync(user)
+    }
+
     private func sync(_ user: UserAccount) async {
         lastRefresh = .now
         await directory.enqueue { [self] in await runSync(user) }.value
@@ -194,6 +208,12 @@ final class CloudCollectionRepository: CollectionRepository {
             let result = try await directory.mirrorMyCollections(me: user) { st.dirty.union(st.deleted) }
             // Личные списки, которые получили серверный id, и списки, которых на сервере ещё нет, отправляем.
             st.dirty.formUnion(result.adopted)
+            for (id, base) in result.bases { st.setBase(base, id) }
+            if let shared = try? await directory.mirrorSharedCollections(me: user, protecting: { st.dirty.union(st.deleted) }) {
+                for (id, base) in shared.bases { st.setBase(base, id) }
+                // Убрали из соавторов: неотправленные правки уже некуда слать.
+                st.dirty.subtract(shared.lost)
+            }
             let missing = Array(user.collections).filter {
                 $0.isSystem && !result.serverIDs.contains($0.id) && !st.dirty.contains($0.id)
             }
@@ -209,7 +229,7 @@ final class CloudCollectionRepository: CollectionRepository {
     }
 
     private func isSyncable(_ c: MovieCollection, _ user: UserAccount) -> Bool {
-        c.owner?.id == user.id && c.editorialKey.isEmpty
+        c.canEdit(user.id) && c.editorialKey.isEmpty
     }
 
     private func markDirty(_ c: MovieCollection, _ user: UserAccount) {
@@ -269,21 +289,39 @@ final class CloudCollectionRepository: CollectionRepository {
             case id, position
             case collectionID = "collection_id", mediaType = "media_type", tmdbID = "tmdb_id", addedAt = "added_at"
         }
+
+        func at(_ position: Int) -> ItemPush {
+            ItemPush(
+                id: id, collectionID: collectionID, mediaType: mediaType, tmdbID: tmdbID, position: position,
+                addedAt: addedAt)
+        }
     }
+
+    private struct ServerID: Decodable { let id: UUID }
 
     private struct RemoteItem: Decodable {
         let id: UUID
         let position: Int
+        let mediaType: String
+        let tmdbID: Int
+        enum CodingKeys: String, CodingKey { case id, position, mediaType = "media_type", tmdbID = "tmdb_id" }
     }
 
-    /// Отправляет подборку целиком: свойства, новые фильмы, удалённые фильмы и новый порядок.
+    /// Отправляет только то, что изменилось здесь с последней сверки: свойства, новые и удалённые фильмы, порядок.
     /// Если не получилось, подборка остаётся «неотправленной» и уйдёт при следующей синхронизации.
     private func flush(_ id: UUID, userID: UUID) async {
         let st = state(userID)
         guard st.dirty.contains(id) else { return }  // уже отправлена более ранним вызовом
         st.dirty.remove(id)
-        guard let c = local.collection(id: id), c.owner?.id == userID, !st.deleted.contains(id) else { return }
+        guard let c = local.collection(id: id), c.canEdit(userID), !st.deleted.contains(id) else { return }
 
+        let isOwner = c.owner?.id == userID
+        let shared = c.isShared
+        var base = st.base(id)
+        let pushed = CollectionSyncBase(
+            title: c.title, details: c.details, isPublic: c.isPublic, cover: c.coverPosterPath, themeID: c.themeID,
+            pin: c.pinPosition,
+            items: Dictionary(c.items.map { ($0.id, $0.position) }, uniquingKeysWith: { a, _ in a }))
         let row = CollectionPush(
             id: id, ownerID: userID, title: c.title, details: c.details, isPublic: c.isPublic,
             coverPosterPath: c.coverPosterPath, themeID: c.themeID, pinPosition: c.pinPosition,
@@ -298,32 +336,69 @@ final class CloudCollectionRepository: CollectionRepository {
         }
         let client = client
         do {
-            try await client.from("collections").upsert(row, onConflict: "id").execute()
-            let remote: [RemoteItem] = try await client.from("collection_items").select("id, position")
-                .eq("collection_id", value: id).execute().value
-            let remoteByID = Dictionary(remote.map { ($0.id, $0.position) }, uniquingKeysWith: { a, _ in a })
-            let localIDs = Set(items.map(\.push.id))
+            if base != nil {
+                let found: [ServerID] = try await client.from("collections").select("id").eq("id", value: id)
+                    .execute().value
+                if found.isEmpty {
+                    // Удалена на другом устройстве: владелец создаёт её заново, соавтору слать некуда.
+                    guard isOwner else { return }
+                    base = nil
+                }
+            }
+            if let changes = base.map({ Self.changes(from: $0, to: pushed, isOwner: isOwner) }) {
+                if !changes.isEmpty {
+                    try await client.from("collections").update(changes).eq("id", value: id).execute()
+                }
+            } else if isOwner {
+                try await client.from("collections").upsert(row, onConflict: "id").execute()
+            }
+            // Закрепление соавтора хранится отдельно от подборки.
+            if !isOwner, let base, base.pin != pushed.pin {
+                try await client.from("collection_collaborators").update(["pin_position": pushed.pin])
+                    .eq("collection_id", value: id).eq("user_id", value: userID).execute()
+            }
+            let remote: [RemoteItem] = try await client.from("collection_items")
+                .select("id, position, media_type, tmdb_id").eq("collection_id", value: id).execute().value
+            let plan = CollectionItemsPlan.make(
+                local: items.map { .init(id: $0.push.id, title: "\($0.push.mediaType)-\($0.push.tmdbID)", position: $0.push.position) },
+                remote: remote.map { .init(id: $0.id, title: "\($0.mediaType)-\($0.tmdbID)", position: $0.position) },
+                base: base?.items, shared: shared)
 
-            let gone = remote.map(\.id).filter { !localIDs.contains($0) }
-            for chunk in gone.chunked(100) { try await client.from("collection_items").delete().in("id", values: chunk).execute() }
-
-            let fresh = items.filter { remoteByID[$0.push.id] == nil }
+            for chunk in plan.delete.chunked(100) {
+                try await client.from("collection_items").delete().in("id", values: chunk).execute()
+            }
+            let byID = Dictionary(items.map { ($0.push.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let fresh = plan.insert.compactMap { entry in
+                byID[entry.id].map { (push: $0.push.at(entry.position), media: $0.media) }
+            }
             for chunk in fresh.chunked(100) {
                 try await client.from("media").upsert(
                     chunk.map(\.media), onConflict: "media_type,tmdb_id", ignoreDuplicates: true
                 ).execute()
                 try await client.from("collection_items").insert(chunk.map(\.push)).execute()
             }
-            for item in items {
-                guard let position = remoteByID[item.push.id], position != item.push.position else { continue }
-                try await client.from("collection_items").update(["position": item.push.position])
-                    .eq("id", value: item.push.id).execute()
+            for entry in plan.move {
+                try await client.from("collection_items").update(["position": entry.position])
+                    .eq("id", value: entry.id).execute()
             }
+            st.setBase(pushed, id)
         } catch {
             NSLog("cloud collection push failed (system=%d): %@", c.isSystem ? 1 : 0, String(describing: error))
             st.dirty.insert(id)
             ToastCenter.shared.show(String(localized: "Could not save to the cloud. Check your connection."))
         }
+    }
+
+    /// Изменённые здесь свойства. Видимость и общее закрепление — только у владельца.
+    private static func changes(from base: CollectionSyncBase, to new: CollectionSyncBase, isOwner: Bool) -> [String: AnyJSON] {
+        var result: [String: AnyJSON] = [:]
+        if base.title != new.title { result["title"] = .string(new.title) }
+        if base.details != new.details { result["details"] = .string(new.details) }
+        if base.cover != new.cover { result["cover_poster_path"] = new.cover.map { .string($0) } ?? .null }
+        if base.themeID != new.themeID { result["theme_id"] = .string(new.themeID) }
+        if isOwner, base.isPublic != new.isPublic { result["is_public"] = .bool(new.isPublic) }
+        if isOwner, base.pin != new.pin { result["pin_position"] = .integer(new.pin) }
+        return result
     }
 
     private func pushDeletion(_ id: UUID, userID: UUID) async {

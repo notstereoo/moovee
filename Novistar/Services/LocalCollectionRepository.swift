@@ -29,7 +29,7 @@ final class LocalCollectionRepository: CollectionRepository {
     // MARK: Чтение
 
     func collections(ownedBy user: UserAccount) -> [MovieCollection] {
-        allCollections().filter { $0.owner?.id == user.id && !$0.isSystem }
+        allCollections().filter { !$0.isSystem && !$0.isCopy && ($0.owner?.id == user.id || $0.isCoauthor(user.id)) }
     }
 
     func editorialCollections(series: Bool) -> [MovieCollection] {
@@ -47,7 +47,11 @@ final class LocalCollectionRepository: CollectionRepository {
         if let cache = savedIDs, cache.revision == revision, cache.user == user.id {
             return cache.ids.contains(movieID)
         }
-        let ids = Set(user.collections.flatMap { $0.items.map(\.movieID) })
+        // Добавленное соавторами в общую подборку не считается моим сохранённым.
+        let me = user.id.uuidString
+        let ids = Set(user.collections.filter { !$0.isCopy }.flatMap { c in
+            c.items.filter { !c.isShared || $0.addedByID.isEmpty || $0.addedByID == me }.map(\.movieID)
+        })
         savedIDs = (revision, user.id, ids)
         return ids.contains(movieID)
     }
@@ -83,7 +87,7 @@ final class LocalCollectionRepository: CollectionRepository {
         let saved = watchLater(of: user)
         var have = Set(saved.items.map(\.movieID))
         var position = saved.items.map(\.position).max() ?? -1
-        let older = collections(ownedBy: user).filter { $0.editorialKey.isEmpty }.flatMap(\.items)
+        let older = collections(ownedBy: user).filter { $0.editorialKey.isEmpty && !$0.isShared }.flatMap(\.items)
             .sorted { $0.addedAt < $1.addedAt }
         var added = false
         for source in older where have.insert(source.movieID).inserted {
@@ -113,7 +117,8 @@ final class LocalCollectionRepository: CollectionRepository {
     func publicCollections(excluding user: UserAccount?) -> [MovieCollection] {
         allCollections().filter {
             guard let owner = $0.owner else { return false }
-            return $0.isPublic && !owner.isProfilePrivate && owner.id != user?.id
+            if let user, $0.isCoauthor(user.id) { return false }
+            return !$0.isCopy && $0.isPublic && !owner.isProfilePrivate && owner.id != user?.id
         }
     }
 
@@ -146,12 +151,13 @@ final class LocalCollectionRepository: CollectionRepository {
         guard !t.isEmpty else { throw CollectionError.emptyTitle }
         c.title = t
         c.details = details.trimmingCharacters(in: .whitespacesAndNewlines)
-        c.isPublic = isPublic
+        // Открытой или закрытой подборку делает только владелец.
+        if c.owner?.id == user.id { c.isPublic = isPublic }
         try commit()
     }
 
     func delete(_ c: MovieCollection, as user: UserAccount) throws {
-        try authorize(c, user)
+        guard c.owner?.id == user.id else { throw CollectionError.notOwner }
         guard !c.isSystem else { throw CollectionError.systemCollection }
         SocialCleanup.removeData(ofCollection: c.id, in: context)
         let wasPinned = c.pinPosition >= 0
@@ -164,17 +170,18 @@ final class LocalCollectionRepository: CollectionRepository {
         try authorize(c, user)
         guard !c.items.contains(where: { $0.movieID == movie.id }) else { return }
         if !c.isSystem, c.items.count >= CollectionRules.maxItems { throw CollectionError.itemLimitReached }
-        insert(movie, into: c)
+        insert(movie, into: c, by: user)
         // Всё, что лежит в своих подборках, есть и в «Saved».
         if !c.isSystem, c.editorialKey.isEmpty {
             let saved = watchLater(of: user)
-            if !saved.items.contains(where: { $0.movieID == movie.id }) { insert(movie, into: saved) }
+            if !saved.items.contains(where: { $0.movieID == movie.id }) { insert(movie, into: saved, by: user) }
         }
         try commit()
     }
 
-    private func insert(_ movie: Movie, into c: MovieCollection) {
+    private func insert(_ movie: Movie, into c: MovieCollection, by user: UserAccount) {
         let item = CollectionItem(movie: movie)
+        item.addedByID = user.id.uuidString
         item.position = (c.items.map(\.position).max() ?? -1) + 1
         context.insert(item)
         item.collection = c
@@ -185,7 +192,8 @@ final class LocalCollectionRepository: CollectionRepository {
         delete(movieID: movieID, from: c)
         // Убрали из «Saved» — значит, убрали отовсюду.
         if c.isWatchLater {
-            for other in collections(ownedBy: user) { delete(movieID: movieID, from: other) }
+            // Общие подборки не трогаем: там фильмы нужны и соавторам.
+            for other in collections(ownedBy: user) where !other.isShared { delete(movieID: movieID, from: other) }
         }
         try commit()
     }
@@ -251,7 +259,7 @@ final class LocalCollectionRepository: CollectionRepository {
     }
 
     private func authorize(_ c: MovieCollection, _ user: UserAccount) throws {
-        guard c.owner?.id == user.id else { throw CollectionError.notOwner }
+        guard c.canEdit(user.id) else { throw CollectionError.notOwner }
     }
 
     private func commit() throws {

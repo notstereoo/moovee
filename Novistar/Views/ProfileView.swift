@@ -65,6 +65,7 @@ private struct ProfileContent: View {
                     header
                     statsRow
                     bio
+                    followButton
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
@@ -91,6 +92,11 @@ private struct ProfileContent: View {
         .overlay(alignment: .topTrailing) {
             if model.isMe && isTabRoot {
                 HeaderCircleButton(systemImage: "gearshape", label: "Settings") { showSettings = true }
+                    .overlay(alignment: .topTrailing) {
+                        if (dependencies.collaboration?.unreadCount ?? 0) > 0 {
+                            Circle().fill(.red).frame(width: 10, height: 10).allowsHitTesting(false)
+                        }
+                    }
             }
         }
         .keepsFollowsFresh(model.isMe ? model.user.id : nil)
@@ -126,6 +132,12 @@ private struct ProfileContent: View {
 
     // MARK: Шапка
 
+    private var favoritesButton: some View {
+        FavoritesButton(
+            user: user, films: model.favorites.count,
+            people: model.favoritePeople.count + model.favoriteDirectors.count)
+    }
+
     private var banner: some View {
         ProfileBanner(imagePath: user.bannerChoice?.imagePath, seed: user.username, height: bannerHeight, stretches: true)
     }
@@ -144,24 +156,35 @@ private struct ProfileContent: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 if user.isDemo || model.isFriend {
-                    HStack(spacing: 6) {
-                        if user.isDemo {
-                            badge(user.username == EditorialSeeder.username ? "Editorial" : "Demo profile", systemImage: "sparkles")
-                        }
-                        if model.isFriend { badge("Friends", systemImage: "person.2.fill") }
+                    // Не помещаются в ряд рядом с кнопкой Favorites — встают друг под другом.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { badges }
+                        VStack(alignment: .leading, spacing: 4) { badges }
                     }
                     .padding(.top, 3)
                 }
             }
             Spacer(minLength: 0)
-            followButton
+            if !model.isContentHidden {
+                favoritesButton
+            }
         }
-        .padding(.top, hasBanner ? -avatarSize * 0.2 : 4)
+        // Без постера в своём профиле шапка не должна залезать под шестерёнку.
+        .padding(.top, hasBanner ? -avatarSize * 0.2 : model.isMe && isTabRoot ? 44 : 4)
+    }
+
+    @ViewBuilder
+    private var badges: some View {
+        if user.isDemo {
+            badge(user.username == EditorialSeeder.username ? "Editorial" : "Demo profile", systemImage: "sparkles")
+        }
+        if model.isFriend { badge("Friends", systemImage: "person.2.fill") }
     }
 
     private func badge(_ title: LocalizedStringKey, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
             .font(.caption.weight(.semibold))
+            .lineLimit(1)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(.thinMaterial, in: Capsule())
     }
@@ -200,7 +223,7 @@ private struct ProfileContent: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Небольшая красная прямоугольная кнопка справа от имени; после подписки становится серой. С откликом.
+    /// Красная кнопка во всю ширину под описанием; после подписки становится серой. С откликом.
     @ViewBuilder
     private var followButton: some View {
         if !model.isMe && model.canFollow {
@@ -211,12 +234,12 @@ private struct ProfileContent: View {
                 Text(following ? "Following" : "Follow")
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(following ? Color.primary : .white)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
                     .background(
                         following ? Color(.systemGray4) : Color.red, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
-            .fixedSize()
             .sensoryFeedback(trigger: following) { _, now in now ? .success : .impact(weight: .light) }
             .accessibilityLabel(following ? "Unfollow" : "Follow")
         }
@@ -226,8 +249,6 @@ private struct ProfileContent: View {
 
     @ViewBuilder
     private var homeContent: some View {
-        FavoritesLink(
-            user: user, films: model.favorites.count, people: model.favoritePeople.count + model.favoriteDirectors.count)
         sectionPicker
         switch section {
         case .collections: collectionsSection

@@ -70,13 +70,14 @@ final class CloudSocialRepository: SocialRepository {
         try local.setSaved(saved, collection, as: user)
         // Редакционные подборки приложения живут только на устройстве.
         guard saved != wasSaved, collection.editorialKey.isEmpty, collection.owner?.isDemo != true else { return }
-        let me = user.id, id = collection.id, client = client, directory = directory
+        let me = user.id, id = collection.sourceID, client = client, directory = directory
         directory.enqueue {
             do {
                 if saved {
                     try await client.from("saved_collections")
                         .upsert(SavedRow(userID: me, collectionID: id), onConflict: "user_id,collection_id", ignoreDuplicates: true)
                         .execute()
+                    await directory.syncSavedCollections(me: me)
                 } else {
                     try await client.from("saved_collections").delete()
                         .eq("user_id", value: me).eq("collection_id", value: id).execute()

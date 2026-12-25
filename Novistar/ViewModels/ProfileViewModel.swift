@@ -164,7 +164,7 @@ final class ProfileViewModel {
     /// Свои подборки сохранять не нужно — они уже в профиле.
     func canSave(_ c: MovieCollection) -> Bool {
         guard let me = session.currentUser else { return false }
-        return c.owner?.id != me.id
+        return !c.canEdit(me.id)
     }
 
     func isSaved(_ c: MovieCollection) -> Bool {
@@ -185,12 +185,17 @@ final class ProfileViewModel {
     /// Закреплённые, по порядку.
     var pinnedCollections: [MovieCollection] {
         _ = collectionRepository.revision
-        return collections.filter { $0.pinPosition >= 0 }.sorted { $0.pinPosition < $1.pinPosition }
+        return collections.filter(isPinnedHere).sorted { $0.pinPosition < $1.pinPosition }
     }
 
     var unpinnedCollections: [MovieCollection] {
         _ = collectionRepository.revision
-        return collections.filter { $0.pinPosition < 0 }
+        return collections.filter { !isPinnedHere($0) }
+    }
+
+    /// У соавтора закрепление своё; в чужом профиле общие подборки не считаются закреплёнными.
+    private func isPinnedHere(_ c: MovieCollection) -> Bool {
+        c.pinPosition >= 0 && (isMe || c.owner?.id == user.id)
     }
 
     func pin(_ c: MovieCollection) { perform { try collectionRepository.pin(c, as: $0) } }

@@ -111,11 +111,12 @@ struct LinkedCollectionScreen: View {
         failure = nil
         do {
             if let owner = link.ownerID { _ = try await dependencies.directory?.sync(userID: owner) }
+            else if link.editorialKey.isEmpty { try? await dependencies.directory?.mirrorCollections([link.id]) }
             let all = try modelContext.fetch(FetchDescriptor<MovieCollection>())
             let found = all.first {
                 link.editorialKey.isEmpty ? $0.id == link.id : $0.editorialKey == link.editorialKey
             }
-            if let found, found.isPublic || found.owner?.id == session.currentUser?.id {
+            if let found, found.isPublic || session.currentUser.map({ found.canEdit($0.id) }) == true {
                 collection = found
             } else {
                 failure = String(localized: "This collection is private or no longer exists.")

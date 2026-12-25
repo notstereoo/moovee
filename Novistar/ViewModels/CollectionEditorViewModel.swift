@@ -93,6 +93,12 @@ final class CollectionEditorViewModel {
         } catch { errorMessage = userMessage(for: error) }
     }
 
+    /// Открытой или закрытой подборку делает только владелец.
+    var canChangeVisibility: Bool {
+        guard let collection else { return true }
+        return collection.owner?.id == session.currentUser?.id
+    }
+
     var canSave: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// Возвращает сохранённую подборку или `nil` (причина — в `errorMessage`).

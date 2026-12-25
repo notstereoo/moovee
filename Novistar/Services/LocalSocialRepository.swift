@@ -71,14 +71,14 @@ final class LocalSocialRepository: SocialRepository {
     // MARK: Сохранённые подборки
 
     func saveCount(of collection: MovieCollection) -> Int {
-        let id = collection.id
+        let id = collection.sourceID
         return
             (try? context.fetchCount(FetchDescriptor<SavedCollection>(predicate: #Predicate { $0.collectionID == id })))
             ?? 0
     }
 
     func totalSaves(ofOwner user: UserAccount) -> Int {
-        let ids = user.collections.map(\.id)
+        let ids = user.collections.filter { !$0.isCopy }.map(\.id)
         guard !ids.isEmpty else { return 0 }
         return
             (try? context.fetchCount(
@@ -86,14 +86,14 @@ final class LocalSocialRepository: SocialRepository {
     }
 
     func isSaved(_ collection: MovieCollection, by user: UserAccount) -> Bool {
-        let u = user.id, c = collection.id
+        let u = user.id, c = collection.sourceID
         let descriptor = FetchDescriptor<SavedCollection>(
             predicate: #Predicate { $0.userID == u && $0.collectionID == c })
         return ((try? context.fetchCount(descriptor)) ?? 0) > 0
     }
 
     func setSaved(_ saved: Bool, _ collection: MovieCollection, as user: UserAccount) throws {
-        let u = user.id, c = collection.id
+        let u = user.id, c = collection.sourceID
         if saved {
             guard collection.owner?.id != user.id else { throw SocialError.cannotSaveOwn }
             guard collection.isVisible(to: user) else { throw SocialError.collectionUnavailable }
@@ -108,6 +108,11 @@ final class LocalSocialRepository: SocialRepository {
         try commit()
     }
 
+    private func copies(of user: UserAccount) -> [MovieCollection] {
+        let me = user.id.uuidString
+        return fetch(FetchDescriptor<MovieCollection>(predicate: #Predicate { $0.frozenFor == me }))
+    }
+
     func savedCollections(of user: UserAccount) -> [MovieCollection] {
         let id = user.id
         let rows = fetch(FetchDescriptor<SavedCollection>(predicate: #Predicate { $0.userID == id }))
@@ -115,7 +120,9 @@ final class LocalSocialRepository: SocialRepository {
         let ids = rows.map(\.collectionID)
         guard !ids.isEmpty else { return [] }
         let found = fetch(FetchDescriptor<MovieCollection>(predicate: #Predicate { ids.contains($0.id) }))
-        let byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // Сохранённая подборка показывается из своей копии, если она уже есть.
+        for copy in copies(of: user) { byID[copy.sourceID] = copy }
         return ids.compactMap { byID[$0] }.filter { $0.isVisible(to: user) }
     }
 

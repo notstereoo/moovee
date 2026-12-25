@@ -208,7 +208,7 @@ struct SocialCollectionCards: View {
         let me = session.currentUser
         return LazyVStack(spacing: 18) {
             ForEach(Array(collections.enumerated()), id: \.element.id) { index, c in
-                let others = me != nil && c.owner?.id != me?.id
+                let others = me.map { !c.canEdit($0.id) } ?? false
                 CollectionShowcaseCard(
                     collection: c, saves: dependencies.social.saveCount(of: c), likes: likes[c.id].map { dependencies.engagement.knownLikes(c.id) ?? $0 }, showsSave: others,
                     isSaved: me.map { dependencies.social.isSaved(c, by: $0) } ?? false, mirrored: index % 2 == 1,

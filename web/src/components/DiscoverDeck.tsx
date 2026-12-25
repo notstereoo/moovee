@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bookmark,
   Filter,
@@ -9,8 +9,10 @@ import {
   Share2,
   Undo2,
   X,
+  SlidersHorizontal,
 } from "lucide-react";
 import { DiscoverTunePanel } from "./DiscoverTunePanel";
+import "./rooms.css";
 import { SaveToCollection } from "./SaveToCollection";
 import { toast } from "./Toast";
 import {
@@ -105,8 +107,8 @@ export function DiscoverDeck() {
   const [error, setError] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [facts, setFacts] = useState<Record<number, CardFacts>>({});
-  const [selectedGenres, setSelectedGenres] = useState<number[]>([]);
-  const [introSeries, setIntroSeries] = useState(false);
+  // Выбор на старте: переживает уход в колоду и обратно.
+  const [introFilter, setIntroFilter] = useState<DiscoverFilter>(() => emptyFilter(false));
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [changeMovie, setChangeMovie] = useState<Movie | null>(null);
@@ -546,17 +548,13 @@ export function DiscoverDeck() {
     [fetchMore, hydrateExclusions, prefetchFacts],
   );
 
-  function start(genres: number[], series: boolean) {
-    const next = emptyFilter(series);
-    next.genres = genres;
-    void reload(next);
-  }
-
   function backToIntro() {
     generation.current += 1;
     fetching.current = false;
     if (exitTimer.current) window.clearTimeout(exitTimer.current);
     setQueue([]);
+    // Подправленное в колоде видно и на старте.
+    setIntroFilter(filter);
     setPhase("intro");
     setDragX(0);
     setGesture("idle");
@@ -1044,18 +1042,15 @@ export function DiscoverDeck() {
 
       {phase === "intro" ? (
         <Intro
-          series={introSeries}
-          selected={selectedGenres}
-          onSeries={(s) => {
-            setIntroSeries(s);
-            setSelectedGenres([]);
-          }}
+          filter={introFilter}
+          onEdit={() => setFiltersOpen(true)}
           onToggle={(id) =>
-            setSelectedGenres((prev) =>
-              prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-            )
+            setIntroFilter((f) => ({
+              ...f,
+              genres: f.genres.includes(id) ? f.genres.filter((x) => x !== id) : [...f.genres, id],
+            }))
           }
-          onStart={() => start(selectedGenres, introSeries)}
+          onStart={() => void reload(introFilter)}
         />
       ) : (
         <div
@@ -1144,7 +1139,7 @@ export function DiscoverDeck() {
       )}
 
       {filtersOpen ? (
-        <div className="sheet-scrim" role="dialog" aria-modal="true" aria-label="Tune it">
+        <div className="sheet-scrim" role="dialog" aria-modal="true" aria-label={phase === "intro" ? "Settings" : "Tune it"}>
           <button
             type="button"
             className="sheet-backdrop"
@@ -1157,17 +1152,21 @@ export function DiscoverDeck() {
               <button type="button" className="sheet-link" onClick={() => setFiltersOpen(false)}>
                 Cancel
               </button>
-              <strong>Tune it</strong>
+              <strong>{phase === "intro" ? "Settings" : "Tune it"}</strong>
               <span className="sheet-link" style={{ visibility: "hidden" }}>
                 —
               </span>
             </div>
+            {/* На старте «Save» только запоминает выбор; колода открывается кнопкой внизу. */}
             <DiscoverTunePanel
-              filter={filter}
+              filter={phase === "intro" ? introFilter : filter}
               embedded
+              bigTypeTabs={phase === "intro"}
+              applyLabel={phase === "intro" ? "Save" : undefined}
               onApply={(next) => {
                 setFiltersOpen(false);
-                void reload(next);
+                if (phase === "intro") setIntroFilter(next);
+                else void reload(next);
               }}
             />
           </div>
@@ -1213,53 +1212,58 @@ export function DiscoverCard({ movie, facts }: { movie: Movie; facts?: CardFacts
   );
 }
 
+/** Ряды складываются в вытянутый сверху вниз овал — как в iOS. */
+const MOVIE_OVAL = [[35], [53, 10749], [80, 18, 28], [27, 37, 9648], [12, 16, 10752], [14, 36, 10751], [99, 10402], [878]];
+const SERIES_OVAL = [[35], [18, 80], [10765, 37], [9648, 10764, 16], [10759, 99], [10768, 10751], [10762]];
+
 function Intro({
-  series,
-  selected,
-  onSeries,
+  filter,
+  onEdit,
   onToggle,
   onStart,
 }: {
-  series: boolean;
-  selected: number[];
-  onSeries: (s: boolean) => void;
+  filter: DiscoverFilter;
+  onEdit: () => void;
   onToggle: (id: number) => void;
   onStart: () => void;
 }) {
-  const genres = useMemo(() => genresFor(series), [series]);
+  const genres = genresFor(filter.series);
   return (
     <div className="discover-intro">
-      <div className="discover-intro-copy">
-        <h1>What are we watching?</h1>
-        <p>Pick genres. Swipe right to save, left to skip.</p>
-      </div>
-      <div className="segmented discover-intro-seg">
-        <button type="button" className={!series ? "active" : undefined} onClick={() => onSeries(false)}>
-          Movies
-        </button>
-        <button type="button" className={series ? "active" : undefined} onClick={() => onSeries(true)}>
-          Series
-        </button>
-      </div>
-      <div className="discover-genre-cloud">
-        {genres.map((g) => {
-          const on = selected.includes(g.id);
-          return (
-            <button
-              key={g.id}
-              type="button"
-              className={`discover-genre-pill${on ? " is-on" : ""}`}
-              onClick={() => onToggle(g.id)}
-            >
-              <span aria-hidden>{genreEmoji(g.id)}</span>
-              <span>{g.name}</span>
-            </button>
-          );
-        })}
+      <button
+        type="button"
+        className={`room-round discover-intro-filter${DEMO_MODE ? " is-alone" : ""}`}
+        aria-label="Filters"
+        onClick={onEdit}
+      >
+        <SlidersHorizontal size={20} />
+      </button>
+      <div className="discover-oval">
+        {(filter.series ? SERIES_OVAL : MOVIE_OVAL).map((row) => (
+          <div key={row[0]} className="discover-oval-row">
+            {row.map((id) => {
+              const g = genres.find((x) => x.id === id);
+              if (!g) return null;
+              const on = filter.genres.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={`discover-genre-pill${on ? " is-on" : ""}`}
+                  aria-pressed={on}
+                  onClick={() => onToggle(id)}
+                >
+                  <span aria-hidden>{genreEmoji(id)}</span>
+                  <span>{g.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </div>
       <div className="discover-start">
         <button type="button" className="discover-cta" onClick={onStart}>
-          {selected.length === 0 ? "Surprise me" : "Let’s go"}
+          {filter.genres.length === 0 ? "Surprise me" : "Let’s go"}
         </button>
       </div>
     </div>

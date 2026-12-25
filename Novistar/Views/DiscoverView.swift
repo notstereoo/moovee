@@ -15,7 +15,10 @@ struct DiscoverTab: View {
 private struct DiscoverContent: View {
     @Bindable var model: DiscoverViewModel
     @Environment(AppDependencies.self) private var dependencies
+    /// Выбор на старте: переживает уход в колоду и обратно.
+    @State private var introFilter = DiscoverFilter()
     @State private var showFilters = false
+    @State private var editingIntro = false
 
     var body: some View {
         // В комнате вкладка занята ей: выйти можно крестиком.
@@ -33,7 +36,7 @@ private struct DiscoverContent: View {
         ZStack {
             switch model.phase {
             case .intro:
-                DiscoverIntro(model: model)
+                DiscoverIntro(model: model, filter: $introFilter, editing: $editingIntro)
             case .loading:
                 DiscoverBackdrop(path: nil)
                 ProgressView().controlSize(.large).tint(Color.primary)
@@ -56,11 +59,26 @@ private struct DiscoverContent: View {
                 )
             }
         }
+        // Фильтры, подправленные в колоде, видны и на старте.
+        .onChange(of: model.phase) { _, phase in
+            if phase == .intro { introFilter = model.filter }
+        }
         // Смена «приветствие → колода» без резкой склейки.
         .animation(.easeInOut(duration: 0.35), value: model.phase)
         .overlay(alignment: .topTrailing) {
-            if model.phase == .intro, let center = dependencies.rooms {
-                RoomMenuButton(center: center)
+            if model.phase == .intro {
+                HStack(spacing: 0) {
+                    HeaderCircleButton(
+                        systemImage: introFilter.activeCount > 0
+                            ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle",
+                        label: "Filters"
+                    ) { editingIntro = true }
+                    // У кнопки комнат свой отступ от края — он и разделяет кнопки.
+                    .padding(.trailing, dependencies.rooms == nil ? 0 : -6)
+                    if let center = dependencies.rooms {
+                        RoomMenuButton(center: center)
+                    }
+                }
             }
             if model.phase != .intro {
                 HStack(spacing: 10) {
@@ -497,11 +515,12 @@ struct GenreBackdrop: View {
 
 private struct DiscoverIntro: View {
     let model: DiscoverViewModel
-    @State private var selected: Set<Int> = []
-    @State private var series = false
+    @Binding var filter: DiscoverFilter
+    /// Лист фильтров открывает кнопка в углу.
+    @Binding var editing: Bool
     @State private var startPulse = 0
 
-    private var genres: [GenreOption] { DiscoverOptions.genres(series: series) }
+    private var selected: Set<Int> { Set(filter.genres) }
 
     var body: some View {
         ZStack {
@@ -509,20 +528,20 @@ private struct DiscoverIntro: View {
             VStack(spacing: 16) {
                 ScreenTitle(title: "Discovery").padding(.top, -1)
                 VStack(alignment: .leading, spacing: 14) {
-                    PillPicker(selection: kind, options: MediaKind.allCases) { Text($0 == .movies ? "Movies" : "Series") }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("What are we watching?").font(.headline)
-                        Text("Pick genres. Swipe right to save, left to skip.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-
                     // Круг жанров — в середине свободного места; на низком экране прокручивается.
                     GeometryReader { geo in
                         ScrollView {
-                            GenrePills(genres: genres, selected: selected, style: .intro) { id in
-                                if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+                            GenrePills(
+                                genres: DiscoverOptions.genres(series: filter.series), selected: selected,
+                                style: .intro
+                            ) { id in
+                                if selected.contains(id) {
+                                    filter.genres.removeAll { $0 == id }
+                                } else {
+                                    filter.genres.append(id)
+                                }
                             }
+                            .id(filter.series)
                             .frame(minHeight: geo.size.height)
                         }
                         .scrollBounceBehavior(.basedOnSize)
@@ -533,7 +552,7 @@ private struct DiscoverIntro: View {
 
                     Button {
                         startPulse += 1
-                        go()
+                        model.apply(filter)
                     } label: {
                         Text(selected.isEmpty ? "Surprise me" : "Let’s go")
                             .font(.headline)
@@ -548,14 +567,15 @@ private struct DiscoverIntro: View {
             }
             .foregroundStyle(Color.primary)
         }
-        .onChange(of: series) { selected = [] }
+        // «Save» только запоминает выбор; колода открывается кнопкой внизу.
+        .sheet(isPresented: $editing) {
+            DiscoverFilterSheet(filter: filter, title: "Settings", applyTitle: "Save", bigTypeTabs: true) {
+                filter = $0
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        }
     }
-
-    private var kind: Binding<MediaKind> {
-        Binding(get: { series ? .series : .movies }, set: { series = $0 == .series })
-    }
-
-    private func go() { model.start(genres: Array(selected), series: series) }
 }
 
 // MARK: - Колода
@@ -1208,6 +1228,8 @@ struct DiscoverFilterSheet: View {
     var header: AnyView? = nil
     var footer: AnyView? = nil
     var showsFilters = true
+    /// «Movies / Series» двумя крупными кнопками, как вкладки в настройках комнаты.
+    var bigTypeTabs = false
     var onApply: (DiscoverFilter) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(AppDependencies.self) private var dependencies
@@ -1238,7 +1260,11 @@ struct DiscoverFilterSheet: View {
                 VStack(alignment: .leading, spacing: 30) {
                     header
                     if showsFilters {
-                    typeSection.modifier(Appear(index: 0))
+                    if bigTypeTabs {
+                        typeTabs.modifier(Appear(index: 0))
+                    } else {
+                        typeSection.modifier(Appear(index: 0))
+                    }
 
                     section("Genres", value: filter.genres.isEmpty ? anyText : String(localized: "\(filter.genres.count) selected")) {
                         GenrePills(
@@ -1332,7 +1358,7 @@ struct DiscoverFilterSheet: View {
                     // В настройках комнаты кнопка того же размера, что и остальные кнопки комнаты.
                     Text(applyTitle)
                         .font(.headline)
-                        .frame(maxWidth: header == nil ? .infinity : 180)
+                        .frame(maxWidth: header == nil && !bigTypeTabs ? .infinity : 180)
                         .padding(.vertical, 14)
                 }
                 .buttonStyle(.primary)
@@ -1469,6 +1495,29 @@ struct DiscoverFilterSheet: View {
     }
 
     // MARK: Sections
+
+    private var typeTabs: some View {
+        HStack(spacing: 10) {
+            typeTab("Movies", icon: "film", series: false)
+            typeTab("Series", icon: "tv", series: true)
+        }
+        .sensoryFeedback(.selection, trigger: filter.series)
+    }
+
+    private func typeTab(_ title: LocalizedStringKey, icon: String, series: Bool) -> some View {
+        let on = filter.series == series
+        return Button { withAnimation(.snappy) { filter.series = series } } label: {
+            Label(title, systemImage: icon)
+                .font(.headline)
+                .foregroundStyle(on ? Color(.systemBackground) : Color.primary)
+                .frame(maxWidth: .infinity).frame(height: 48)
+                .background(on ? Color.primary : .clear, in: Capsule())
+                .overlay(Capsule().stroke(Color.primary, lineWidth: 1.5))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
 
     private var typeSection: some View {
         Picker("Type", selection: $filter.series) {

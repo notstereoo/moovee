@@ -3325,6 +3325,48 @@ select {
   flex: 0 0 auto;
 }
 
+/* Старт: жанры овалом по центру свободного места. */
+.discover-oval {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 11px;
+  padding-top: 40px;
+}
+
+.discover-oval-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.discover-oval-row .discover-genre-pill {
+  height: 44px;
+  padding: 0 13px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* Кнопка фильтров — в углу, слева от троеточия комнат. */
+.discover-intro-filter {
+  position: fixed;
+  z-index: 40;
+  top: max(14px, env(safe-area-inset-top));
+  right: calc(var(--page) + 54px);
+}
+
+.discover-intro-filter.is-alone {
+  right: var(--page);
+}
+
+@media (min-width: 900px) {
+  .discover-intro-filter {
+    top: 84px;
+  }
+}
+
 .discover-genre-cloud.is-compact {
   margin-top: 0;
   gap: 8px;

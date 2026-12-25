@@ -1,25 +1,30 @@
 import SwiftUI
 
-/// Строка «Favorites» в профиле: кликабельная надпись со стрелкой, справа — сколько фильмов и людей.
-struct FavoritesLink: View {
+/// Матовая кнопка «Favorites» в шапке профиля, напротив аватарки: контур сердца без цвета и подпись.
+struct FavoritesButton: View {
     let user: UserAccount
     let films: Int
     let people: Int
-
     var body: some View {
         NavigationLink(value: ProfileRoute.favorites(user)) {
-            HStack(spacing: 6) {
-                Text("Favorites").font(.title3.bold())
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                Spacer(minLength: 12)
-                Text("\(filmsText(films)) · \(peopleText(people))")
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 7) {
+                Text("Favorites").font(.subheadline.weight(.semibold)).lineLimit(1)
+                Image(systemName: "heart").font(.subheadline.weight(.semibold))
             }
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            // Матовая подложка, а не системное стекло.
+            .background(.ultraThinMaterial, in: Capsule())
+            .contentShape(Capsule())
+            .fixedSize()
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Favorites")
+        .accessibilityValue("\(filmsText(films)) · \(peopleText(people))")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

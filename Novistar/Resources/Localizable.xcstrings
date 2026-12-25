@@ -41,7 +41,34 @@
         }
       }
     },
+    "%@ commented on your review" : {
+
+    },
     "%@ invited you to a room" : {
+
+    },
+    "%@ invites you to a room" : {
+
+    },
+    "%@ invites you to co-author “%@”" : {
+
+    },
+    "%@ is now a co-author of “%@”" : {
+
+    },
+    "%@ liked your collection “%@”" : {
+
+    },
+    "%@ liked your review" : {
+
+    },
+    "%@ removed you from the co-authors of “%@”" : {
+
+    },
+    "%@ reposted your review" : {
+
+    },
+    "%@ started following you" : {
 
     },
     "%@'s collections" : {
@@ -109,6 +136,9 @@
     "%lld+ and up" : {
 
     },
+    "+%lld more" : {
+
+    },
     "∞" : {
 
     },
@@ -155,6 +185,12 @@
 
     },
     "About me" : {
+
+    },
+    "Accept" : {
+
+    },
+    "Accepted" : {
 
     },
     "Account" : {
@@ -205,6 +241,9 @@
     "Added" : {
 
     },
+    "Added by %@" : {
+
+    },
     "Added by search" : {
 
     },
@@ -253,6 +292,9 @@
     "Author's order" : {
 
     },
+    "Authors" : {
+
+    },
     "Back" : {
 
     },
@@ -293,6 +335,9 @@
 
     },
     "Cancel" : {
+
+    },
+    "Cancel invite" : {
 
     },
     "Card view" : {
@@ -362,6 +407,9 @@
 
     },
     "Cloud sync is not configured." : {
+
+    },
+    "Co-authors can change everything except visibility and deleting. Up to %lld people." : {
 
     },
     "Collapse description" : {
@@ -473,6 +521,9 @@
 
     },
     "Decline" : {
+
+    },
+    "Declined" : {
 
     },
     "Delete" : {
@@ -656,7 +707,16 @@
         }
       }
     },
+    "Invitations, followers and likes will appear here." : {
+
+    },
     "Invite" : {
+
+    },
+    "Invite co-author" : {
+
+    },
+    "Invite co-authors" : {
 
     },
     "Invite friends" : {
@@ -677,7 +737,16 @@
     "Language" : {
 
     },
+    "Leave" : {
+
+    },
+    "Leave collection" : {
+
+    },
     "Leave room" : {
+
+    },
+    "Leave this collection?" : {
 
     },
     "Length" : {
@@ -761,6 +830,12 @@
     "Movies in the catalog are unaffected, but the collection will be gone for good." : {
 
     },
+    "Movies they added will stay." : {
+
+    },
+    "Movies you added will stay." : {
+
+    },
     "Movies you save for later" : {
 
     },
@@ -842,6 +917,9 @@
     "No followers yet" : {
 
     },
+    "No friends yet" : {
+
+    },
     "No internet connection. Check your network and try again." : {
 
     },
@@ -851,10 +929,10 @@
     "No movies here yet" : {
 
     },
-    "No movies with these genres" : {
+    "No movies yet" : {
 
     },
-    "No movies yet" : {
+    "No notifications yet" : {
 
     },
     "No recent searches" : {
@@ -915,6 +993,9 @@
 
     },
     "Nothing to show yet" : {
+
+    },
+    "Notifications" : {
 
     },
     "Novistar" : {
@@ -978,9 +1059,6 @@
 
     },
     "Pick actors you love" : {
-
-    },
-    "Pick genres. Swipe right to save, left to skip." : {
 
     },
     "Pick movies you love" : {
@@ -1104,6 +1182,9 @@
 
     },
     "Remove profile photo" : {
+
+    },
+    "Remove this co-author?" : {
 
     },
     "Removed from %@" : {
@@ -1277,12 +1358,6 @@
     "Show %@" : {
 
     },
-    "Show compact list" : {
-
-    },
-    "Show large rows" : {
-
-    },
     "Shown on your profile" : {
 
     },
@@ -1290,6 +1365,9 @@
 
     },
     "Shows all" : {
+
+    },
+    "Shows all authors" : {
 
     },
     "Sign up" : {
@@ -1308,6 +1386,9 @@
 
     },
     "Skip this step" : {
+
+    },
+    "Something went wrong. Check your connection and try again." : {
 
     },
     "Sort" : {
@@ -1337,7 +1418,7 @@
     "Surprise me" : {
 
     },
-    "Tap a selected genre again to remove it from the filter." : {
+    "Sync collection" : {
 
     },
     "Tap the bookmark on other people's collections to keep them here." : {
@@ -1353,6 +1434,12 @@
 
     },
     "That’s all" : {
+
+    },
+    "The author deleted this collection. This is your saved copy." : {
+
+    },
+    "The author has made changes. Turn on sync to get them." : {
 
     },
     "The author made this collection private." : {
@@ -1413,6 +1500,9 @@
 
     },
     "This collection is private or no longer exists." : {
+
+    },
+    "This invitation is no longer valid" : {
 
     },
     "This is how your profile will look." : {
@@ -1596,9 +1686,6 @@
     "Week" : {
 
     },
-    "What are we watching?" : {
-
-    },
     "What do you think about the movie? (optional)" : {
 
     },
@@ -1636,6 +1723,9 @@
 
     },
     "You can have at most %lld favorite series. Remove one to add a new one." : {
+
+    },
+    "You can invite people you follow who follow you back." : {
 
     },
     "You can only edit your own collections." : {

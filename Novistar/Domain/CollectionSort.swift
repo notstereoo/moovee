@@ -28,6 +28,12 @@ enum CollectionSort: String, CaseIterable, Identifiable {
 }
 
 extension MovieCollection {
+    /// Фильмы переставляли вручную: позиции идут не в том порядке, в каком фильмы добавляли.
+    var isRearranged: Bool {
+        let added = items.sorted { $0.position < $1.position }.map(\.addedAt)
+        return zip(added, added.dropFirst()).contains { $0 > $1 }
+    }
+
     func items(sortedBy sort: CollectionSort) -> [CollectionItem] {
         switch sort {
         case .added:

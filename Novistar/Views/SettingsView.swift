@@ -35,6 +35,17 @@ struct SettingsView: View {
                     Toggle("Private profile", isOn: isPrivate).tint(.green)
                 }
 
+                if let center = dependencies.collaboration {
+                    Section {
+                        NavigationLink {
+                            NotificationsView(center: center) { dismiss() }
+                        } label: {
+                            Label("Notifications", systemImage: "bell")
+                                .badge(center.unreadCount)
+                        }
+                    }
+                }
+
                 if dependencies.preferences.isAvailable {
                     Section {
                         Button("Favorite movies and actors", systemImage: "sparkles") { showTaste = true }

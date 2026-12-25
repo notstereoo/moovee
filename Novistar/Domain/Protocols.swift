@@ -60,6 +60,8 @@ protocol CollectionRepository: AnyObject {
     func preload(for user: UserAccount) async
     /// Облако: обновляет свои и сохранённые подборки (не чаще раза в несколько секунд).
     func refresh(for user: UserAccount) async
+    /// Перечитать подборки с сервера без ограничения по частоте.
+    func reload(for user: UserAccount) async
 }
 
 extension CollectionRepository {
@@ -231,4 +233,8 @@ enum CollectionRules {
     static let profileLimit = 3
     /// Сколько фильмов можно положить в обычную подборку. «Saved» без ограничений.
     static let maxItems = 100
+}
+
+extension CollectionRepository {
+    func reload(for user: UserAccount) async { await refresh(for: user) }
 }

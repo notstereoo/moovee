@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Фильтры «All Saved» и «Watched»: те же ручки, что в Discovery, на обычном системном фоне.
+/// Фильтры «All Saved», «Watched» и подборки: те же ручки, что в Discovery, на обычном системном фоне.
 struct SavedFilterSheet: View {
     @State var filter: SavedFilter
     /// Фильмы открытого списка (уже с учётом «All / Movies / Series»): из них жанры, годы и счётчик.
