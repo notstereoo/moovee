@@ -204,7 +204,10 @@ enum SearchHit: Identifiable, Hashable {
         return hits
             .map { hit -> (score: Double, hit: SearchHit) in
                 let name = normalized(hit.name)
-                let weight = name == wanted ? 3 : name.hasPrefix(wanted) ? 1.5 : 1
+                // Похожее на слух («Дикаприо», «Shvarceneger») тоже поднимается, чтобы его не забили посторонние хиты.
+                let weight: Double =
+                    name == wanted ? 3 : name.hasPrefix(wanted) ? 1.5
+                    : FuzzyMatch.score(query, hit.name) >= FuzzyMatch.good ? 1.4 : 1
                 return (hit.popularity * weight, hit)
             }
             .sorted { $0.score > $1.score }
@@ -428,7 +431,10 @@ struct SearchResultsView: View {
     private func findUsers(_ text: String) async -> [UserHit] {
         // Пользователи ищутся только по никнейму с «@».
         guard text.hasPrefix("@"), text.count > 1 else { return [] }
-        if let directory = dependencies.directory { return (try? await directory.search(text)) ?? [] }
+        if let directory = dependencies.directory {
+            let found = (try? await directory.search(text)) ?? []
+            return found.filter { !dependencies.moderation.isBlocked($0.id) }
+        }
         let q = String(text.drop { $0 == "@" })
         let all = (try? modelContext.fetch(FetchDescriptor<UserAccount>())) ?? []
         return all.filter {
@@ -446,7 +452,9 @@ struct SearchResultsView: View {
         var all = dependencies.collections.publicCollections(excluding: nil)
         if let me = session.currentUser { all += dependencies.collections.collections(ownedBy: me) }
         var seen = Set<UUID>()
-        return all.filter { !$0.isSystem && seen.insert($0.id).inserted }
+        return all.filter {
+            !$0.isSystem && !dependencies.moderation.isBlocked($0.owner?.id) && seen.insert($0.id).inserted
+        }
             .compactMap { c -> (rank: Int, collection: MovieCollection)? in
                 CollectionSearch.rank(
                     query: text, title: c.title,

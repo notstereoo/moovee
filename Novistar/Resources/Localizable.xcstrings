@@ -62,16 +62,34 @@
     "%@ liked your review" : {
 
     },
+    "%@ rated it %lld" : {
+
+    },
     "%@ removed you from the co-authors of “%@”" : {
 
     },
     "%@ reposted your review" : {
 
     },
+    "%@ reviewed it" : {
+
+    },
+    "%@ reviewed it · ★ %lld" : {
+
+    },
     "%@ started following you" : {
 
     },
+    "%@ wants to watch it" : {
+
+    },
+    "%@ watched it" : {
+
+    },
     "%@'s collections" : {
+
+    },
+    "%@’s favorite" : {
 
     },
     "%@'s favorite %@" : {
@@ -108,6 +126,15 @@
     "%lld of 10" : {
 
     },
+    "%lld people you follow want to watch" : {
+
+    },
+    "%lld people you follow watched it" : {
+
+    },
+    "%lld reviews" : {
+
+    },
     "%lld selected" : {
 
     },
@@ -115,6 +142,12 @@
 
     },
     "%lld swiped" : {
+
+    },
+    "%lld want to watch" : {
+
+    },
+    "%lld watched" : {
 
     },
     "%lld. %@" : {
@@ -143,6 +176,9 @@
 
     },
     "000000" : {
+
+    },
+    "1 review" : {
 
     },
     "1 series" : {
@@ -224,6 +260,9 @@
 
     },
     "Add a movie or series" : {
+
+    },
+    "Add actor" : {
 
     },
     "Add Actor to Favorites" : {
@@ -311,6 +350,15 @@
 
     },
     "Behind the camera" : {
+
+    },
+    "Block" : {
+
+    },
+    "Block @%@?" : {
+
+    },
+    "Blocked users" : {
 
     },
     "Bottom color" : {
@@ -451,6 +499,9 @@
     "Confirm with your password" : {
 
     },
+    "Content" : {
+
+    },
     "Continue" : {
 
     },
@@ -556,6 +607,9 @@
     "Description" : {
 
     },
+    "Details (optional)" : {
+
+    },
     "Directors" : {
 
     },
@@ -619,6 +673,9 @@
     "Expand description" : {
 
     },
+    "Favorite" : {
+
+    },
     "Favorite actors" : {
 
     },
@@ -632,6 +689,9 @@
 
     },
     "Favorite movies and actors" : {
+
+    },
+    "Favorite of %@ +%lld" : {
 
     },
     "Favorite series" : {
@@ -685,6 +745,9 @@
     "Guests can invite friends" : {
 
     },
+    "Harassment or abuse" : {
+
+    },
     "Home" : {
 
     },
@@ -706,6 +769,9 @@
           }
         }
       }
+    },
+    "Inappropriate content" : {
+
     },
     "Invitations, followers and likes will appear here." : {
 
@@ -821,6 +887,9 @@
     "Movie data provided by TMDB. This app uses the TMDB API but is not endorsed or certified by TMDB." : {
 
     },
+    "Movie data provided by TMDB. This app uses the TMDB API but is not endorsed or certified by TMDB.\nStreaming data by JustWatch." : {
+
+    },
     "Movie title" : {
 
     },
@@ -882,6 +951,9 @@
 
     },
     "No added collections" : {
+
+    },
+    "No blocked users" : {
 
     },
     "No collections yet" : {
@@ -1085,6 +1157,9 @@
     "Preview" : {
 
     },
+    "Privacy and safety" : {
+
+    },
     "Private" : {
 
     },
@@ -1151,9 +1226,6 @@
     "Recently searched" : {
 
     },
-    "Recommendations" : {
-
-    },
     "Recommended for you" : {
 
     },
@@ -1164,6 +1236,9 @@
 
     },
     "Remove %@" : {
+
+    },
+    "Remove actor" : {
 
     },
     "Remove from favorites" : {
@@ -1208,7 +1283,7 @@
     "Report" : {
 
     },
-    "Reporting is coming soon" : {
+    "Report sent. Thank you." : {
 
     },
     "Reset" : {
@@ -1227,6 +1302,9 @@
 
     },
     "Review" : {
+
+    },
+    "Review with spoilers — show" : {
 
     },
     "Reviews" : {
@@ -1322,7 +1400,7 @@
     "Seasons" : {
 
     },
-    "Selected" : {
+    "Send" : {
 
     },
     "Send comment" : {
@@ -1370,6 +1448,9 @@
     "Shows all authors" : {
 
     },
+    "Shows who did what" : {
+
+    },
     "Sign up" : {
 
     },
@@ -1388,10 +1469,19 @@
     "Skip this step" : {
 
     },
+    "Something else" : {
+
+    },
     "Something went wrong. Check your connection and try again." : {
 
     },
     "Sort" : {
+
+    },
+    "Spam" : {
+
+    },
+    "Spoiler" : {
 
     },
     "Starring Actors You Love" : {
@@ -1466,6 +1556,9 @@
     "The movie will also be removed from your collections." : {
 
     },
+    "The person won't know who reported them." : {
+
+    },
     "The picture from the movie you choose appears at the top of your profile." : {
 
     },
@@ -1482,6 +1575,9 @@
 
     },
     "The TMDB key was rejected. Check the value in Config/Secrets.xcconfig." : {
+
+    },
+    "Their reviews and collections are hidden." : {
 
     },
     "themoviedb.org" : {
@@ -1610,6 +1706,9 @@
     "Type" : {
 
     },
+    "Unblock" : {
+
+    },
     "Under 2 hours" : {
 
     },
@@ -1626,6 +1725,9 @@
 
     },
     "Unlike" : {
+
+    },
+    "Unlimited" : {
 
     },
     "Unpin" : {
@@ -1677,6 +1779,9 @@
     "Waiting for the host to start…" : {
 
     },
+    "Wants to watch" : {
+
+    },
     "Watch later" : {
 
     },
@@ -1695,6 +1800,9 @@
     "Where to watch" : {
 
     },
+    "Why are you reporting this?" : {
+
+    },
     "Write something first." : {
 
     },
@@ -1711,6 +1819,12 @@
 
     },
     "You added %lld" : {
+
+    },
+    "You blocked this user" : {
+
+    },
+    "You can block someone from the menu on their profile." : {
 
     },
     "You can have at most %lld favorite actors. Remove one to add a new one." : {
@@ -1744,6 +1858,9 @@
 
     },
     "You won’t be able to swipe more." : {
+
+    },
+    "You won't see each other's reviews, comments or collections, and you'll stop following each other." : {
 
     },
     "You’re just voting" : {

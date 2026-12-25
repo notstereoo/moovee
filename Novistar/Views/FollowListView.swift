@@ -12,6 +12,7 @@ struct FollowListView: View {
 
 private struct FollowListContent: View {
     @Bindable var model: FollowListViewModel
+    @Environment(AppDependencies.self) private var dependencies
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,7 +47,7 @@ private struct FollowListContent: View {
 
     @ViewBuilder
     private var usersList: some View {
-        let users = model.users
+        let users = model.users.filter { !dependencies.moderation.isBlocked($0.id) }
         if users.isEmpty {
             ContentUnavailableView(
                 model.kind == .followers ? "No followers yet" : "Not following anyone yet",

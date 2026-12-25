@@ -359,7 +359,7 @@ private struct RoomChoiceCard: View {
             add("language", String(localized: "Language"),
                 DiscoverOptions.languages.first { $0.code == code }?.name ?? code)
         }
-        if let age = filter.maxCertification {
+        if let age = AgeRating.label(filter.maxCertification) {
             add("age", String(localized: "Age rating"), String(localized: "Up to \(age)"))
         }
         if let actor = filter.withCastName { add("actor", String(localized: "Actor"), actor) }

@@ -12,6 +12,8 @@ final class AppDependencies {
     let social: any SocialRepository
     let people: any PeopleRepository
     let catalog: any MovieCatalog
+    /// Отметки людей из подписок на странице тайтла.
+    @ObservationIgnored private(set) var socialProof: (any SocialProofService)?
     /// Чужие профили с сервера; `nil` в локальном режиме.
     let directory: RemoteDirectory?
     /// Комнаты совместного выбора; `nil` в локальном режиме.
@@ -24,6 +26,8 @@ final class AppDependencies {
     let recentSearches: RecentSearchStore
     /// Опросник и «не интересно».
     let preferences: PreferencesStore
+    /// Блокировки и жалобы.
+    var moderation = ModerationCenter(remote: nil)
     /// Персональные ряды главной.
     let recommendations: RecommendationCenter
     /// Серверные рекомендации; `nil` в локальном режиме.
@@ -64,7 +68,7 @@ final class AppDependencies {
 
     /// Локальная конфигурация поверх SwiftData.
     static func local(
-        context: ModelContext, catalog: any MovieCatalog = CachingCatalog.standard(),
+        context: ModelContext, catalog: any MovieCatalog = FuzzyCatalog(base: CachingCatalog.standard()),
         secrets: any SecretStore = KeychainSecretStore.standard, legacyDefaults: UserDefaults? = nil,
         cloud: SupabaseBackend? = nil
     ) -> AppDependencies {
@@ -104,6 +108,14 @@ final class AppDependencies {
             recentSearchRemote: cloud.map { CloudRecentSearchRepository(client: $0.client) },
             recommendationService: cloud.map { CloudRecommendationService(client: $0.client) },
             preferencesRemote: cloud.map { CloudPreferencesRemote(client: $0.client) })
+        dependencies.moderation = ModerationCenter(remote: cloud.map { CloudModerationRemote(client: $0.client) })
+        dependencies.socialProof =
+            if let cloud {
+                CloudSocialProofService(client: cloud.client)
+            } else {
+                LocalSocialProofService(
+                    session: dependencies.session, social: social, reviews: reviews, favorites: dependencies.favorites)
+            }
         dependencies.rooms = cloud.map { RoomCenter(client: $0.client) }
         dependencies.collaboration = cloud.map { CollaborationCenter(client: $0.client, collections: collections) }
         return dependencies
@@ -145,6 +157,7 @@ final class AppDependencies {
         let id = session.currentUser?.id
         recommendations.activate(userID: id)
         communityOwner(id)
+        await moderation.activate(userID: id)
         await preferences.activate(userID: id)
     }
 
@@ -208,7 +221,8 @@ final class AppDependencies {
 
     func makeMovieDetailViewModel(_ movie: Movie) -> MovieDetailViewModel {
         MovieDetailViewModel(
-            movie: movie, catalog: catalog, reviews: reviews, favorites: favorites, session: session)
+            movie: movie, catalog: catalog, reviews: reviews, favorites: favorites, session: session,
+            socialProof: socialProof)
     }
 
     func makeReviewEditorViewModel(movie: Movie) -> ReviewEditorViewModel {

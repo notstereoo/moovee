@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   CERTIFICATIONS,
   emptyFilter,
+  formatCertification,
   genreEmoji,
   genresFor,
   LANGUAGES,
@@ -255,7 +256,7 @@ export function DiscoverTunePanel({
                     className={`discover-snack${draft.maxCertification === c ? " is-on" : ""}`}
                     onClick={() => setDraft((d) => ({ ...d, maxCertification: c }))}
                   >
-                    {c}
+                    {formatCertification(c)}
                   </button>
                 ))}
               </div>

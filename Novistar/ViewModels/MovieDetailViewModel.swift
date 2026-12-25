@@ -9,6 +9,8 @@ final class MovieDetailViewModel {
     /// Кадр для шапки: при каждом заходе на страницу случайный из имеющихся.
     private(set) var pickedHeader: String?
     private(set) var extrasFinished = false
+    /// Что с тайтлом делали люди из подписок.
+    private(set) var proof: [ProofPerson] = []
     /// Что показывали в прошлый заход (до перезапуска приложения), чтобы не повторяться подряд.
     private static var lastHeader: [Int: String] = [:]
     private(set) var isLoading = false
@@ -19,11 +21,13 @@ final class MovieDetailViewModel {
     private let reviewRepository: any ReviewRepository
     private let favoritesRepository: any FavoritesRepository
     private let session: AppSession
+    private let socialProof: (any SocialProofService)?
 
     init(
         movie: Movie, catalog: any MovieCatalog, reviews: any ReviewRepository,
-        favorites: any FavoritesRepository, session: AppSession
+        favorites: any FavoritesRepository, session: AppSession, socialProof: (any SocialProofService)? = nil
     ) {
+        self.socialProof = socialProof
         self.movie = movie
         self.catalog = catalog
         self.reviewRepository = reviews
@@ -65,6 +69,12 @@ final class MovieDetailViewModel {
         if let ref = extras?.franchise, franchise == nil {
             franchise = try? await catalog.franchise(id: ref.id)
         }
+    }
+
+    /// Без сети и без миграции 0018 плашки просто нет: страницу это не должно ломать.
+    func loadProof() async {
+        guard let socialProof, let people = try? await socialProof.people(for: movie.id) else { return }
+        proof = people
     }
 
     // MARK: Оценки и отзывы

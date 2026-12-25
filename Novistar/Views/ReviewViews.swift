@@ -40,6 +40,15 @@ struct ReviewRow: View {
     let review: Review
     /// В профиле показываем фильм, под фильмом — автора.
     var showMovie = false
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(AppSession.self) private var session
+    @State private var reportTarget: ReportTarget?
+
+    /// Жаловаться можно на чужой отзыв с текстом: у голой оценки нет записи отзыва на сервере.
+    private var canReport: Bool {
+        dependencies.moderation.canReport && !review.text.isEmpty && review.author != nil
+            && review.author?.isDemo != true && review.author?.id != session.currentUser?.id
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -50,6 +59,7 @@ struct ReviewRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
+        .reportSheet($reportTarget)
     }
 
     private var header: some View {
@@ -83,6 +93,17 @@ struct ReviewRow: View {
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(Color.brand)
                 .accessibilityLabel("Rating \(review.rating) of 10")
+            if canReport {
+                Menu {
+                    Button("Report", systemImage: "exclamationmark.bubble") {
+                        reportTarget = ReportTarget(kind: .review, id: review.id)
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("More")
+            }
         }
     }
 

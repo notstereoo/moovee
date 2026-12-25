@@ -76,6 +76,13 @@ struct TargetCommentsSheet: View {
 
     private struct Content: View {
         @Bindable var model: TargetCommentsViewModel
+        @Environment(AppDependencies.self) private var dependencies
+        @Environment(AppSession.self) private var session
+        @State private var reportTarget: ReportTarget?
+
+        private func canReport(_ comment: PostComment) -> Bool {
+            dependencies.moderation.canReport && comment.authorID != session.currentUser?.id
+        }
         @Environment(\.dismiss) private var dismiss
 
         var body: some View {
@@ -91,12 +98,18 @@ struct TargetCommentsSheet: View {
                             ContentUnavailableView(
                                 "No comments yet", systemImage: "bubble.right", description: Text("Be the first to comment."))
                         } else {
-                            List(model.comments) { comment in
+                            List(model.comments.filter { !dependencies.moderation.isBlocked($0.authorID) }) { comment in
                                 row(comment).listRowBackground(Color.clear).swipeActions {
                                     if model.canDelete(comment) {
                                         Button("Delete", systemImage: "trash", role: .destructive) {
                                             Task { await model.delete(comment) }
                                         }
+                                    }
+                                    if canReport(comment) {
+                                        Button("Report", systemImage: "exclamationmark.bubble") {
+                                            reportTarget = ReportTarget(kind: .comment, id: comment.id)
+                                        }
+                                        .tint(.orange)
                                     }
                                 }
                             }
@@ -112,6 +125,7 @@ struct TargetCommentsSheet: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
                 .safeAreaInset(edge: .bottom) { inputBar }
                 .errorAlert($model.errorMessage)
+                .reportSheet($reportTarget)
                 .modifier(ClearNavigationBackground())
             }
             .task { await model.load() }

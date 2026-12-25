@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Базовые настройки: профиль, приватность, автовоспроизведение трейлеров, очистка кэша, о приложении, выход и удаление.
+/// Настройки: аккаунт, приватность и безопасность, уведомления, контент, хранилище, о приложении, выход и удаление.
 struct SettingsView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -27,12 +27,28 @@ struct SettingsView: View {
         return "\(short) (\(build))"
     }
 
+    /// Выбирать язык есть из чего, только когда в приложении больше одного перевода.
+    private static var hasLanguageChoice: Bool { Bundle.main.localizations.filter { $0 != "Base" }.count > 1 }
+
+    private static var languageName: String {
+        let code = Bundle.main.preferredLocalizations.first ?? "en"
+        return Locale(identifier: code).localizedString(forLanguageCode: code)?.capitalized ?? code
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 Section("Account") {
                     Button("Edit profile", systemImage: "pencil") { showEditProfile = true }
-                    Toggle("Private profile", isOn: isPrivate).tint(.green)
+                }
+
+                Section("Privacy and safety") {
+                    Toggle(isOn: isPrivate) { Label("Private profile", systemImage: "lock") }.tint(.green)
+                    NavigationLink {
+                        BlockedUsersView()
+                    } label: {
+                        Label("Blocked users", systemImage: "hand.raised")
+                    }
                 }
 
                 if let center = dependencies.collaboration {
@@ -46,18 +62,31 @@ struct SettingsView: View {
                     }
                 }
 
-                if dependencies.preferences.isAvailable {
+                if dependencies.preferences.isAvailable || Self.hasLanguageChoice {
                     Section {
-                        Button("Favorite movies and actors", systemImage: "sparkles") { showTaste = true }
-                        NavigationLink {
-                            HiddenTitlesView()
-                        } label: {
-                            Label("Not interested", systemImage: "eye.slash")
+                        if dependencies.preferences.isAvailable {
+                            Button("Favorite movies and actors", systemImage: "sparkles") { showTaste = true }
+                            NavigationLink {
+                                HiddenTitlesView()
+                            } label: {
+                                Label("Not interested", systemImage: "eye.slash")
+                            }
+                        }
+                        if Self.hasLanguageChoice, let url = URL(string: UIApplication.openSettingsURLString) {
+                            Link(destination: url) {
+                                LabeledContent {
+                                    Text(verbatim: Self.languageName)
+                                } label: {
+                                    Label("Language", systemImage: "globe")
+                                }
+                            }
                         }
                     } header: {
-                        Text("Recommendations")
+                        Text("Content")
                     } footer: {
-                        Text("Your picks adapt to what you save, rate and hide.")
+                        if dependencies.preferences.isAvailable {
+                            Text("Your picks adapt to what you save, rate and hide.")
+                        }
                     }
                 }
 
@@ -69,11 +98,15 @@ struct SettingsView: View {
                     Text("Removes downloaded pictures and saved catalog pages. Your collections and reviews are not affected.")
                 }
 
-                Section("About") {
+                Section {
                     LabeledContent("Version", value: version)
                     if let url = URL(string: "https://www.themoviedb.org") {
                         Link(destination: url) { Label("Movie data by TMDB", systemImage: "link") }
                     }
+                } header: {
+                    Text("About")
+                } footer: {
+                    Text("Movie data provided by TMDB. This app uses the TMDB API but is not endorsed or certified by TMDB.\nStreaming data by JustWatch.")
                 }
 
                 Section {

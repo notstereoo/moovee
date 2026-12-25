@@ -11,9 +11,14 @@ struct MovieDetailView: View {
 private struct MovieDetailContent: View {
     @Bindable var model: MovieDetailViewModel
     @State private var showReviewEditor = false
+    @State private var showProof = false
     @State private var trailer: TrailerLink?
     @State private var depth: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(AppDependencies.self) private var dependencies
+
+    /// Отметки подписок без заблокированных.
+    private var proof: [ProofPerson] { model.proof.filter { !dependencies.moderation.isBlocked($0.id) } }
 
     private var shown: Movie { model.shown }
     /// Обложка — та же, что была на карточке, по которой открыли: не подменяется после загрузки описания.
@@ -36,11 +41,16 @@ private struct MovieDetailContent: View {
                     actionRow
                         .padding(.top, 2)
                         .padding(.horizontal, 8)
-                    ratingBoxes
-                        .padding(.horizontal)
+                    if !proof.isEmpty {
+                        SocialProofBadge(people: proof) { showProof = true }
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal)
+                            .transition(.opacity)
+                    }
                 }
                 // Светлая тема: за всем верхом, до самого описания, лежит размытая обложка.
                 .background { if light { BlurredHeader(path: posterPath) } }
+                .animation(.snappy, value: model.proof)
 
                 VStack(alignment: .leading, spacing: 16) {
                     if model.isLoading && model.detail == nil {
@@ -88,8 +98,12 @@ private struct MovieDetailContent: View {
         .sheet(isPresented: $showReviewEditor) { ReviewEditorView(movie: shown) }
         .trailerPlayer($trailer)
         .errorAlert($model.actionError)
+        // Открытое, но не сохранённое, со временем уходит из «Picks for You».
+        .onAppear { dependencies.recommendations.markOpened(model.movie.id) }
         .task { await model.load() }
         .task { await model.loadExtras() }
+        .task { await model.loadProof() }
+        .sheet(isPresented: $showProof) { SocialProofSheet(title: shown.title, people: proof) }
     }
 
     // MARK: Блоки
@@ -108,39 +122,35 @@ private struct MovieDetailContent: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Две одинаковые рамки под кнопками: оценка пользователей Novistar (малиновая звезда) и TMDB.
+    /// Две маленькие рамки справа от года и длительности: оценка Novistar (малиновая звезда) и TMDB.
     private var ratingBoxes: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 6) {
             Button { showReviewEditor = true } label: {
                 ratingBox(
                     tint: .brand, value: model.communityRating.map { String(format: "%.1f", $0.average) } ?? "—",
-                    caption: "Novistar", tappable: true)
+                    source: "Novistar", tappable: true)
             }
             .buttonStyle(.plain)
             .accessibilityHint(model.myReview == nil ? "Rate" : "My review")
             if let r = shown.voteAverage, r > 0 {
-                ratingBox(tint: .orange, value: String(format: "%.1f", r), caption: "TMDB")
+                ratingBox(tint: .orange, value: String(format: "%.1f", r), source: "TMDB")
             }
         }
-        .frame(maxWidth: .infinity)
     }
 
-    /// `tappable`: яркая рамка показывает, что на неё можно нажать.
-    private func ratingBox(tint: Color, value: String, caption: String, tappable: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return VStack(spacing: 3) {
-            HStack(spacing: 5) {
-                Image(systemName: "star.fill").font(.subheadline).foregroundStyle(tint)
-                Text(value).font(.title3.weight(.bold))
-            }
-            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+    /// Чья оценка — видно по цвету звезды; `tappable`: яркая рамка показывает, что на неё можно нажать.
+    private func ratingBox(tint: Color, value: String, source: String, tappable: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return HStack(spacing: 3) {
+            Image(systemName: "star.fill").font(.caption2).foregroundStyle(tint)
+            Text(value).font(.footnote.weight(.bold)).foregroundStyle(.primary)
         }
-        .padding(.vertical, 10)
-        .frame(width: 118)
+        .padding(.horizontal, 7).padding(.vertical, 4)
         .background(Color.primary.opacity(0.07), in: shape)
         .overlay(shape.stroke(Color.primary.opacity(tappable ? 0.85 : 0.25), lineWidth: 1))
         .contentShape(shape)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(source) \(value)")
     }
 
     @ViewBuilder
@@ -158,29 +168,31 @@ private struct MovieDetailContent: View {
         }
     }
 
-    /// Год · возраст (в белой рамке, с плюсом: «12+») · длительность в одну строку.
-    @ViewBuilder
+    /// Год · возраст (в белой рамке, с плюсом: «12+») · длительность и справа две оценки — в одну строку.
     private var factsRow: some View {
-        let cert = model.extras?.certification.flatMap { $0.isEmpty ? nil : ($0.allSatisfy(\.isNumber) ? $0 + "+" : $0) }
+        let cert = AgeRating.label(model.extras?.certification)
         let runtime = shown.runtime.flatMap { $0 > 0 ? (shown.isSeries ? "\($0) min/ep" : "\($0) min") : nil }
-        if shown.year != nil || cert != nil || runtime != nil {
-            HStack(spacing: 6) {
-                if let y = shown.year { Text(y) }
-                if let cert {
-                    if shown.year != nil { Text("·") }
-                    Text(cert)
-                        .font(.caption.weight(.semibold)).foregroundStyle(.primary)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.8), lineWidth: 1))
-                        .accessibilityLabel("Age rating \(cert)")
+        return HStack(spacing: 10) {
+            if shown.year != nil || cert != nil || runtime != nil {
+                HStack(spacing: 6) {
+                    if let y = shown.year { Text(y) }
+                    if let cert {
+                        if shown.year != nil { Text("·") }
+                        Text(cert)
+                            .font(.caption.weight(.semibold)).foregroundStyle(.primary)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.8), lineWidth: 1))
+                            .accessibilityLabel("Age rating \(cert)")
+                    }
+                    if let runtime {
+                        if shown.year != nil || cert != nil { Text("·") }
+                        Text(runtime)
+                    }
                 }
-                if let runtime {
-                    if shown.year != nil || cert != nil { Text("·") }
-                    Text(runtime)
-                }
+                .foregroundStyle(light ? AnyShapeStyle(Color.primary.opacity(0.65)) : AnyShapeStyle(.secondary))
+                .lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(light ? AnyShapeStyle(Color.primary.opacity(0.65)) : AnyShapeStyle(.secondary))
-            .lineLimit(1).minimumScaleFactor(0.8)
+            ratingBoxes
         }
     }
 
@@ -280,7 +292,7 @@ private struct MovieDetailContent: View {
     /// До трёх отзывов сразу под описанием (свой первым); заголовок «Reviews ›» открывает все.
     private var reviewsPreview: some View {
         let mine = model.myReview
-        let others = model.otherReviews
+        let others = model.otherReviews.filter { !dependencies.moderation.isBlocked($0.author?.id) }
         let shownOthers = Array(others.prefix(mine == nil ? 3 : 2))
         return VStack(alignment: .leading, spacing: 10) {
             NavigationLink(value: MovieReviewsRoute(movie: shown)) {
@@ -313,6 +325,7 @@ struct MovieReviewsView: View {
     var body: some View {
         _ = dependencies.reviews.revision
         let list = dependencies.reviews.reviews(forMovie: movie.id)
+            .filter { !dependencies.moderation.isBlocked($0.author?.id) }
         return ScrollView {
             if list.isEmpty {
                 ContentUnavailableView(

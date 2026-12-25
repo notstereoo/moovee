@@ -61,7 +61,7 @@ struct CloudRecommendationService: RecommendationService {
 
     func titles(_ kind: RecommendationKind, series: Bool, page: Int, refresh: Bool) async throws -> RecommendationPage {
         let action = kind == .actors ? "actors" : (refresh ? "refresh" : "feed")
-        let body = Body(action: action, type: series ? "tv" : "movie", page: page, pageSize: 20)
+        let body = Body(action: action, type: series ? "tv" : "movie", page: page, pageSize: 50)
         let dto: FeedDTO = try await client.functions.invoke("recommend", options: FunctionInvokeOptions(body: body))
         return dto.page_
     }

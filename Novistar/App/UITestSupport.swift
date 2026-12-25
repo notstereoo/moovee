@@ -150,6 +150,12 @@
                 try deps.social.follow(me, as: max)  // Max и я — друзья
                 try deps.social.follow(me, as: anna)
                 try deps.social.follow(me, as: users.first(where: { $0.isDemo })!)
+                // Отметки подписок для плашки на странице тайтла.
+                let inception = title(27205, "Inception", "2010", "/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg")
+                try? deps.favorites.add(inception, as: anna)
+                _ = try? deps.reviews.save(movie: inception, rating: 9, text: "The hallway fight alone is worth it.", as: anna)
+                try? deps.collections.add(inception, to: deps.collections.watched(of: max), as: max)
+                _ = try? deps.reviews.save(movie: inception, rating: 8, text: "", as: max)
                 for c in max.collections.prefix(1) + anna.collections.filter({ $0.isPublic }).prefix(1) {
                     try deps.social.setSaved(true, c, as: me)
                 }

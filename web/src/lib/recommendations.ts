@@ -52,6 +52,7 @@ export type TitleFeedback = {
 };
 
 const FAVORITES_LIMIT = 10;
+const HIDDEN_DAYS = 14;
 
 export function favoritesLimit() {
   return FAVORITES_LIMIT;
@@ -135,7 +136,7 @@ export async function fetchRecommendationTitles(
     action,
     type: series ? "tv" : "movie",
     page,
-    page_size: 20,
+    page_size: 50,
   });
   if (!dto?.items) return null;
   return {
@@ -315,6 +316,8 @@ export async function loadHiddenTitleIds(
       .select("media_type, tmdb_id")
       .eq("user_id", userId)
       .eq("active", true)
+      // Через две недели отклонённое может попасться снова (как в iOS и в функции recommend).
+      .gt("updated_at", new Date(Date.now() - HIDDEN_DAYS * 86_400_000).toISOString())
       .limit(1000);
     if (error || !data) return [];
     return data.map((row) =>

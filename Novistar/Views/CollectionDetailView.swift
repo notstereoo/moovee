@@ -18,10 +18,17 @@ private struct CollectionDetailContent: View {
     @State private var confirmDelete = false
     @State private var confirmLeave = false
     @State private var showInvite = false
+    @State private var reportTarget: ReportTarget?
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
 
     private var collection: MovieCollection { model.collection }
+
+    /// Только чужая подборка человека, которая есть на сервере.
+    private var canReport: Bool {
+        dependencies.moderation.canReport && !model.isOwner && !model.isCoauthor && !collection.isSystem
+            && collection.editorialKey.isEmpty && collection.owner?.isDemo != true
+    }
 
     var body: some View {
         switch model.availability {
@@ -142,6 +149,11 @@ private struct CollectionDetailContent: View {
                         if canInvite { Button("Invite co-author", systemImage: "person.badge.plus") { showInvite = true } }
                         syncToggle
                         ShareLink(item: shareText) { Label("Share collection", systemImage: "square.and.arrow.up") }
+                        if canReport {
+                            Button("Report", systemImage: "exclamationmark.bubble") {
+                                reportTarget = ReportTarget(kind: .collection, id: collection.sourceID)
+                            }
+                        }
                         if model.canEdit && !collection.isSystem { Button("Edit", systemImage: "pencil") { showEdit = true } }
                         if model.canEdit && collection.items.count > 1 {
                             Button("Reorder movies", systemImage: "arrow.up.and.down.text.horizontal") {
@@ -167,6 +179,7 @@ private struct CollectionDetailContent: View {
             }
         }
         .sheet(isPresented: $showEdit) { CollectionEditorView(collection: collection) }
+        .reportSheet($reportTarget)
         .sheet(isPresented: $showAdd) { AddMoviesSheet(target: collection) }
         .sheet(isPresented: $showFilters) {
             SavedFilterSheet(filter: model.filter, items: collection.items) { model.filter = $0 }

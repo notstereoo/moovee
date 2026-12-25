@@ -40,6 +40,8 @@ struct DiscoverFilter: Hashable, Codable, Sendable {
     var withCast: Int?
     /// Имя актёра: чтобы показать выбор там, где есть только фильтр (комната).
     var withCastName: String?
+    /// Путь аватарки выбранного актёра.
+    var withCastPhoto: String?
     /// Верхняя граница возрастного рейтинга (США: G, PG, PG-13, R, NC-17). Только для фильмов.
     var maxCertification: String?
     /// Сколько условий задано (для значка на кнопке фильтров).

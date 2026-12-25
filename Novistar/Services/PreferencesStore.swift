@@ -42,22 +42,20 @@ final class PreferencesStore {
     /// События «не интересно», которые ещё не дошли до сервера (по одному на название: новое заменяет старое).
     func pending(of user: UUID) -> [TitleFeedback] { read("pending", user) ?? [] }
 
-    /// Скрытое: копия серверного списка плюс неотправленное поверх неё.
+    /// Сколько «не интересно» убирает название из выдачи; потом оно может попасться снова.
+    static let hideDuration: TimeInterval = 14 * 24 * 3600
+
+    /// Скрытое сейчас: копия серверного списка плюс неотправленное поверх неё, без истёкшего.
     var hiddenTitles: [TitleFeedback] {
         _ = revision
         guard let userID else { return [] }
         var byID: [Int: TitleFeedback] = [:]
         for f in (read("hidden", userID) ?? [TitleFeedback]()) + pending(of: userID) { byID[f.movieID] = f }
-        return byID.values.filter(\.hidden).sorted { $0.at > $1.at }
-    }
-
-    /// Сколько «не интересно» убирает название из выдачи.
-    static let hideDuration: TimeInterval = 180 * 24 * 3600
-
-    var hiddenIDs: Set<Int> {
         let since = Date().addingTimeInterval(-Self.hideDuration)
-        return Set(hiddenTitles.filter { $0.at > since }.map(\.movieID))
+        return byID.values.filter { $0.hidden && $0.at > since }.sorted { $0.at > $1.at }
     }
+
+    var hiddenIDs: Set<Int> { Set(hiddenTitles.map(\.movieID)) }
 
     // MARK: Вход
 

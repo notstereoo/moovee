@@ -16,6 +16,9 @@ struct FeedRecommendations: View {
     let series: Bool
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
+    @Environment(\.scenePhase) private var scenePhase
+    /// Постеры на экране: возврат в приложение — новый заход, а `onAppear` при этом не повторяется.
+    @State private var onScreen: Set<Int> = []
 
     private let posterWidth: CGFloat = 108
 
@@ -42,7 +45,14 @@ struct FeedRecommendations: View {
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(feed.titles.prefix(14)) { poster($0, feed: feed) }
+                        ForEach(feed.titles.prefix(RecommendationCenter.rowMinimum)) { item in
+                            poster(item, feed: feed)
+                                .onAppear {
+                                    onScreen.insert(item.id)
+                                    center.markSeen(item.id)
+                                }
+                                .onDisappear { onScreen.remove(item.id) }
+                        }
                     }
                     .padding(.horizontal, 16)
                 }
@@ -53,6 +63,13 @@ struct FeedRecommendations: View {
         .padding(.top, feed.titles.isEmpty && (feed.isLoaded || kind != .picks) ? 0 : 28)
         .task(id: "\(series)-\(center.revision)-\(session.currentUser?.id.uuidString ?? "")") {
             await center.load(kind, series: series)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task {
+                await center.load(kind, series: series)
+                for id in onScreen { center.markSeen(id) }
+            }
         }
     }
 

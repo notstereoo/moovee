@@ -434,13 +434,13 @@ test("мультфильмы не предлагаются без явного �
   assert.ok(!buildProfile({ ...user, hidden: [], favorites: favorite(4) }, films, config).muted.includes(16));
 });
 
-test("«не интересно» действует полгода, потом название может вернуться", () => {
+test("«не интересно» действует две недели, потом название может вернуться", () => {
   const at = (days: number) => new Date(TODAY.getTime() - days * 86_400_000).toISOString();
   const user: UserData = {
     favorites: [], saved: [], ratings: [], actors: [], directors: [],
-    hidden: [{ type: "movie", id: 1, at: at(30) }, { type: "movie", id: 2, at: at(200) }],
+    hidden: [{ type: "movie", id: 1, at: at(10) }, { type: "movie", id: 2, at: at(20) }],
   };
-  const keys = excludedKeys(user, TODAY, 180);
+  const keys = excludedKeys(user, TODAY, config.params.hiddenCooldownDays);
   assert.ok(keys.has("movie:1"));
   assert.ok(!keys.has("movie:2"));
 });

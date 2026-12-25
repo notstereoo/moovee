@@ -19,6 +19,7 @@ import {
 } from "@/lib/rooms";
 import {
   emptyFilter,
+  formatCertification,
   genreEmoji,
   genresFor,
   LANGUAGES,
@@ -371,7 +372,7 @@ function ChoiceCard({ room, onEdit }: { room: RoomState; onEdit?: () => void }) 
         (filter.maxRuntime === 90 ? "Under 90 min" : filter.maxRuntime === 120 ? "Under 2 hours" : "Under 3 hours"),
     ],
     ["Language", !!filter.language && (LANGUAGES.find((l) => l.code === filter.language)?.name ?? filter.language)],
-    ["Age rating", !!filter.maxCertification && `Up to ${filter.maxCertification}`],
+    ["Age rating", !!filter.maxCertification && `Up to ${formatCertification(filter.maxCertification)}`],
     ["Actor", filter.withCastName],
     ["Cards per person", room.card_limit ? String(room.card_limit) : "∞"],
   ];

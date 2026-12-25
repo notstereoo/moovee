@@ -247,9 +247,9 @@ final class FeedbackSyncTests: XCTestCase {
         server.offline = true
         await phone.activate(userID: server.signedIn)
         await tablet.activate(userID: server.signedIn)
-        phone.hide(makeMovie(5), at: Date(timeIntervalSince1970: 100))
-        tablet.hide(makeMovie(5), at: Date(timeIntervalSince1970: 200))
-        tablet.restore(5, at: Date(timeIntervalSince1970: 300))
+        phone.hide(makeMovie(5), at: Date().addingTimeInterval(-300))
+        tablet.hide(makeMovie(5), at: Date().addingTimeInterval(-200))
+        tablet.restore(5, at: Date().addingTimeInterval(-100))
         server.offline = false
         await tablet.flush()
         await phone.flush()
@@ -273,6 +273,59 @@ final class FeedbackSyncTests: XCTestCase {
     }
 }
 
+// MARK: - Ротация и срок «не интересно»
+
+final class PickRotationTests: XCTestCase {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+    private let day: TimeInterval = 24 * 3600
+
+    private func row(_ rotation: PickRotation, at date: Date, minimum: Int = 0) -> [Int] {
+        rotation.arrange([1, 2, 3], minimum: minimum, at: date, id: { $0 })
+    }
+
+    func testThreeVisitsMoveATitleOutForAMonth() {
+        var rotation = PickRotation()
+        for visit in 0..<3 { rotation.seen(1, at: start + Double(visit) * 3600) }
+        let third = start + 2 * 3600
+        XCTAssertEqual(row(rotation, at: third + 60), [1, 2, 3], "в том же заходе не исчезает")
+        XCTAssertEqual(row(rotation, at: third + 3600), [2, 3])
+        XCTAssertEqual(row(rotation, at: third + 31 * day), [1, 2, 3])
+    }
+
+    func testRepeatedAppearancesInOneVisitCountOnce() {
+        var rotation = PickRotation()
+        for second in 0..<10 { rotation.seen(1, at: start + Double(second)) }
+        XCTAssertEqual(row(rotation, at: start + 3600), [1, 2, 3])
+    }
+
+    func testOpeningWithoutSavingWeighsMore() {
+        var rotation = PickRotation()
+        rotation.seen(2, at: start)
+        rotation.opened(2, at: start + 5)
+        XCTAssertEqual(row(rotation, at: start + 3600), [1, 3])
+    }
+
+    func testShortRowIsFilledWithTheLongestRestedTitles() {
+        var rotation = PickRotation()
+        for (id, offset) in [(1, 100.0), (2, 0.0)] {
+            rotation.seen(id, at: start + offset)
+            rotation.opened(id, at: start + offset)
+        }
+        XCTAssertEqual(row(rotation, at: start + day, minimum: 2), [3, 2])
+    }
+
+    @MainActor
+    func testHiddenTitleComesBackAfterTwoWeeks() async {
+        let server = FakeServer()
+        let store = PreferencesStore(remote: server, defaults: makeDefaults())
+        await store.activate(userID: server.signedIn)
+        store.hide(makeMovie(5), at: Date().addingTimeInterval(-13 * day))
+        store.hide(makeMovie(6), at: Date().addingTimeInterval(-15 * day))
+        XCTAssertEqual(store.hiddenIDs, [5])
+        XCTAssertEqual(store.hiddenTitles.map(\.movieID), [5])
+    }
+}
+
 // MARK: - Ряды рекомендаций
 
 @MainActor
@@ -292,7 +345,7 @@ final class RecommendationCenterTests: XCTestCase {
     private func center(catalog: FakeCatalog = FakeCatalog(), service: (any RecommendationService)? = nil) -> RecommendationCenter {
         let center = RecommendationCenter(
             service: service ?? self.service, catalog: catalog, cache: cache, preferences: preferences,
-            excluded: { _ in self.excluded }, now: { self.date })
+            excluded: { _ in self.excluded }, now: { self.date }, defaults: makeDefaults())
         center.activate(userID: user)
         return center
     }

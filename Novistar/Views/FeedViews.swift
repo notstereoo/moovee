@@ -206,8 +206,9 @@ struct SocialCollectionCards: View {
         _ = dependencies.social.revision
         _ = dependencies.engagement.revision
         let me = session.currentUser
+        let shown = collections.filter { !dependencies.moderation.isBlocked($0.owner?.id) }
         return LazyVStack(spacing: 18) {
-            ForEach(Array(collections.enumerated()), id: \.element.id) { index, c in
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, c in
                 let others = me.map { !c.canEdit($0.id) } ?? false
                 CollectionShowcaseCard(
                     collection: c, saves: dependencies.social.saveCount(of: c), likes: likes[c.id].map { dependencies.engagement.knownLikes(c.id) ?? $0 }, showsSave: others,
@@ -218,7 +219,7 @@ struct SocialCollectionCards: View {
                             try dependencies.social.setSaved(!dependencies.social.isSaved(c, by: me), c, as: me)
                         } catch { errorMessage = userMessage(for: error) }
                     })
-                .onAppear { if index == collections.count - 1 { onReachEnd() } }
+                .onAppear { if index == shown.count - 1 { onReachEnd() } }
             }
         }
         .errorAlert($errorMessage)

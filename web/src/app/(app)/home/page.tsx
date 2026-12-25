@@ -4,6 +4,7 @@ import { CollectionRail } from "@/components/CollectionRail";
 import { FeaturedHero } from "@/components/FeaturedHero";
 import { MovieRow } from "@/components/MovieRow";
 import { Poster } from "@/components/Poster";
+import { RotatingRow } from "@/components/RotatingRow";
 import { getAuthedClient } from "@/lib/auth";
 import { getCuratedRow, getHomeCollectionRail } from "@/lib/curated";
 import { DEMO_MODE } from "@/lib/demo";
@@ -51,14 +52,16 @@ async function HomePersonalized({
   return (
     <>
       {picksMovies?.titles.length ? (
-        <MovieRow
+        <RotatingRow
+          userId={user.id}
           title={picksTitle(picksMovies.mode)}
           movies={picksMovies.titles.map((t) => t.movie)}
         />
       ) : null}
 
       {actorsMovies?.titles.length ? (
-        <MovieRow
+        <RotatingRow
+          userId={user.id}
           title="Starring Actors You Love"
           movies={actorsMovies.titles.map((t) => t.movie)}
         />

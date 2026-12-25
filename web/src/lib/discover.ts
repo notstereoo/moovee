@@ -336,8 +336,21 @@ export function topTasteGenre(userId: string | null): number | null {
   return best != null ? Number(best) : null;
 }
 
+const AGE_BY_CODE: Record<string, number> = {
+  G: 0, "TV-G": 0, "TV-Y": 0, U: 0,
+  PG: 6, "TV-PG": 6, "TV-Y7": 6,
+  "PG-13": 12, "12A": 12,
+  "TV-14": 14,
+  R: 16, M: 16,
+  "NC-17": 18, "TV-MA": 18, X: 18,
+};
+
+/** Age rating as a number ("12+") instead of country letter codes. */
 export function formatCertification(raw: string | null | undefined): string | null {
-  if (!raw || !raw.trim() || raw.toLowerCase() === "nr" || raw === "0") return null;
-  if (/^\d+$/.test(raw.trim())) return `${raw.trim()}+`;
-  return raw.trim();
+  const code = raw?.trim().toUpperCase();
+  if (!code) return null;
+  if (code in AGE_BY_CODE) return `${AGE_BY_CODE[code]}+`;
+  const digits = code.replace(/\D/g, "");
+  const age = digits ? Number(digits) : NaN;
+  return age >= 0 && age <= 21 ? `${age}+` : null;
 }

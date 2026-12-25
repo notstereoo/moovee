@@ -32,16 +32,22 @@ final class RecommendationCenter {
     @ObservationIgnored private var feeds: [String: RecommendationFeed] = [:]
     @ObservationIgnored private var loadedAt: [String: Date] = [:]
     @ObservationIgnored private var loading: Set<String> = []
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var rotation = PickRotation()
     /// Растёт при смене предпочтений: ряды перечитываются.
     private(set) var revision = 0
 
     /// Как часто ряд перечитывается сам.
     static let lifetime: TimeInterval = 60
+    /// Короче этого ряд не делаем: лучше повторить давно показанное.
+    static let rowMinimum = 14
 
     init(
         service: (any RecommendationService)?, catalog: any MovieCatalog, cache: any CatalogCacheStore,
-        preferences: PreferencesStore, excluded: @escaping (UUID) -> Set<Int>, now: @escaping () -> Date = Date.init
+        preferences: PreferencesStore, excluded: @escaping (UUID) -> Set<Int>, now: @escaping () -> Date = Date.init,
+        defaults: UserDefaults = .standard
     ) {
+        self.defaults = defaults
         self.service = service
         self.catalog = catalog
         self.cache = cache
@@ -57,7 +63,31 @@ final class RecommendationCenter {
         feeds = [:]
         loadedAt = [:]
         loading = []
+        rotation = id.flatMap { defaults.data(forKey: rotationKey($0)) }
+            .flatMap { try? JSONDecoder().decode(PickRotation.self, from: $0) } ?? PickRotation()
+        rotation.prune(at: now())
         revision += 1
+    }
+
+    // MARK: Ротация рядов
+
+    private func rotationKey(_ user: UUID) -> String { "reco.rotation.\(user.uuidString)" }
+
+    /// Постер ряда был на экране.
+    func markSeen(_ movieID: Int) {
+        rotation.seen(movieID, at: now())
+        saveRotation()
+    }
+
+    /// Открыли страницу названия — откуда угодно.
+    func markOpened(_ movieID: Int) {
+        rotation.opened(movieID, at: now())
+        saveRotation()
+    }
+
+    private func saveRotation() {
+        guard let userID, let data = try? JSONEncoder().encode(rotation) else { return }
+        defaults.set(data, forKey: rotationKey(userID))
     }
 
     private func key(_ kind: RecommendationKind, _ series: Bool) -> String { "\(kind.rawValue)-\(series ? "tv" : "movie")" }
@@ -82,8 +112,9 @@ final class RecommendationCenter {
         let user = userID
         defer { loading.remove(key) }
         do {
-            let page = try await page(kind, series: series, page: 1, refresh: force)
+            var page = try await page(kind, series: series, page: 1, refresh: force)
             guard user == userID else { return }
+            page.titles = rotation.arrange(page.titles, minimum: Self.rowMinimum, at: now(), id: \.id)
             feed.apply(page)
             loadedAt[key] = now()
             // Сервер считает новый список: заберём его чуть позже.

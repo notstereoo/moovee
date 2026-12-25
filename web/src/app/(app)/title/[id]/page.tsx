@@ -6,6 +6,7 @@ import { MovieRow } from "@/components/MovieRow";
 import { EngagementBar } from "@/components/EngagementBar";
 import { RatingForm } from "@/components/RatingForm";
 import { SeasonEpisodes } from "@/components/SeasonEpisodes";
+import { SocialProof } from "@/components/SocialProof";
 import { TitleActions } from "@/components/TitleActions";
 import { TitleStills } from "@/components/TitleStills";
 import { WhereToWatch } from "@/components/WhereToWatch";
@@ -15,6 +16,7 @@ import { getAuthedClient } from "@/lib/auth";
 import { isFavorite, isInWatched } from "@/lib/favorites";
 import { backdropUrl, mediaParts, posterUrl, profileUrl, yearOf } from "@/lib/media";
 import { communityRating, listReviews, myRating } from "@/lib/reviews";
+import { titleSocialProof, type ProofPerson } from "@/lib/socialProof";
 import { collectionParts, detailsWithCredits, titleExtras } from "@/lib/tmdb";
 import type { Credit, Movie } from "@/lib/types";
 
@@ -60,6 +62,13 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
   let watched = false;
   let favorite = false;
 
+  // Без миграции 0018 функции на сервере нет: тогда просто без плашки.
+  const proofP: Promise<ProofPerson[]> = DEMO_MODE
+    ? Promise.resolve([])
+    : getAuthedClient()
+        .then(({ supabase, user }) => (user ? titleSocialProof(supabase, id) : []))
+        .catch(() => []);
+
   const franchiseP = extras?.franchise
     ? collectionParts(extras.franchise.id).catch(() => null)
     : Promise.resolve(null);
@@ -101,7 +110,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
     };
   })();
 
-  const [franchise, social] = await Promise.all([franchiseP, socialP]);
+  const [franchise, social, proof] = await Promise.all([franchiseP, socialP, proofP]);
   community = social.community;
   mine = social.mine;
   reviews = social.reviews;
@@ -148,7 +157,9 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
       <div className="shell relative z-[1] -mt-[135px] pb-8 md:-mt-[180px]">
         <div className="md:grid md:grid-cols-[220px_minmax(0,1fr)] md:items-start md:gap-10">
           {poster ? (
-            <div className="mx-auto mb-5 w-[205px] md:sticky md:top-20 md:mx-0 md:mb-0 md:w-[220px]">
+            <div
+              className="mx-auto mb-5 w-[205px] md:sticky md:top-20 md:mx-0 md:mb-0 md:w-[220px]"
+            >
               <div className="overflow-hidden rounded-[12px] shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={poster} alt={movie.title} className="aspect-[2/3] w-full object-cover" />
@@ -165,16 +176,33 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
             <h1 className="text-[28px] font-bold leading-[1.1] tracking-[-0.03em] md:text-[44px]">
               {movie.title}
             </h1>
-            {facts.length ? (
-              <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-[14px] text-[var(--secondary)] md:justify-start">
-                {facts.map((fact, index) => (
-                  <span key={fact.key} className="inline-flex items-center gap-1.5">
-                    {index > 0 ? <span aria-hidden>·</span> : null}
-                    {fact.node}
+            <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-2 md:justify-start">
+              {facts.length ? (
+                <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-[14px] text-[var(--secondary)] md:justify-start">
+                  {facts.map((fact, index) => (
+                    <span key={fact.key} className="inline-flex items-center gap-1.5">
+                      {index > 0 ? <span aria-hidden>·</span> : null}
+                      {fact.node}
+                    </span>
+                  ))}
+                </p>
+              ) : null}
+              <div className="flex gap-1.5">
+                <span
+                  className="rating-chip"
+                  title={community.votes ? `Novistar · ${community.votes} ratings` : "Novistar · no ratings"}
+                >
+                  <span className="text-[#64d2ff]" aria-label="Novistar">★</span>
+                  {community.average != null ? Number(community.average).toFixed(1) : "—"}
+                </span>
+                {movie.voteAverage != null && movie.voteAverage > 0 ? (
+                  <span className="rating-chip" title="TMDB">
+                    <span className="text-[var(--orange)]" aria-label="TMDB">★</span>
+                    {movie.voteAverage.toFixed(1)}
                   </span>
-                ))}
-              </p>
-            ) : null}
+                ) : null}
+              </div>
+            </div>
 
             <TitleActions
               movie={movie}
@@ -184,23 +212,11 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
               trailerKey={extras?.trailer?.key ?? null}
             />
 
-            <div className="flex justify-center gap-3 md:justify-start">
-              <div className="rating-box">
-                <p className="text-xs text-[#64d2ff]">★ Novistar</p>
-                <p className="mt-1 text-xl font-bold">
-                  {community.average != null ? Number(community.average).toFixed(1) : "—"}
-                </p>
-                <p className="text-[10px] text-[var(--secondary)]">
-                  {community.votes ? `${community.votes} ratings` : "No ratings"}
-                </p>
+            {proof.length ? (
+              <div className="flex justify-center md:justify-start">
+                <SocialProof people={proof} title={movie.title} />
               </div>
-              {movie.voteAverage != null && movie.voteAverage > 0 ? (
-                <div className="rating-box">
-                  <p className="text-xs text-[var(--orange)]">★ TMDB</p>
-                  <p className="mt-1 text-xl font-bold">{movie.voteAverage.toFixed(1)}</p>
-                </div>
-              ) : null}
-            </div>
+            ) : null}
 
             {movie.genres?.length ? (
               <div className="flex flex-wrap justify-center gap-1.5 md:justify-start">

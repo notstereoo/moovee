@@ -8,21 +8,18 @@ struct RoomSettingsSheet: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSession.self) private var session
     @State private var mode: RoomState.Mode
-    @State private var limit: Limit
+    @State private var limit: Int
     @State private var guestsInvite: Bool
     @State private var collectionIDs: Set<UUID>
 
-    /// Сколько карточек в раунде; `all` — без ограничения.
-    private enum Limit: Int, CaseIterable, Identifiable {
-        case all = 0, twenty = 20, thirty = 30, fifty = 50
-        var id: Int { rawValue }
-    }
+    /// Позиции ползунка: 10, 20 … 100 и «без ограничения» (0).
+    private static let limits = Array(stride(from: 10, through: 100, by: 10)) + [0]
 
     init(center: RoomCenter, room: RoomState) {
         self.center = center
         self.room = room
         _mode = State(initialValue: room.mode ?? .discover)
-        _limit = State(initialValue: room.cardLimit.flatMap(Limit.init) ?? .all)
+        _limit = State(initialValue: room.cardLimit ?? 0)
         _guestsInvite = State(initialValue: room.guestsInvite != false)
         _collectionIDs = State(initialValue: center.hostCollectionIDs)
     }
@@ -54,7 +51,7 @@ struct RoomSettingsSheet: View {
             .filter { seen.insert($0.id).inserted }
         Task {
             await center.saveSettings(
-                mode: mode, filter: filter, cardLimit: limit == .all ? nil : limit.rawValue, guestsInvite: guestsInvite,
+                mode: mode, filter: filter, cardLimit: limit == 0 ? nil : limit, guestsInvite: guestsInvite,
                 collectionIDs: collectionIDs, picks: picks)
         }
     }
@@ -136,14 +133,38 @@ struct RoomSettingsSheet: View {
 
     // MARK: Правила раунда
 
+    /// Старые значения не из шкалы встают на ближайшее деление.
+    private var limitPosition: Binding<Double> {
+        Binding(
+            get: {
+                guard limit > 0 else { return Double(Self.limits.count - 1) }
+                return Double(Self.limits.firstIndex { $0 >= limit } ?? Self.limits.count - 2)
+            },
+            set: { position in withAnimation(.snappy) { limit = Self.limits[Int(position.rounded())] } })
+    }
+
     private var rules: some View {
         VStack(alignment: .leading, spacing: 18) {
             if mode == .discover {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Cards per person").font(.headline)
-                    PillPicker(selection: $limit, options: Limit.allCases) { option in
-                        Text(option == .all ? "∞" : "\(option.rawValue)")
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Cards per person").font(.headline)
+                        Spacer()
+                        Text(limit == 0 ? "∞" : "\(limit)")
+                            .font(limit == 0 ? .title2.weight(.semibold) : .headline)
+                            .monospacedDigit().foregroundStyle(.secondary)
+                            .contentTransition(.numericText())
                     }
+                    Slider(value: limitPosition, in: 0...Double(Self.limits.count - 1), step: 1) {
+                        Text("Cards per person")
+                    } minimumValueLabel: {
+                        Text(verbatim: "10").font(.caption).foregroundStyle(.secondary)
+                    } maximumValueLabel: {
+                        Text(verbatim: "∞").font(.headline).foregroundStyle(.secondary)
+                    }
+                    .tint(.primary)
+                    .accessibilityValue(limit == 0 ? Text("Unlimited") : Text(verbatim: "\(limit)"))
+                    .sensoryFeedback(.selection, trigger: limit)
                 }
             }
             Toggle("Guests can invite friends", isOn: $guestsInvite).font(.headline)

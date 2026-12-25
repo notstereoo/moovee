@@ -38,7 +38,7 @@ export const DEFAULT_PARAMS = {
   listSize: 120,
   minVotes: 40,
   /** Сколько дней «не интересно» убирает название из выдачи. */
-  hiddenCooldownDays: 180,
+  hiddenCooldownDays: 14,
   /** Через сколько часов список пересчитывается, даже если пользователь ничего не менял. */
   maxAgeHours: 12,
   collectionsMaxAgeHours: 1,

@@ -42,8 +42,12 @@ private struct ProfileContent: View {
     @State private var showSettings = false
     @State private var section: ProfileSection = .collections
     @State private var depth: CGFloat = 0
+    @State private var reportTarget: ReportTarget?
+    @State private var confirmBlock = false
+    @State private var blockError: String?
 
     private var user: UserAccount { model.user }
+    private var isBlocked: Bool { !model.isMe && dependencies.moderation.isBlocked(user.id) }
     /// Пока постер не выбран, пустого места сверху нет — сразу аватар.
     private var hasBanner: Bool { user.bannerChoice != nil }
     private let bannerHeight: CGFloat = 250
@@ -65,13 +69,15 @@ private struct ProfileContent: View {
                     header
                     statsRow
                     bio
-                    followButton
+                    if !isBlocked { followButton }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
 
                 VStack(alignment: .leading, spacing: 24) {
-                    if model.isContentHidden {
+                    if isBlocked {
+                        blockedNotice
+                    } else if model.isContentHidden {
                         closedNotice
                     } else {
                         homeContent
@@ -94,7 +100,10 @@ private struct ProfileContent: View {
                 HeaderCircleButton(systemImage: "gearshape", label: "Settings") { showSettings = true }
                     .overlay(alignment: .topTrailing) {
                         if (dependencies.collaboration?.unreadCount ?? 0) > 0 {
-                            Circle().fill(.red).frame(width: 10, height: 10).allowsHitTesting(false)
+                            Circle().fill(.red).frame(width: 10, height: 10)
+                                // Отступ кнопки (16) плюс немного внутрь круга.
+                                .padding(.trailing, 19).padding(.top, 3)
+                                .allowsHitTesting(false)
                         }
                     }
             }
@@ -111,6 +120,14 @@ private struct ProfileContent: View {
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .reportSheet($reportTarget)
+        .confirmationDialog("Block @\(user.username)?", isPresented: $confirmBlock, titleVisibility: .visible) {
+            Button("Block", role: .destructive) { setBlocked(true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You won't see each other's reviews, comments or collections, and you'll stop following each other.")
+        }
+        .errorAlert($blockError)
         .errorAlert($model.errorMessage)
     }
 
@@ -120,14 +137,50 @@ private struct ProfileContent: View {
             ShareLink(item: TitleLink.shareText(for: user), preview: SharePreview(user.shownName)) {
                 Label("Share profile", systemImage: "square.and.arrow.up")
             }
-            // Заготовка: отправка жалоб пока не сделана.
-            Button("Report", systemImage: "exclamationmark.bubble", role: .destructive) {
-                ToastCenter.shared.show(String(localized: "Reporting is coming soon"))
+            // Демо- и редакционные профили существуют только на устройстве.
+            if !user.isDemo {
+                if dependencies.moderation.canReport {
+                    Button("Report", systemImage: "exclamationmark.bubble") {
+                        reportTarget = ReportTarget(kind: .profile, id: user.id)
+                    }
+                }
+                if isBlocked {
+                    Button("Unblock", systemImage: "hand.raised.slash") { setBlocked(false) }
+                } else {
+                    Button("Block", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
+                }
             }
         } label: {
             Image(systemName: "ellipsis")
         }
         .accessibilityLabel("More")
+    }
+
+    private var blockedNotice: some View {
+        VStack(spacing: 12) {
+            ContentUnavailableView(
+                "You blocked this user", systemImage: "hand.raised",
+                description: Text("Their reviews and collections are hidden."))
+            Button("Unblock") { setBlocked(false) }.buttonStyle(.bordered)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func setBlocked(_ blocked: Bool) {
+        let moderation = dependencies.moderation
+        Task {
+            do {
+                if blocked {
+                    try await moderation.block(BlockedUser(id: user.id, username: user.username, name: user.shownName))
+                    // Сервер снимает подписки в обе стороны; свою копию убираем сразу.
+                    if let me = session.currentUser { try? dependencies.social.unfollow(user, as: me) }
+                } else {
+                    try await moderation.unblock(user.id)
+                }
+            } catch {
+                blockError = userMessage(for: error)
+            }
+        }
     }
 
     // MARK: Шапка
@@ -165,7 +218,7 @@ private struct ProfileContent: View {
                 }
             }
             Spacer(minLength: 0)
-            if !model.isContentHidden {
+            if !model.isContentHidden && !isBlocked {
                 favoritesButton
             }
         }

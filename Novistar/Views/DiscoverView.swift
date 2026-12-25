@@ -1174,7 +1174,7 @@ private struct DiscoverCardContent: View {
 
                 HStack(spacing: 8) {
                     Text(meta)
-                    if let cert = facts?.certification, !cert.isEmpty, cert != "0", cert.lowercased() != "nr" {
+                    if let cert = AgeRating.label(facts?.certification) {
                         Text(cert)
                             .font(.caption2.weight(.bold))
                             .padding(.horizontal, 5).padding(.vertical, 1)
@@ -1233,9 +1233,7 @@ struct DiscoverFilterSheet: View {
     var onApply: (DiscoverFilter) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(AppDependencies.self) private var dependencies
-    @State private var actorQuery = ""
-    @State private var actorName: String?
-    @State private var actorResults: [PersonSummary] = []
+    @State private var showActorPicker = false
     @State private var applyPulse = 0
     @State private var chipPulse = 0
     @State private var fxBursts: [EmojiBurst] = []
@@ -1312,12 +1310,12 @@ struct DiscoverFilterSheet: View {
                     }
 
                     if !filter.series {
-                        section("Age rating", value: filter.maxCertification.map { String(localized: "Up to \($0)") } ?? anyText) {
+                        section("Age rating", value: AgeRating.label(filter.maxCertification).map { String(localized: "Up to \($0)") } ?? anyText) {
                             StepSlider(
                                 index: Binding(
                                     get: { filter.maxCertification.flatMap { Self.ages.firstIndex(of: $0) }.map { $0 + 1 } ?? 0 },
                                     set: { filter.maxCertification = $0 == 0 ? nil : Self.ages[$0 - 1] }),
-                                labels: [anyText] + Self.ages
+                                labels: [anyText] + Self.ages.compactMap(AgeRating.label)
                             ) { spawnAgeFirework(cert: filter.maxCertification) }
                         }
                         actorBlock
@@ -1337,8 +1335,6 @@ struct DiscoverFilterSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Reset") {
                         filter = DiscoverFilter(series: filter.series)
-                        actorName = nil
-                        actorQuery = ""
                         chipPulse += 1
                     }
                     .foregroundStyle(.secondary)
@@ -1381,26 +1377,26 @@ struct DiscoverFilterSheet: View {
                 .allowsHitTesting(false)
             }
             .sensoryFeedback(.selection, trigger: chipPulse)
-            .task(id: actorQuery) {
-                let q = actorQuery.trimmingCharacters(in: .whitespaces)
-                guard q.count >= 2 else { actorResults = []; return }
-                try? await Task.sleep(for: .milliseconds(300))
-                guard !Task.isCancelled else { return }
-                actorResults = (try? await dependencies.catalog.searchPeople(query: q, page: 1).results) ?? []
+            .sheet(isPresented: $showActorPicker) {
+                ActorPickerSheet(selectedID: filter.withCast) { person in
+                    filter.withCast = person.id
+                    filter.withCastName = person.name
+                    filter.withCastPhoto = person.profilePath
+                    chipPulse += 1
+                }
             }
             .onChange(of: filter.series) { _, series in
                 filter.genres = []
                 if series {
                     filter.withCast = nil
                     filter.withCastName = nil
+                    filter.withCastPhoto = nil
                     filter.maxCertification = nil
-                    actorName = nil
                 }
             }
             .onAppear {
                 if filter.yearFrom == nil { filter.yearFrom = yearMin }
                 if filter.yearTo == nil { filter.yearTo = yearMax }
-                if actorName == nil { actorName = filter.withCastName }
             }
         }
     }
@@ -1578,84 +1574,44 @@ struct DiscoverFilterSheet: View {
     private var actorBlock: some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeader("Actor", value: nil)
-            if let actorName {
+            if let name = filter.withCastName {
                 HStack(spacing: 12) {
-                    ZStack {
-                        Circle().fill(Color.accentColor.opacity(0.18)).frame(width: 40, height: 40)
-                        Image(systemName: "person.fill").foregroundStyle(Color.accentColor)
+                    Button { showActorPicker = true } label: {
+                        HStack(spacing: 12) {
+                            PersonAvatar(path: filter.withCastPhoto, name: name, size: 48)
+                            Text(name).font(.body.weight(.semibold)).foregroundStyle(Color.primary)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Selected").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                        Text(actorName).font(.body.weight(.semibold))
-                    }
-                    Spacer()
+                    .buttonStyle(.plain)
                     Button {
                         filter.withCast = nil
                         filter.withCastName = nil
-                        self.actorName = nil
+                        filter.withCastPhoto = nil
                         chipPulse += 1
                     } label: {
-                        Text("Clear")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
+                        Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove actor")
                 }
-                .padding(14)
+                .padding(12)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             } else {
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    TextField("Search actors…", text: $actorQuery)
-                        .textFieldStyle(.plain)
-                        .font(.body)
-                        .autocorrectionDisabled()
-                    if !actorQuery.isEmpty {
-                        Button {
-                            actorQuery = ""
-                            actorResults = []
-                        } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
-                        }
+                Button { showActorPicker = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Color(.systemBackground))
+                            .frame(width: 48, height: 48)
+                            .background(Color.primary, in: Circle())
+                        Text("Add actor").font(.body.weight(.semibold)).foregroundStyle(Color.primary)
+                        Spacer(minLength: 0)
                     }
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 13)
-                .background(.ultraThinMaterial, in: Capsule())
-
-                if !actorResults.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(actorResults.prefix(5)) { person in
-                            Button {
-                                filter.withCast = person.id
-                                filter.withCastName = person.name
-                                actorName = person.name
-                                actorQuery = ""
-                                actorResults = []
-                                chipPulse += 1
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "person.crop.circle.fill")
-                                        .font(.title2)
-                                        .foregroundStyle(.secondary)
-                                    Text(person.name)
-                                        .font(.body.weight(.medium))
-                                    Spacer()
-                                    Image(systemName: "plus.circle.fill")
-                                        .foregroundStyle(Color.accentColor)
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 11)
-                            }
-                            .buttonStyle(.plain)
-                            if person.id != actorResults.prefix(5).last?.id {
-                                Divider().padding(.leading, 44)
-                            }
-                        }
-                    }
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
+                .buttonStyle(.plain)
             }
         }
     }
